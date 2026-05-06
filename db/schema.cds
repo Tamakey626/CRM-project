@@ -1,0 +1,37 @@
+namespace my.hrms;
+using { managed } from '@sap/cds/common';
+
+entity Projects : managed {
+    key ID          : UUID;
+    name            : String;
+    description     : String;
+    ownerEmail      : String;
+    // Поле createdBy появится тут автоматически благодаря "managed"
+    status          : String enum { Draft; RequestSent; TeamFormed; Active } default 'Draft';
+    positions       : Composition of many Positions on positions.project = $self;
+}
+
+entity Positions : managed {
+    key ID          : UUID;
+    title           : String;
+    description     : String;
+    responsible     : String; // Сюда будем писать логин ответственного (например, 'bob')
+    status          : String enum { Open; Filled } default 'Open';
+    project         : Association to Projects;
+    candidates      : Composition of many Candidates on candidates.position = $self;
+}
+
+entity Candidates : managed {
+    key ID          : UUID;
+    status          : String enum { Proposed; Approved; Rejected } default 'Proposed';
+    rejectReason    : String;
+    position        : Association to Positions;
+    employee        : Association to Employees;
+}
+
+entity Employees : managed {
+    key ID          : UUID;
+    name            : String;
+    surname         : String;
+    email           : String;
+}

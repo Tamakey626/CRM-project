@@ -1,0 +1,63 @@
+using { my.hrms as my } from '../db/schema';
+
+@requires: ['ProjectManager', 'ResourceManager']
+service HRService {
+    
+    @odata.draft.enabled
+    @restrict: [
+        { grant: '*', to: 'ProjectManager', where: 'createdBy = $user' },
+        { 
+            grant: [ 'READ', 'UPDATE' ], 
+            to: 'ResourceManager', 
+            where: 'exists positions[responsible = $user] and status <> ''Draft'''
+        }
+    ]
+    entity Projects as projection on my.Projects{
+        *,
+        case
+            when status = 'Draft' then 0
+            when status = 'RequestSent' then 2
+            else 3
+        end as criticality : Integer,
+
+        (status = 'Draft') as isSendRequestEnabled : Boolean
+    } actions{
+        @Core.OperationAvailable: in.isSendRequestEnabled
+        @cds.odata.bindingparameter.name: 'in'
+        action sendRequest();
+    };
+
+    @restrict: [
+        { grant: '*', to: 'ProjectManager', where: 'project.createdBy = $user' },
+        { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: 'responsible = $user' }
+    ]
+    entity Positions as projection on my.Positions;
+
+    @restrict: [
+        { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
+        { grant: '*', to: 'ResourceManager', where: 'position.responsible = $user' }
+    ]
+    entity Candidates as projection on my.Candidates{
+        *,
+        case
+            when status = 'Approved' then 3
+            when status = 'Rejected' then 1
+            else 2
+        end as criticality : Integer,
+
+        (status = 'Proposed') as isActionEnabled : Boolean
+    } actions {
+        @Core.OperationAvailable: in.isActionEnabled
+        @cds.odata.bindingparameter.name: 'in'
+        action approve();
+
+        @Core.OperationAvailable: in.isActionEnabled
+        @cds.odata.bindingparameter.name: 'in'
+        action rejectCandidate(reason: String @title: 'Rejection reason');
+    };
+
+    @readonly entity Employees as projection on my.Employees{
+        *,
+        surname || ' ' || name as fullName : String
+    };
+}
