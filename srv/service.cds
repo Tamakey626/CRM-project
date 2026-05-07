@@ -30,7 +30,7 @@ service HRService {
         action sendRequest();
 
         @Core.OperationAvailable: in.isStartProjectEnabled
-        @cds.odata.bindinparameter.name: 'in'
+        @cds.odata.bindingparameter.name: 'in'
         action startProject();
     };
 

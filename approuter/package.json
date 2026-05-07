@@ -1,0 +1,11 @@
+{
+  "name": "staff-app-router",
+  "version": "1.0.0",
+  "description": "AppRouter for StaffApp",
+  "scripts": {
+    "start": "node node_modules/@sap/approuter/approuter.js"
+  },
+  "dependencies": {
+    "@sap/approuter": "^14.0.0"
+  }
+}

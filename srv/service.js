@@ -89,31 +89,6 @@ module.exports = (srv) => {
       }
     }
 
-    // --- РАСЧЕТ ИСПОЛЬЗОВАННОГО БЮДЖЕТА ---
-    srv.after("READ", "Projects", async (data, req) => {
-      const projects = Array.isArray(data) ? data : [data];
-
-      for (const project of projects) {
-        if (project.ID && project.duration) {
-          const approvedCandidates = await SELECT.from(Candidates)
-            .where({
-              "position.project_ID": project.ID,
-              status: "Approved",
-            })
-            .columns((c) => {
-              c.employee((e) => {
-                e.cost;
-              });
-            });
-          project.usedBudget = approvedCandidates.reduce((sum, cand) => {
-            const employeeCost =
-              cand.employee && cand.employee.cost ? cand.employee.cost : 0;
-            return sum + Number(employeeCost) * project.duration;
-          }, 0);
-        }
-      }
-    });
-
     if (!positions || positions.length === 0) return;
 
     const candidateEmployeeIds = [];
@@ -191,6 +166,31 @@ module.exports = (srv) => {
       );
     }
   });
+
+  // --- РАСЧЕТ ИСПОЛЬЗОВАННОГО БЮДЖЕТА ---
+    srv.after("READ", "Projects", async (data, req) => {
+      const projects = Array.isArray(data) ? data : [data];
+
+      for (const project of projects) {
+        if (project.ID && project.duration) {
+          const approvedCandidates = await SELECT.from(Candidates)
+            .where({
+              "position.project_ID": project.ID,
+              status: "Approved",
+            })
+            .columns((c) => {
+              c.employee((e) => {
+                e.cost;
+              });
+            });
+          project.usedBudget = approvedCandidates.reduce((sum, cand) => {
+            const employeeCost =
+              cand.employee && cand.employee.cost ? cand.employee.cost : 0;
+            return sum + Number(employeeCost) * project.duration;
+          }, 0);
+        }
+      }
+    });
 
   srv.on("sendRequest", [Projects, Projects.drafts], async (req) => {
     await UPDATE(req.subject).with({ status: "RequestSent" });
