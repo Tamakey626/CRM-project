@@ -17,14 +17,21 @@ service HRService {
         case
             when status = 'Draft' then 0
             when status = 'RequestSent' then 2
-            else 3
+            when status = 'TeamFormed' then 2
+            when status = 'Active' then 3
+            else 1
         end as criticality : Integer,
         virtual 0 as usedBudget: Decimal(15,2),
-        (status = 'Draft') as isSendRequestEnabled : Boolean
+        (status = 'Draft') as isSendRequestEnabled : Boolean,
+        (status = 'TeamFormed') as isStartProjectEnabled : Boolean
     } actions{
         @Core.OperationAvailable: in.isSendRequestEnabled
         @cds.odata.bindingparameter.name: 'in'
         action sendRequest();
+
+        @Core.OperationAvailable: in.isStartProjectEnabled
+        @cds.odata.bindinparameter.name: 'in'
+        action startProject();
     };
 
     @restrict: [

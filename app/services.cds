@@ -15,6 +15,11 @@ annotate service.Projects with @(
             $Type  : 'UI.DataFieldForAction',
             Action : 'HRService.sendRequest',
             Label  : 'Send Request'
+        },
+        {
+            $Type  : 'UI.DataFieldForAction',
+            Action : 'HRService.startProject',
+            Label  : 'Start Project'
         }
     ],
     
@@ -24,6 +29,19 @@ annotate service.Projects with @(
         Title : { Value : name },
         Description : { Value: description }
     },
+
+    UI.Identification : [
+        {
+            $Type  : 'UI.DataFieldForAction',
+            Action : 'HRService.sendRequest',
+            Label  : 'Send Request'
+        },
+        {
+            $Type  : 'UI.DataFieldForAction',
+            Action : 'HRService.startProject',
+            Label  : 'Start Project'
+        }
+    ],
 
     UI.HeaderFacets : [
         {

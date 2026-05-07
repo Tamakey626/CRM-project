@@ -197,11 +197,18 @@ module.exports = (srv) => {
     req.info("Запрос на специалистов успешно отправлен руководителям отделов!");
   });
 
+  srv.on("startProject", [Projects, Projects.drafts], async (req) => {
+    await UPDATE(req.subject).with({ status: "Active" });
+    req.info("Проект запущен! Удачи команде.");
+  });
+
   srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
     const candidate = await SELECT.one
       .from(Candidates)
+      .columns("position_ID", "position.project_ID as project_ID")
       .where({ ID: candidateId });
+
     if (!candidate) return req.error(404, "Candidate not found");
 
     await UPDATE(Candidates)
@@ -210,7 +217,23 @@ module.exports = (srv) => {
     await UPDATE(Positions)
       .set({ status: "Filled" })
       .where({ ID: candidate.position_ID });
-    req.info("Кандидат успешно утвержден в команду!");
+
+    const projectId = candidate.project_ID;
+    if (projectId) {
+      const allPositions = await SELECT.from(Positions).where({
+        project_ID: projectId,
+      });
+      const allFilled = allPositions.every((pos) => pos.status === "Filled");
+
+      if (allFilled) {
+        await UPDATE(Projects)
+          .set({ status: "TeamFormed" })
+          .where({ ID: projectId });
+        req.info("Кандидат утвержден. Команда проекта полностью сформирована!");
+      } else {
+        req.info("Кандидат успешно утвержден в команду!");
+      }
+    }
   });
 
   srv.on("rejectCandidate", [Candidates, Candidates.drafts], async (req) => {
