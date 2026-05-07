@@ -56,8 +56,14 @@ service HRService {
         action rejectCandidate(reason: String @title: 'Rejection reason');
     };
 
+    @cds.redirection.target
     @readonly entity Employees as projection on my.Employees{
         *,
         surname || ' ' || name as fullName : String
     };
+
+    @readonly entity Managers as projection on my.Employees{
+        *, 
+        surname || ' ' || name as fullName : String
+    }where isManager = true;
 }

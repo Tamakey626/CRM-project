@@ -6,7 +6,9 @@ entity Projects : managed {
     name            : String;
     description     : String;
     ownerEmail      : String;
-    // Поле createdBy появится тут автоматически благодаря "managed"
+    budget          : Decimal(15,2);
+    duration        : Integer;
+    location        : String;
     status          : String enum { Draft; RequestSent; TeamFormed; Active } default 'Draft';
     positions       : Composition of many Positions on positions.project = $self;
 }
@@ -34,4 +36,7 @@ entity Employees : managed {
     name            : String;
     surname         : String;
     email           : String;
+    cost            : Decimal(15, 2);
+    location        : String;
+    isManager       : Boolean default false;
 }

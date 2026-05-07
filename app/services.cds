@@ -4,7 +4,10 @@ using { HRService as service } from '../srv/service';
 annotate service.Projects with @(
     UI.LineItem : [
         { Value : name, Label : 'Project Name' },
-        { Value : ownerEmail, Label : 'Owner Email' },
+        { Value : ownerEmail, Label : 'Project Manager Email' },
+        { Value : location, Label : 'Location' },
+        { Value : budget, Label : 'Budget' },
+        { Value : duration, Label : 'Duration (months)' },
         { Value : createdBy, Label : 'Created By' },
         { Value : status, Label : 'Status', Criticality: criticality},
         {
@@ -50,7 +53,10 @@ annotate service.Projects with @(
         Data : [
             { Value : name, Label : 'Project Name' },
             { Value : description, Label : 'Description' },
-            { Value : ownerEmail, Label : 'Owner Email' }
+            { Value : ownerEmail, Label : 'Project Manager Email' },
+            { Value : location, Label : 'Required Location' },
+            { Value : budget, Label : 'Total Budget' },
+            { Value : duration, Label : 'Duration (months)' }
         ]
     }
 );
@@ -107,7 +113,7 @@ annotate service.Candidates with @(
 );
 
 // --- ВЫПАДАЮЩИЙ СПИСОК (VALUE HELP) ДЛЯ КАНДИДАТОВ ---
-annotate HRService.Candidates with {
+annotate service.Candidates with {
     employee @(
         Common.Text : employee.fullName,
         Common.TextArrangement : #TextOnly,
@@ -134,7 +140,7 @@ annotate HRService.Candidates with {
 };
 
 // Когда нажимаем sendRequest, обновляем статус проекта и прячем кнопку
-annotate HRService.Projects with actions {
+annotate service.Projects with actions {
     sendRequest @(
         Common.SideEffects : {
             TargetProperties : [
@@ -148,7 +154,7 @@ annotate HRService.Projects with actions {
 
 // Когда одобряем или отклоняем кандидата, обновляем его статус, прячем кнопки, 
 // а также обновляем статус родительской позиции (чтобы она стала Filled)
-annotate HRService.Candidates with actions {
+annotate service.Candidates with actions {
     approve @(
         Common.SideEffects : {
             TargetProperties : [
@@ -172,3 +178,28 @@ annotate HRService.Candidates with actions {
     );
 };
 
+// --- ВЫПАДАЮЩИЙ СПИСОК (VALUE HELP) ДЛЯ RESOURCE MANAGER ---
+annotate service.Positions with {
+    responsible @(
+        Common.ValueList : {
+            Label : 'Select Resource Manager',
+            CollectionPath : 'Managers', // Берем данные из нашей новой отфильтрованной сущности
+            Parameters : [
+                { 
+                    $Type : 'Common.ValueListParameterInOut', 
+                    LocalDataProperty : responsible, 
+                    // Предполагается, что в поле email хранится логин (например, bob)
+                    ValueListProperty : 'email' 
+                },
+                { 
+                    $Type : 'Common.ValueListParameterDisplayOnly', 
+                    ValueListProperty : 'fullName' 
+                },
+                { 
+                    $Type : 'Common.ValueListParameterDisplayOnly', 
+                    ValueListProperty : 'location' 
+                }
+            ]
+        }
+    )
+};
