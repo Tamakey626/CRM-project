@@ -15,10 +15,9 @@ File or Folder | Purpose
 
 ## Next Steps
 
-- Open a new terminal and run `cds watch`
-- (in VS Code simply choose _**Terminal** > Run Task > cds watch_)
-- Start adding content, for example, a [db/schema.cds](db/schema.cds).
-
+- Open a new terminal and run `cds deploy` and than `cds watch`
+- open localhost:4004, click 'fiori preview' in front of 'Projects'
+- use login 'alice' to start as PM, login 'bob' or 'charlie' to start as RM
 
 ## Learn More
 
