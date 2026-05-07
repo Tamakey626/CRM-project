@@ -6,7 +6,8 @@ annotate service.Projects with @(
         { Value : name, Label : 'Project Name' },
         { Value : ownerEmail, Label : 'Project Manager Email' },
         { Value : location, Label : 'Location' },
-        { Value : budget, Label : 'Budget' },
+        { Value : budget, Label : 'Total Budget' },
+        { Value : usedBudget, Label : 'Used Budget'},
         { Value : duration, Label : 'Duration (months)' },
         { Value : createdBy, Label : 'Created By' },
         { Value : status, Label : 'Status', Criticality: criticality},
@@ -56,6 +57,7 @@ annotate service.Projects with @(
             { Value : ownerEmail, Label : 'Project Manager Email' },
             { Value : location, Label : 'Required Location' },
             { Value : budget, Label : 'Total Budget' },
+            { Value : usedBudget, Label : 'Currently Used Budget' },
             { Value : duration, Label : 'Duration (months)' }
         ]
     }
@@ -97,6 +99,8 @@ annotate service.Positions with @(
 annotate service.Candidates with @(
     UI.LineItem : [
         { Value : employee_ID, Label : 'Candidate Name' },
+        { Value : employee.location, Label : 'Location' },
+        { Value : employee.cost, Label: 'Cost' },
         { Value : status, Label : 'Status', Criticality: criticality},
         { Value : rejectReason, Label : 'Reason for Rejection' },
         {
@@ -133,6 +137,14 @@ annotate service.Candidates with {
                 { 
                     $Type : 'Common.ValueListParameterDisplayOnly', 
                     ValueListProperty : 'name' 
+                },
+                {
+                    $Type : 'Common.ValueListParameterDisplayOnly',
+                    ValueListProperty : 'location'
+                },
+                { 
+                    $Type : 'Common.ValueListParameterDisplayOnly', 
+                    ValueListProperty : 'cost' 
                 }
             ]
         }
@@ -202,4 +214,18 @@ annotate service.Positions with {
             ]
         }
     )
+};
+
+// Указываем системе, что после выполнения экшенов нужно обновить данные Проекта
+annotate service.Candidates actions {
+    approve @Common.SideEffects : {
+        TargetEntities : [
+            position.project
+        ]
+    };
+    rejectCandidate @Common.SideEffects : {
+        TargetEntities : [
+            position.project
+        ]
+    };
 };

@@ -1,84 +1,229 @@
-const cds = require('@sap/cds');
+const cds = require("@sap/cds");
 
 module.exports = (srv) => {
-    const { Candidates, Projects, Positions } = srv.entities;
+  const { Candidates, Projects, Positions, Employees } = srv.entities;
 
-    // --- 1. ВАЛИДАЦИЯ ПЕРЕД СОХРАНЕНИЕМ ПРОЕКТА ---
-    srv.before('SAVE', 'Projects', async (req) => {
-        const { positions, ID: projectId } = req.data;
-        if (!positions || positions.length === 0) return;
+  srv.before("UPDATE", "Projects", async (req) => {
+    if (req.user.is("ResourceManager") && !req.user.is("ProjectManager")) {
+      const forbiddenFields = [
+        "name",
+        "description",
+        "budget",
+        "duration",
+        "location",
+        "ownerEmail",
+      ];
 
-        // Сбор ID всех назначенных сотрудников (кроме отклоненных)
-        const candidateEmployeeIds = [];
-        positions.forEach(pos => {
-            if (pos.candidates && pos.candidates.length > 0) {
-                pos.candidates.forEach(candidate => {
-                    if (candidate.employee_ID && candidate.status !== 'Rejected') {
-                        candidateEmployeeIds.push(candidate.employee_ID);
-                    }
-                });
-            }
-        });
+      const dbProject = await SELECT.one
+        .from(Projects)
+        .where({ ID: req.data.ID });
+      if (!dbProject) return;
 
-        if (candidateEmployeeIds.length === 0) return;
-
-        // Проверка №1: Один человек на две позиции в рамках одного проекта
-        const uniqueIds = new Set(candidateEmployeeIds);
-        if (uniqueIds.size < candidateEmployeeIds.length) {
-            return req.error(400, 'Один сотрудник не может занимать две позиции в рамках одного проекта.');
+      for (let field of forbiddenFields) {
+        if (field in req.data && req.data[field] !== dbProject[field]) {
+          return req.error(
+            403,
+            `Вы не можете изменять данные проекта (${field}). Это право есть только у Project Manager.`,
+          );
         }
+      }
+    }
+  });
 
-        // Проверка №2: Занятость сотрудников в других проектах (статус Approved)
-        const existingCandidates = await SELECT.from(Candidates)
-            .columns('employee_ID', 'position.project_ID')
+  srv.before("UPDATE", "Positions", async (req) => {
+    if (req.user.is("ResourceManager") && !req.user.is("ProjectManager")) {
+      const posId = req.data.ID;
+      if (!posId) return;
+
+      const dbPos = await SELECT.one.from(Positions).where({ ID: posId });
+      if (!dbPos) return;
+      if (dbPos.responsible !== req.user.id) {
+        return req.error(
+          403,
+          "Вы не можете редактировать эту позицию, так как вы не являетесь её ответственным менеджером.",
+        );
+      }
+
+      const forbiddenFields = ["title", "description", "responsible"];
+      for (let field of forbiddenFields) {
+        if (field in req.data && req.data[field] !== dbPos[field]) {
+          return req.error(
+            403,
+            "У вас нет прав изменять название, описание или ответственного в позиции.",
+          );
+        }
+      }
+    }
+  });
+
+  srv.before("SAVE", "Projects", async (req) => {
+    const { positions, ID: projectId } = req.data;
+
+    if (req.user.is("ResourceManager") && !req.user.is("ProjectManager")) {
+      const dbPositions = await SELECT.from(Positions).where({
+        project_ID: projectId,
+      });
+      if (positions && dbPositions.length > positions.length) {
+        return req.error(
+          403,
+          "У вас нет прав удалять позиции из проекта. Обратитесь к Project Manager.",
+        );
+      }
+    }
+
+    let { budget, duration, location: projectLocation } = req.data;
+    if (
+      budget === undefined ||
+      duration === undefined ||
+      projectLocation === undefined
+    ) {
+      const dbProject = await SELECT.one
+        .from(Projects)
+        .columns("budget", "duration", "location")
+        .where({ ID: projectId });
+      if (dbProject) {
+        budget = budget !== undefined ? budget : dbProject.budget;
+        duration = duration !== undefined ? duration : dbProject.duration;
+        projectLocation =
+          projectLocation !== undefined ? projectLocation : dbProject.location;
+      }
+    }
+
+    // --- РАСЧЕТ ИСПОЛЬЗОВАННОГО БЮДЖЕТА ---
+    srv.after("READ", "Projects", async (data, req) => {
+      const projects = Array.isArray(data) ? data : [data];
+
+      for (const project of projects) {
+        if (project.ID && project.duration) {
+          const approvedCandidates = await SELECT.from(Candidates)
             .where({
-                employee_ID: { 'in': Array.from(uniqueIds) },
-                status: 'Approved' 
+              "position.project_ID": project.ID,
+              status: "Approved",
+            })
+            .columns((c) => {
+              c.employee((e) => {
+                e.cost;
+              });
             });
-
-        for (const existing of existingCandidates) {
-            // Если сотрудник найден в другом проекте (ID проекта не совпадает с текущим)
-            if (existing.position && existing.position.project_ID !== projectId) {
-                return req.error(400, 'Ошибка: Вы пытаетесь добавить сотрудника, который уже работает на другом проекте!');
-            }
+          project.usedBudget = approvedCandidates.reduce((sum, cand) => {
+            const employeeCost =
+              cand.employee && cand.employee.cost ? cand.employee.cost : 0;
+            return sum + Number(employeeCost) * project.duration;
+          }, 0);
         }
+      }
     });
 
-    // --- 2. ЛОГИКА ДЛЯ КНОПКИ SEND REQUEST ---
-    srv.on('sendRequest', [Projects, Projects.drafts], async (req) => {
-        // req.subject автоматически выбирает активную таблицу или таблицу черновиков
-        await UPDATE(req.subject).with({ status: 'RequestSent' });
-        req.info('Запрос на специалистов успешно отправлен руководителям отделов!');
+    if (!positions || positions.length === 0) return;
+
+    const candidateEmployeeIds = [];
+    const activeCandidates = [];
+
+    positions.forEach((pos) => {
+      if (pos.candidates && pos.candidates.length > 0) {
+        pos.candidates.forEach((candidate) => {
+          if (candidate.employee_ID && candidate.status !== "Rejected") {
+            candidateEmployeeIds.push(candidate.employee_ID);
+            activeCandidates.push(candidate);
+          }
+        });
+      }
     });
 
-    // --- 3. ЛОГИКА ДЛЯ КНОПКИ APPROVE ---
-    srv.on('approve', [Candidates, Candidates.drafts], async (req) => {
-        const candidateId = req.params[req.params.length - 1].ID;
-        
-        const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
-        if (!candidate) return req.error(404, 'Candidate not found');
+    if (candidateEmployeeIds.length === 0) return;
 
-        // Утверждаем кандидата
-        await UPDATE(Candidates).set({ status: 'Approved' }).where({ ID: candidateId });
-        // Закрываем позицию
-        await UPDATE(Positions).set({ status: 'Filled' }).where({ ID: candidate.position_ID });
+    // Проверка №1: Один человек на две позиции
+    const uniqueIds = new Set(candidateEmployeeIds);
+    if (uniqueIds.size < candidateEmployeeIds.length) {
+      return req.error(
+        400,
+        "Один сотрудник не может занимать две позиции в рамках одного проекта.",
+      );
+    }
 
-        req.info('Кандидат успешно утвержден в команду!');
-    });
+    // Проверка №2: Занятость в других проектах
+    const existingCandidates = await SELECT.from(Candidates)
+      .columns("employee_ID", "position.project_ID")
+      .where({
+        employee_ID: { in: Array.from(uniqueIds) },
+        status: "Approved",
+      });
 
-    // --- 4. ЛОГИКА ДЛЯ КНОПКИ REJECT ---
-    srv.on('rejectCandidate', [Candidates, Candidates.drafts], async (req) => {
-        const candidateId = req.params[req.params.length - 1].ID;
-        const { reason } = req.data;
+    for (const existing of existingCandidates) {
+      if (existing.position && existing.position.project_ID !== projectId) {
+        return req.error(
+          400,
+          "Ошибка: Вы пытаетесь добавить сотрудника, который уже работает на другом проекте!",
+        );
+      }
+    }
 
-        if (!reason || reason.trim() === '') {
-            return req.error(400, 'Необходимо указать причину отклонения.');
-        }
+    // Проверка №3 и №4: Локация и Бюджет
+    const employeesData = await SELECT.from(Employees)
+      .columns("ID", "cost", "location")
+      .where({ ID: { in: Array.from(uniqueIds) } });
 
-        await UPDATE(Candidates)
-            .set({ status: 'Rejected', rejectReason: reason })
-            .where({ ID: candidateId });
+    const empMap = new Map();
+    employeesData.forEach((emp) => empMap.set(emp.ID, emp));
 
-        req.info('Кандидат отклонен. Причина сохранена.');
-    });
+    let totalCost = 0;
+
+    for (const candidate of activeCandidates) {
+      const emp = empMap.get(candidate.employee_ID);
+      if (!emp) continue;
+
+      if (projectLocation && emp.location !== projectLocation) {
+        return req.error(
+          400,
+          `Ошибка локации: Выбранный сотрудник находится в ${emp.location}, а проект требует ${projectLocation}.`,
+        );
+      }
+
+      if (emp.cost && duration) {
+        totalCost += emp.cost * duration;
+      }
+    }
+
+    if (budget && totalCost > budget) {
+      return req.error(
+        400,
+        `Превышение бюджета! Общая стоимость команды за ${duration} мес. составит ${totalCost}, а бюджет проекта всего: ${budget}.`,
+      );
+    }
+  });
+
+  srv.on("sendRequest", [Projects, Projects.drafts], async (req) => {
+    await UPDATE(req.subject).with({ status: "RequestSent" });
+    req.info("Запрос на специалистов успешно отправлен руководителям отделов!");
+  });
+
+  srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
+    const candidateId = req.params[req.params.length - 1].ID;
+    const candidate = await SELECT.one
+      .from(Candidates)
+      .where({ ID: candidateId });
+    if (!candidate) return req.error(404, "Candidate not found");
+
+    await UPDATE(Candidates)
+      .set({ status: "Approved" })
+      .where({ ID: candidateId });
+    await UPDATE(Positions)
+      .set({ status: "Filled" })
+      .where({ ID: candidate.position_ID });
+    req.info("Кандидат успешно утвержден в команду!");
+  });
+
+  srv.on("rejectCandidate", [Candidates, Candidates.drafts], async (req) => {
+    const candidateId = req.params[req.params.length - 1].ID;
+    const { reason } = req.data;
+
+    if (!reason || reason.trim() === "") {
+      return req.error(400, "Необходимо указать причину отклонения.");
+    }
+
+    await UPDATE(Candidates)
+      .set({ status: "Rejected", rejectReason: reason })
+      .where({ ID: candidateId });
+    req.info("Кандидат отклонен. Причина сохранена.");
+  });
 };

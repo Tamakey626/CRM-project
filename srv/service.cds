@@ -19,7 +19,7 @@ service HRService {
             when status = 'RequestSent' then 2
             else 3
         end as criticality : Integer,
-
+        virtual 0 as usedBudget: Decimal(15,2),
         (status = 'Draft') as isSendRequestEnabled : Boolean
     } actions{
         @Core.OperationAvailable: in.isSendRequestEnabled
