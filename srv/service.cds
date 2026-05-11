@@ -66,11 +66,11 @@ service HRService {
     @cds.redirection.target
     @readonly entity Employees as projection on my.Employees{
         *,
-        surname || ' ' || name as fullName : String
+        lastName || ' ' || firstName as fullName : String
     };
 
     @readonly entity Managers as projection on my.Employees{
         *, 
-        surname || ' ' || name as fullName : String
+        lastName || ' ' || firstName as fullName : String
     }where isManager = true;
 }

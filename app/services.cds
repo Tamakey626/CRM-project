@@ -150,11 +150,11 @@ annotate service.Candidates with {
                 },
                 { 
                     $Type : 'Common.ValueListParameterDisplayOnly', 
-                    ValueListProperty : 'surname' 
+                    ValueListProperty : 'lastName' 
                 },
                 { 
                     $Type : 'Common.ValueListParameterDisplayOnly', 
-                    ValueListProperty : 'name' 
+                    ValueListProperty : 'firstName' 
                 },
                 {
                     $Type : 'Common.ValueListParameterDisplayOnly',

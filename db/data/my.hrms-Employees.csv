@@ -1,5 +1,4 @@
-ID;name;surname;email;cost;location;isManager
-e16a22b2-bb84-436e-ba01-b40add384e3c;Ivan;Ivanov;ivan@test.com;5000.00;Poland;false
-f27b33c3-cc95-547f-cb12-c51bee495f4d;Petr;Petrov;petr@test.com;4500.00;Lithuania;false
-a1111111-b222-c333-d444-e55555555555;Bob;Manager;bob;0.00;Poland;true
-b2222222-c333-d444-e555-f66666666666;Charlie;Director;charlie;0.00;Lithuania;true
+ID;firstName;lastName;email;lifecycleStatus;officeId;cost;isManager
+1;Александр;Калиновский;alexander.kalinovski@innowise.com;ACTUAL;5;1500.00;true
+455;Игорь;Медюха;igor.medyuha@innowise.com;ACTUAL;5;1200.00;false
+2014;Евгений;Кайдашов;evgeny.kaidashov@innowise.com;ACTUAL;2;2000.00;true

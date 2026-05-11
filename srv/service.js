@@ -1,8 +1,11 @@
 const cds = require("@sap/cds");
+const {syncEmployees} = require("./hrm-sync")
 
 module.exports = (srv) => {
   const { Candidates, Projects, Positions, Employees } = srv.entities;
 
+  syncEmployees();
+  
   srv.before("UPDATE", "Projects", async (req) => {
     if (req.user.is("ResourceManager") && !req.user.is("ProjectManager")) {
       const forbiddenFields = [

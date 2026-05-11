@@ -32,11 +32,12 @@ entity Candidates : managed {
 }
 
 entity Employees : managed {
-    key ID          : UUID;
-    name            : String;
-    surname         : String;
+    key ID          : Integer;
+    firstName            : String;
+    lastName         : String;
     email           : String;
+    lifecycleStatus : String;
     cost            : Decimal(15, 2);
-    location        : String;
+    officeId        : Integer;
     isManager       : Boolean default false;
 }
