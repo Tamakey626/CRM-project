@@ -38,6 +38,10 @@ entity Employees : managed {
     email           : String;
     lifecycleStatus : String;
     cost            : Decimal(15, 2);
-    officeId        : Integer;
+    location        : String;
     isManager       : Boolean default false;
+}
+
+entity Locations {
+    key name: String;
 }

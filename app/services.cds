@@ -146,19 +146,23 @@ annotate service.Candidates with {
                 { 
                     $Type : 'Common.ValueListParameterInOut', 
                     LocalDataProperty : employee_ID, 
-                    ValueListProperty : 'ID' 
+                    ValueListProperty : 'ID',
+                    Label: 'ID'
                 },
                 { 
                     $Type : 'Common.ValueListParameterDisplayOnly', 
-                    ValueListProperty : 'lastName' 
+                    ValueListProperty : 'lastName',
+                    Label: 'Last Name'
                 },
                 { 
                     $Type : 'Common.ValueListParameterDisplayOnly', 
-                    ValueListProperty : 'firstName' 
+                    ValueListProperty : 'firstName',
+                    Label: 'First Name'
                 },
                 {
                     $Type : 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty : 'location'
+                    ValueListProperty : 'location',
+                    Label: 'Location'
                 },
                 { 
                     $Type : 'Common.ValueListParameterDisplayOnly', 
@@ -246,4 +250,20 @@ annotate service.Candidates actions {
             position.project
         ]
     };
+};
+
+annotate service.Projects with {
+    location @(
+        Common.ValueList : {
+            Label : 'Select Location',
+            CollectionPath : 'Locations',
+            Parameters : [
+                {
+                    $Type : 'Common.ValueListParameterInOut',
+                    LocalDataProperty : location,
+                    ValueListProperty : 'name'
+                }
+            ]
+        }
+    )
 };

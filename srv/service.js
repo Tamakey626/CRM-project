@@ -150,12 +150,19 @@ module.exports = (srv) => {
       const emp = empMap.get(candidate.employee_ID);
       if (!emp) continue;
 
-      if (projectLocation && emp.location !== projectLocation) {
-        return req.error(
-          400,
-          `Ошибка локации: Выбранный сотрудник находится в ${emp.location}, а проект требует ${projectLocation}.`,
-        );
-      }
+      if (projectLocation && projectLocation !== 'any') {
+        if (projectLocation === 'other') {
+          req.warn(
+            `Are you sure, that you want to save candidate with location: ${emp.location}?`
+          );
+        } else if (emp.location !== projectLocation) {
+          // Выдаем жесткую ошибку при несовпадении конкретных стран
+          return req.error(
+            400,
+            `Location error: candidate location is ${emp.location}, nut project needs ${projectLocation}.`
+          );
+        }
+      };
 
       if (emp.cost && duration) {
         totalCost += emp.cost * duration;

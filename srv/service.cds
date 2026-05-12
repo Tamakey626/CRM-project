@@ -73,4 +73,6 @@ service HRService {
         *, 
         lastName || ' ' || firstName as fullName : String
     }where isManager = true;
+
+    @readonly entity Locations as projection on my.Locations;
 }

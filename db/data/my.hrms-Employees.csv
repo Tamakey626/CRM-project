@@ -1,4 +1,4 @@
-ID;firstName;lastName;email;lifecycleStatus;officeId;cost;isManager
+ID;firstName;lastName;email;lifecycleStatus;location;cost;isManager
 1;Александр;Калиновский;alexander.kalinovski@innowise.com;ACTUAL;5;1500.00;true
 455;Игорь;Медюха;igor.medyuha@innowise.com;ACTUAL;5;1200.00;false
 2014;Евгений;Кайдашов;evgeny.kaidashov@innowise.com;ACTUAL;2;2000.00;true

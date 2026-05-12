@@ -32,17 +32,44 @@ async function getAccessToken() {
   return data.access_token;
 }
 
+async function getOfficesMap(token) {
+  console.log("Downloading offices dictionary...");
+  const officesUrl = `${HRM_HOST}/api/employee-management/api/v1/offices`;
+
+  const response = await fetch(officesUrl, {
+    method: "GET",
+    headers: {
+      "Authorization": `Bearer ${token}`
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error(`API HRM Offices ERROR: ${response.statusText}`);
+  }
+
+  const officesArray = await response.json();
+  
+  const officesMap = {};
+  officesArray.forEach(office => {
+    officesMap[office.id] = office.countryCode; 
+  });
+
+  return officesMap;
+}
+
 async function syncEmployees() {
   console.log("Syncronization start...");
   try {
     const token = await getAccessToken();
+    const officeMap = await getOfficesMap(token);
     const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=0&size=50&sort=id,asc`;
+
+    await saveLocations(officeMap);
 
     const response = await fetch(searchUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        // Исправлено: Authrization -> Authorization
         Authorization: `Bearer ${token}`, 
       },
       body: JSON.stringify({}),
@@ -57,7 +84,7 @@ async function syncEmployees() {
     const employeesFromHrm = data.content; 
 
     console.log(`HRM SYNC got employees: ${employeesFromHrm.length}`);
-    await saveToDataBase(employeesFromHrm);
+    await saveToDataBase(employeesFromHrm, officeMap);
 
     console.log("HRM Sync has finished");
   } catch (error) {
@@ -65,22 +92,27 @@ async function syncEmployees() {
   }
 }
 
-async function saveToDataBase(hrmEmployees) {
+async function saveToDataBase(hrmEmployees, officeMap) {
   const db = await cds.connect.to("db");
   const { Employees } = db.entities("my.hrms");
 
   const entries = hrmEmployees
     .filter((emp) => emp.lifecycleStatus === "ACTUAL")
-    .map((emp) => ({
-      ID: emp.id,
-      firstName: emp.firstNameRu || emp.firstNameEn || "Unknown",
-      lastName: emp.lastNameRu || emp.lastNameEn || "Unknown",
-      email: emp.email || "",
-      lifecycleStatus: emp.lifecycleStatus,
-      officeId: emp.employeeAdditionalInfo?.officeId || null,
-      cost: 0,
-      isManager: false,
-    }));
+    .map((emp) => {
+      const rawOfficeId = emp.employeeAdditionalInfo?.officeId;
+      const locationName = officeMap[rawOfficeId] || "Unknown";
+
+      return {
+        ID: emp.id,
+        firstName: emp.firstNameRu || emp.firstNameEn || "Unknown",
+        lastName: emp.lastNameRu || emp.lastNameEn || "Unknown",
+        email: emp.email || "",
+        lifecycleStatus: emp.lifecycleStatus,
+        location: locationName, // <-- Теперь здесь лежит нормальное название!
+        cost: 0,
+        isManager: false,
+      };
+    });
 
     // Исправлено: entities.length -> entries.length
     if(entries.length === 0) return;
@@ -93,6 +125,25 @@ async function saveToDataBase(hrmEmployees) {
     }catch(error){
         await tx.rollback();
         console.error('HRM Sync with db ERROR: ', error)
+    }
+};
+
+async function saveLocations(officeMap) {
+  const db = await cds.connect.to("db");
+    const { Locations } = db.entities("my.hrms");
+    const uniqueCountries = [...new Set(Object.values(officeMap))];
+    const entries = uniqueCountries.map(name => ({ name: name }));
+    entries.push({ name: 'any' });
+    entries.push({ name: 'other' });
+
+    const tx = db.tx();
+    try {
+        await tx.run(UPSERT.into(Locations).entries(entries));
+        await tx.commit();
+        console.log(`[HRM Sync] ${entries.length} unique locations updated.`);
+    } catch (error) {
+        await tx.rollback();
+        console.error('HRM Sync locations ERROR: ', error);
     }
 }
 
