@@ -67,7 +67,7 @@ service HRService {
     @readonly entity Employees as projection on my.Employees{
         *,
         lastName || ' ' || firstName as fullName : String
-    };
+    }where lifecycleStatus = 'ACTUAL';
 
     @readonly entity Managers as projection on my.Employees{
         *, 

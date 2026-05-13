@@ -5,6 +5,7 @@ const HRM_HOST = "https://hrm-stage.inno.ws";
 const CLIENT_ID = "innowise-group";
 const USERNAME = "hrm_sandbox_user1";
 const PASSWORD = "agentCat47@";
+const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function getAccessToken() {
   console.log("Asking for token from KeyCloak");
@@ -58,37 +59,47 @@ async function getOfficesMap(token) {
 }
 
 async function syncEmployees() {
-  console.log("Syncronization start...");
+  console.log("[HRM Sync] Synchronization start...");
   try {
     const token = await getAccessToken();
     const officeMap = await getOfficesMap(token);
-    const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=0&size=50&sort=id,asc`;
-
     await saveLocations(officeMap);
+    let page = 0;
+    let totalPages = 1;
+    const size = 100; 
+    let totalSaved = 0;
+    while (page < totalPages) {
+      console.log(`[HRM Sync] Fetching page ${page + 1} of ${totalPages}...`);
+      
+      const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=${page}&size=${size}&sort=id,asc`;
 
-    const response = await fetch(searchUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`, 
-      },
-      body: JSON.stringify({}),
-    });
+      const response = await fetch(searchUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`,
+        },
+        body: JSON.stringify({}),
+      });
 
-    if (!response.ok) {
-      throw new Error(`API HRM ERROR: ${response.statusText}`);
+      if (!response.ok) {
+        throw new Error(`API HRM ERROR: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      const employeesFromHrm = data.content;
+      totalPages = data.totalPages;
+      await saveToDataBase(employeesFromHrm, officeMap);
+      totalSaved += employeesFromHrm.length;
+      page++;
+      if (page < totalPages) {
+        await delay(200);
+      }
     }
 
-    const data = await response.json();
-    // Исправлено: conent -> content
-    const employeesFromHrm = data.content; 
-
-    console.log(`HRM SYNC got employees: ${employeesFromHrm.length}`);
-    await saveToDataBase(employeesFromHrm, officeMap);
-
-    console.log("HRM Sync has finished");
+    console.log(`[HRM Sync] Finished! Total employees processed: ${totalSaved}`);
   } catch (error) {
-    console.error("Syncronization error: ", error);
+    console.error("[HRM Sync] Synchronization error: ", error);
   }
 }
 
@@ -96,9 +107,7 @@ async function saveToDataBase(hrmEmployees, officeMap) {
   const db = await cds.connect.to("db");
   const { Employees } = db.entities("my.hrms");
 
-  const entries = hrmEmployees
-    .filter((emp) => emp.lifecycleStatus === "ACTUAL")
-    .map((emp) => {
+  const entries = hrmEmployees.map((emp) => {
       const rawOfficeId = emp.employeeAdditionalInfo?.officeId;
       const locationName = officeMap[rawOfficeId] || "Unknown";
 
@@ -108,7 +117,7 @@ async function saveToDataBase(hrmEmployees, officeMap) {
         lastName: emp.lastNameRu || emp.lastNameEn || "Unknown",
         email: emp.email || "",
         lifecycleStatus: emp.lifecycleStatus,
-        location: locationName, // <-- Теперь здесь лежит нормальное название!
+        location: locationName,
         cost: 0,
         isManager: false,
       };
