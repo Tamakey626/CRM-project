@@ -118,7 +118,7 @@ annotate service.Candidates with @(
     UI.LineItem : [
         { Value : employee_ID, Label : 'Candidate Name' },
         { Value : employee.location, Label : 'Location' },
-        { Value : employee.cost, Label: 'Cost' },
+        { Value : cost, Label: 'Cost' },
         { Value : status, Label : 'Status', Criticality: criticality},
         { Value : rejectReason, Label : 'Reason for Rejection' },
         {
@@ -186,8 +186,7 @@ annotate service.Projects with actions {
     );
 };
 
-// Когда одобряем или отклоняем кандидата, обновляем его статус, прячем кнопки, 
-// а также обновляем статус родительской позиции (чтобы она стала Filled)
+
 annotate service.Candidates with actions {
     approve @(
         Common.SideEffects : {
@@ -238,7 +237,6 @@ annotate service.Positions with {
     )
 };
 
-// Указываем системе, что после выполнения экшенов нужно обновить данные Проекта
 annotate service.Candidates actions {
     approve @Common.SideEffects : {
         TargetEntities : [

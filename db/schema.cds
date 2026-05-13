@@ -29,6 +29,7 @@ entity Candidates : managed {
     rejectReason    : String;
     position        : Association to Positions;
     employee        : Association to Employees;
+    cost            : Decimal(15,2);
 }
 
 entity Employees : managed {

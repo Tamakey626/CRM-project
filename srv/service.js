@@ -1,11 +1,11 @@
 const cds = require("@sap/cds");
-const {syncEmployees} = require("./hrm-sync")
+const { syncEmployees } = require("./hrm-sync");
 
 module.exports = (srv) => {
   const { Candidates, Projects, Positions, Employees } = srv.entities;
 
   syncEmployees();
-  
+
   srv.before("UPDATE", "Projects", async (req) => {
     if (req.user.is("ResourceManager") && !req.user.is("ProjectManager")) {
       const forbiddenFields = [
@@ -102,7 +102,11 @@ module.exports = (srv) => {
         pos.candidates.forEach((candidate) => {
           if (candidate.employee_ID && candidate.status !== "Rejected") {
             candidateEmployeeIds.push(candidate.employee_ID);
-            activeCandidates.push(candidate);
+            activeCandidates.push({
+              data: candidate,
+              posId: pos.ID,
+              posBudget: pos.budget
+            });
           }
         });
       }
@@ -146,25 +150,48 @@ module.exports = (srv) => {
 
     let totalCost = 0;
 
-    for (const candidate of activeCandidates) {
+    for (const item of activeCandidates) {
+      const candidate = item.data
       const emp = empMap.get(candidate.employee_ID);
       if (!emp) continue;
 
-      if (projectLocation && projectLocation !== 'any') {
-        if (projectLocation === 'other') {
+      if (!candidate.cost || candidate.cost <= 0) {
+        return req.error(
+          400,
+          "Пожалуйста, укажите стоимость (кост) для этого кандидата.",
+        );
+      }
+
+      let positionBudget = item.posBudget;
+      if (positionBudget === undefined && item.posId) {
+        const dbPos = await SELECT.one
+          .from("my.hrms.Positions")
+          .where({ ID: item.posId });
+        positionBudget = dbPos ? dbPos.budget : 0;
+      }
+
+      if (positionBudget && candidate.cost > positionBudget) {
+        return req.error(
+          400,
+          `Превышение бюджета: Бюджет позиции ${positionBudget}, а стоимость кандидата ${candidate.cost}`,
+        );
+      }
+
+      if (projectLocation && projectLocation !== "any") {
+        if (projectLocation === "other") {
           req.warn(
-            `Are you sure, that you want to save candidate with location: ${emp.location}?`
+            `Are you sure, that you want to save candidate with location: ${emp.location}?`,
           );
         } else if (emp.location !== projectLocation) {
           // Выдаем жесткую ошибку при несовпадении конкретных стран
           return req.error(
             400,
-            `Location error: candidate location is ${emp.location}, nut project needs ${projectLocation}.`
+            `Location error: candidate location is ${emp.location}, nut project needs ${projectLocation}.`,
           );
         }
-      };
+      }
 
-      if (emp.cost && duration) {
+      if (candidate.cost && duration) {
         totalCost += emp.cost * duration;
       }
     }
@@ -178,29 +205,28 @@ module.exports = (srv) => {
   });
 
   // --- РАСЧЕТ ИСПОЛЬЗОВАННОГО БЮДЖЕТА ---
-    srv.after("READ", "Projects", async (data, req) => {
-      const projects = Array.isArray(data) ? data : [data];
+  srv.after("READ", "Projects", async (data, req) => {
+    const projects = Array.isArray(data) ? data : [data];
 
-      for (const project of projects) {
-        if (project.ID && project.duration) {
-          const approvedCandidates = await SELECT.from(Candidates)
-            .where({
-              "position.project_ID": project.ID,
-              status: "Approved",
-            })
-            .columns((c) => {
-              c.employee((e) => {
-                e.cost;
-              });
-            });
-          project.usedBudget = approvedCandidates.reduce((sum, cand) => {
-            const employeeCost =
-              cand.employee && cand.employee.cost ? cand.employee.cost : 0;
-            return sum + Number(employeeCost) * project.duration;
-          }, 0);
-        }
+    for (const project of projects) {
+      if (project.ID && project.duration) {
+        // Берем утвержденных кандидатов
+        const approvedCandidates = await SELECT.from(Candidates)
+          .where({
+            "position.project_ID": project.ID,
+            status: "Approved",
+          })
+          .columns("cost");
+        project.usedBudget = approvedCandidates.reduce((sum, cand) => {
+          
+          const candidateCost = cand.cost ? cand.cost : 0; 
+          return sum + Number(candidateCost) * project.duration;
+        }, 0);
+      } else {
+        project.usedBudget = 0;
       }
-    });
+    }
+  });
 
   srv.on("sendRequest", [Projects, Projects.drafts], async (req) => {
     await UPDATE(req.subject).with({ status: "RequestSent" });
