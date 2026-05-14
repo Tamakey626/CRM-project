@@ -74,15 +74,24 @@ module.exports = (srv) => {
     }
 
     const existingCandidates = await SELECT.from(Candidates)
-      .columns("employee_ID", "position.project_ID")
+      .columns("employee_ID", "position_ID")
       .where({
         employee_ID: { in: Array.from(uniqueIds) },
         status: "Approved",
       });
 
     for (const existing of existingCandidates) {
-      if (existing.position && existing.position.project_ID !== projectId) {
-        return req.error(400, "Ошибка: Вы пытаетесь добавить сотрудника, который уже работает на другом проекте!");
+      if (existing.position_ID) {
+        const pos = await SELECT.one.from(Positions)
+            .columns("project_ID")
+            .where({ ID: existing.position_ID });
+            
+        if (pos && pos.project_ID !== projectId) {
+          return req.error(
+            400,
+            "Ошибка: Вы пытаетесь добавить сотрудника, который уже работает на другом проекте!",
+          );
+        }
       }
     }
     for (const candidate of activeCandidates) {
@@ -96,15 +105,32 @@ module.exports = (srv) => {
   });
 
   // --- РАСЧЕТ ИСПОЛЬЗОВАННОГО БЮДЖЕТА ---
+  // --- РАСЧЕТ ИСПОЛЬЗОВАННОГО БЮДЖЕТА ---
   srv.after("READ", "Projects", async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
+
     for (const project of projects) {
       if (project.ID && project.duration) {
-        const approvedCandidates = await SELECT.from(Candidates).where({ "position.project_ID": project.ID, status: "Approved" }).columns("cost");
-        project.usedBudget = approvedCandidates.reduce((sum, cand) => {
-          const candidateCost = cand.cost ? cand.cost : 0; 
-          return sum + Number(candidateCost) * project.duration;
-        }, 0);
+        const projectPositions = await SELECT.from(Positions)
+            .where({ project_ID: project.ID })
+            .columns("ID");
+            
+        const positionIds = projectPositions.map(p => p.ID);
+        if (positionIds.length > 0) {
+            const approvedCandidates = await SELECT.from(Candidates)
+              .where({
+                position_ID: { in: positionIds },
+                status: "Approved",
+              })
+              .columns("cost");
+              
+            project.usedBudget = approvedCandidates.reduce((sum, cand) => {
+              const candidateCost = cand.cost ? cand.cost : 0; 
+              return sum + Number(candidateCost) * project.duration;
+            }, 0);
+        } else {
+            project.usedBudget = 0;
+        }
       } else {
         project.usedBudget = 0;
       }
