@@ -4,8 +4,10 @@ const { syncEmployees } = require("./hrm-sync");
 module.exports = (srv) => {
   const { Candidates, Projects, Positions, Employees } = srv.entities;
 
+  // Запуск синхронизации
   syncEmployees();
 
+  // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
   srv.before("UPDATE", "Projects", async (req) => {
     if (req.user.is("ResourceManager") && !req.user.is("ProjectManager")) {
       const forbiddenFields = ["name", "description", "budget", "duration", "location", "ownerEmail"];
@@ -20,6 +22,7 @@ module.exports = (srv) => {
     }
   });
 
+  // --- ПРОВЕРКА ПРАВ: ПОЗИЦИИ ---
   srv.before("UPDATE", "Positions", async (req) => {
     if (req.user.is("ResourceManager") && !req.user.is("ProjectManager")) {
       const posId = req.data.ID;
@@ -40,6 +43,7 @@ module.exports = (srv) => {
     }
   });
 
+  // --- ФИНАЛЬНОЕ СОХРАНЕНИЕ ПРОЕКТА (SAVE) ---
   srv.before("SAVE", "Projects", async (req) => {
     const { positions, ID: projectId } = req.data;
 
@@ -68,13 +72,15 @@ module.exports = (srv) => {
 
     if (candidateEmployeeIds.length === 0) return;
 
+    // Проверка №1: Один человек на две позиции
     const uniqueIds = new Set(candidateEmployeeIds);
     if (uniqueIds.size < candidateEmployeeIds.length) {
       return req.error(400, "Один сотрудник не может занимать две позиции в рамках одного проекта.");
     }
 
+    // Проверка №2: Занятость в других проектах (ИСПРАВЛЕНО ДЛЯ СТАРЫХ SQLITE)
     const existingCandidates = await SELECT.from(Candidates)
-      .columns("employee_ID", "position_ID")
+      .columns("employee_ID", "position_ID") // Убрали точку
       .where({
         employee_ID: { in: Array.from(uniqueIds) },
         status: "Approved",
@@ -82,40 +88,34 @@ module.exports = (srv) => {
 
     for (const existing of existingCandidates) {
       if (existing.position_ID) {
-        const pos = await SELECT.one.from(Positions)
-            .columns("project_ID")
-            .where({ ID: existing.position_ID });
-            
+        // Достаем проект отдельным простым запросом
+        const pos = await SELECT.one.from(Positions).columns("project_ID").where({ ID: existing.position_ID });
         if (pos && pos.project_ID !== projectId) {
-          return req.error(
-            400,
-            "Ошибка: Вы пытаетесь добавить сотрудника, который уже работает на другом проекте!",
-          );
+          return req.error(400, "Ошибка: Вы пытаетесь добавить сотрудника, который уже работает на другом проекте!");
         }
       }
     }
+
+    // Проверка №3: Обязательный Cost
     for (const candidate of activeCandidates) {
       if (!candidate.cost || candidate.cost <= 0) {
-        return req.error(
-          400,
-          "Пожалуйста, укажите стоимость (Cost) для выбранного кандидата."
-        );
+        return req.error(400, "Пожалуйста, укажите стоимость (Cost) для выбранного кандидата.");
       }
     }
   });
 
-  // --- РАСЧЕТ ИСПОЛЬЗОВАННОГО БЮДЖЕТА ---
-  // --- РАСЧЕТ ИСПОЛЬЗОВАННОГО БЮДЖЕТА ---
+  // --- РАСЧЕТ ИСПОЛЬЗОВАННОГО БЮДЖЕТА (ИСПРАВЛЕНО ДЛЯ СТАРЫХ SQLITE) ---
   srv.after("READ", "Projects", async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
 
     for (const project of projects) {
       if (project.ID && project.duration) {
-        const projectPositions = await SELECT.from(Positions)
-            .where({ project_ID: project.ID })
-            .columns("ID");
-            
+        
+        // Шаг 1: Ищем ID позиций проекта
+        const projectPositions = await SELECT.from(Positions).where({ project_ID: project.ID }).columns("ID");
         const positionIds = projectPositions.map(p => p.ID);
+
+        // Шаг 2: Ищем кандидатов по этим ID (без точки)
         if (positionIds.length > 0) {
             const approvedCandidates = await SELECT.from(Candidates)
               .where({
@@ -137,7 +137,7 @@ module.exports = (srv) => {
     }
   });
 
-  // --- ЭКШЕНЫ ---
+  // --- ЭКШЕНЫ ПРОЕКТА ---
   srv.on("sendRequest", [Projects, Projects.drafts], async (req) => {
     await UPDATE(req.subject).with({ status: "RequestSent" });
     req.info("Запрос на специалистов успешно отправлен руководителям отделов!");
@@ -148,18 +148,25 @@ module.exports = (srv) => {
     req.info("Проект запущен! Удачи команде.");
   });
 
+  // --- APPROVE (ИСПРАВЛЕНО ДЛЯ СТАРЫХ SQLITE) ---
   srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
-    const candidate = await SELECT.one.from(Candidates).columns("position_ID", "position.project_ID as project_ID").where({ ID: candidateId });
+    
+    // Ищем кандидата без точки
+    const candidate = await SELECT.one.from(Candidates).columns("position_ID").where({ ID: candidateId });
     if (!candidate) return req.error(404, "Candidate not found");
+
+    // Ищем проект отдельным запросом
+    const pos = await SELECT.one.from(Positions).columns("project_ID").where({ ID: candidate.position_ID });
+    const projectId = pos ? pos.project_ID : null;
 
     await UPDATE(Candidates).set({ status: "Approved" }).where({ ID: candidateId });
     await UPDATE(Positions).set({ status: "Filled" }).where({ ID: candidate.position_ID });
 
-    const projectId = candidate.project_ID;
     if (projectId) {
       const allPositions = await SELECT.from(Positions).where({ project_ID: projectId });
-      const allFilled = allPositions.every((pos) => pos.status === "Filled");
+      const allFilled = allPositions.every((p) => p.status === "Filled");
+
       if (allFilled) {
         await UPDATE(Projects).set({ status: "TeamFormed" }).where({ ID: projectId });
         req.info("Кандидат утвержден. Команда проекта полностью сформирована!");
@@ -169,22 +176,24 @@ module.exports = (srv) => {
     }
   });
 
+  // --- REJECT ---
   srv.on("rejectCandidate", [Candidates, Candidates.drafts], async (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
     const { reason } = req.data;
-    if (!reason || reason.trim() === "") return req.error(400, "Необходимо указать причину отклонения.");
+
+    if (!reason || reason.trim() === "") {
+      return req.error(400, "Необходимо указать причину отклонения.");
+    }
+
     await UPDATE(Candidates).set({ status: "Rejected", rejectReason: reason }).where({ ID: candidateId });
     req.info("Кандидат отклонен. Причина сохранена.");
   });
 
-  // --- МГНОВЕННЫЕ ПРЕДУПРЕЖДЕНИЯ (DRAFT SAVE) ---
+  // --- МГНОВЕННЫЕ ПРЕДУПРЕЖДЕНИЯ (PATCH / UPDATE) ---
   srv.before("UPDATE", "Candidates.drafts", async (req) => {
     const { cost, employee_ID } = req.data;
     if (cost === undefined && employee_ID === undefined) return;
     
-    console.log("=== [DEBUG] СРАБОТАЛ DRAFT SAVE (UPDATE) ===");
-    console.log("Измененные данные:", req.data);
-
     const candId = req.data.ID || (req.params && req.params.length > 0 ? req.params[req.params.length - 1].ID : null);
     if (!candId) return;
     
@@ -205,10 +214,9 @@ module.exports = (srv) => {
     // 1. Проверка коста
     const currentCost = cost !== undefined ? cost : cand.cost;
     if (currentCost > 0) {
-        if (proj.budget && Number(currentCost) > proj.budget) {
-            console.log("-> Отправляем предупреждение по бюджету!");
+        if (proj.budget && Number(currentCost) > proj.budget - proj.usedBudget) {
             req.warn({
-              message: `Стоимость (${currentCost}) выше бюджета позиции (${proj.budget})`,
+              message: `Стоимость кандидата (${currentCost}) превышает общий бюджет проекта (${proj.budget})`,
               target: 'cost' 
             }); 
         }
@@ -220,7 +228,6 @@ module.exports = (srv) => {
         const emp = await SELECT.one.from(Employees).where({ ID: currentEmpId });
 
         if (emp && proj.location && proj.location !== 'any' && proj.location !== emp.location) {
-            console.log("-> Отправляем предупреждение по локации!");
             req.warn({
               message: `Локация сотрудника (${emp.location}) не совпадает с локацией проекта (${proj.location})`,
               target: 'employee_ID'
