@@ -10,7 +10,7 @@ entity Projects : managed {
     duration        : Integer;
     location        : String;
     status          : String enum { Draft; RequestSent; TeamFormed; Active } default 'Draft';
-    positions       : Composition of many Positions on positions.project = $self;
+    positions       : Composition of  many Positions on positions.project = $self;
 }
 
 entity Positions : managed {

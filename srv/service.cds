@@ -34,11 +34,30 @@ service HRService {
         action startProject();
     };
 
+    
     @restrict: [
         { grant: '*', to: 'ProjectManager', where: 'project.createdBy = $user' },
         { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: 'responsible = $user' }
     ]
-    entity Positions as projection on my.Positions;
+    entity Positions as projection on my.Positions actions {
+        @cds.odata.bindingparameter.name: 'in'
+        @Core.OperationAvailable: true
+        action addCandidate(
+            employee_ID: Integer @title: 'Candidate Name' @(
+                Common.ValueList: {
+                    Label: 'Select Employee',
+                    CollectionPath: 'Employees',
+                    Parameters: [
+                        { $Type: 'Common.ValueListParameterInOut', LocalDataProperty: employee_ID, ValueListProperty: 'ID' },
+                        { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'fullName' },
+                        { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location' }
+                    ]
+                }
+            ),
+
+            cost: Decimal(15,2) @title: 'Cost'
+        );
+    };
 
     @restrict: [
         { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
