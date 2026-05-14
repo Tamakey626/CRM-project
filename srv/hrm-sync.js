@@ -66,13 +66,13 @@ async function syncEmployees() {
     await saveLocations(officeMap);
     let page = 0;
     let totalPages = 1;
-    const size = 100; 
+    const size = 50; 
     let totalSaved = 0;
     while (page < totalPages) {
       console.log(`[HRM Sync] Fetching page ${page + 1} of ${totalPages}...`);
       
-      const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=${page}&size=${size}&sort=id,asc`;
-
+      const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=${page}&size=${size}&sort=id,desc`;
+      try{
       const response = await fetch(searchUrl, {
         method: "POST",
         headers: {
@@ -83,7 +83,8 @@ async function syncEmployees() {
       });
 
       if (!response.ok) {
-        throw new Error(`API HRM ERROR: ${response.statusText}`);
+        const errorDetails = await response.text();
+        throw new Error(`API HRM ERROR (Status: ${response.status}): ${errorDetails}`);
       }
 
       const data = await response.json();
@@ -91,9 +92,12 @@ async function syncEmployees() {
       totalPages = data.totalPages;
       await saveToDataBase(employeesFromHrm, officeMap);
       totalSaved += employeesFromHrm.length;
+    }catch(pageError){
+      console.error(`[HRM Sync] Failed to fetch page ${page + 1}:`, pageError.message);
+    }
       page++;
       if (page < totalPages) {
-        await delay(200);
+        await delay(1000);
       }
     }
 

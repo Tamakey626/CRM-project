@@ -265,3 +265,10 @@ annotate service.Projects with {
         }
     )
 };
+
+annotate service.Candidates with @(
+    Common.SideEffects #CandidateChanged : {
+        SourceProperties : [ employee_ID, cost ],
+        TargetProperties : [ 'status' ] // Это заставит систему выполнить проверку PATCH
+    }
+);
