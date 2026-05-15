@@ -340,4 +340,29 @@ srv.on("addCandidate", "Positions", async (req) => {
 
     req.info("Кандидат успешно добавлен в позицию!");
   });
+
+  srv.on("addPosition", "Projects", async (req) => {
+    const projectId = req.params[0].ID; 
+    const { title, description, responsible } = req.data;
+
+    if (!title || !responsible) {
+      return req.error(400, "Please provide a Title and assign a Responsible RM.");
+    }
+
+    const proj = await SELECT.one.from(Projects).where({ ID: projectId });
+    if (proj && proj.createdBy !== req.user.id) {
+        return req.error(403, "You can only add positions to your own projects.");
+    }
+
+    await INSERT.into(Positions).entries({
+      ID: cds.utils.uuid(), // Генерируем ID
+      project_ID: projectId,
+      title: title,
+      description: description,
+      responsible: responsible,
+      status: 'Open'
+    });
+
+    req.info("Позиция успешно добавлена!");
+  });
 }

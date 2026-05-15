@@ -32,6 +32,25 @@ service HRService {
         @Core.OperationAvailable: in.isStartProjectEnabled
         @cds.odata.bindingparameter.name: 'in'
         action startProject();
+
+        @Core.OperationAvailable: true
+        @cds.odata.bindingparameter.name: 'in'
+        action addPosition(
+            title: String @title: 'Title',
+            description: String @title: 'Description',
+            responsible: String @title: 'Responsible RM' @(
+                Common.Text: responsible,
+                Common.ValueList: {
+                    Label: 'Select RM',
+                    CollectionPath: 'Managers',
+                    Parameters: [
+                        { $Type: 'Common.ValueListParameterInOut', LocalDataProperty: responsible, ValueListProperty: 'email' },
+                        { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'fullName' },
+                        { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location'}
+                    ]
+                }
+            )
+        );
     };
 
     

@@ -65,6 +65,11 @@ annotate service.Projects with @(
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.startProject',
             Label : 'Start Project'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.addPosition',
+            Label : 'Add Position'
         }
     ],
 
@@ -125,6 +130,7 @@ annotate service.Projects with @(
 
 // --- НАСТРОЙКИ ПОЗИЦИЙ ---
 annotate service.Positions with @(
+    UI.CreateHidden       : true,
     UI.LineItem           : [
         {
             Value: title,
@@ -171,45 +177,46 @@ annotate service.Positions with @(
             Label: 'Responsible User ID'
         }
     ]},
-    
+
 );
 
 // --- НАСТРОЙКИ КАНДИДАТОВ ---
 annotate service.Candidates with @(
     UI.CreateHidden: true,
-    UI.LineItem: [
-    {
-        Value: employee.fullName,
-        Label: 'Candidate Name'
-    },
-    {
-        Value: employee.location,
-        Label: 'Location'
-    },
-    {
-        Value: cost,
-        Label: 'Cost'
-    },
-    {
-        Value      : status,
-        Label      : 'Status',
-        Criticality: criticality
-    },
-    {
-        Value: rejectReason,
-        Label: 'Reason for Rejection'
-    },
-    {
-        $Type : 'UI.DataFieldForAction',
-        Action: 'HRService.approve',
-        Label : 'Approve'
-    },
-    {
-        $Type : 'UI.DataFieldForAction',
-        Action: 'HRService.rejectCandidate',
-        Label : 'Reject'
-    }
-]);
+    UI.LineItem    : [
+        {
+            Value: employee.fullName,
+            Label: 'Candidate Name'
+        },
+        {
+            Value: employee.location,
+            Label: 'Location'
+        },
+        {
+            Value: cost,
+            Label: 'Cost'
+        },
+        {
+            Value      : status,
+            Label      : 'Status',
+            Criticality: criticality
+        },
+        {
+            Value: rejectReason,
+            Label: 'Reason for Rejection'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.approve',
+            Label : 'Approve'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.rejectCandidate',
+            Label : 'Reject'
+        }
+    ]
+);
 
 // --- ВЫПАДАЮЩИЙ СПИСОК (VALUE HELP) ДЛЯ КАНДИДАТОВ ---
 annotate service.Candidates with {
@@ -328,16 +335,21 @@ annotate service.Candidates with @(Common.SideEffects #CandidateChanged: {
 
 
 annotate service.Positions with actions {
-    addCandidate @(Common.SideEffects : {
-        TargetEntities : [
-            'in/candidates'
-        ]
-    });
+    addCandidate @(Common.SideEffects: {TargetEntities: ['in/candidates']});
 };
 
 annotate service.Employees with {
     ID @(
-        Common.Text: fullName,
+        Common.Text           : fullName,
         Common.TextArrangement: #TextOnly
     );
+};
+
+
+annotate service.Projects with actions {
+    addPosition @(Common.SideEffects : {
+        TargetEntities : [
+            'in/positions'
+        ]
+    });
 };

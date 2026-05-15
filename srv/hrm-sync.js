@@ -64,6 +64,7 @@ async function syncEmployees() {
     const token = await getAccessToken();
     const officeMap = await getOfficesMap(token);
     await saveLocations(officeMap);
+    const jobTitlesMap = await getJobTitlesMap(token);
     let page = 0;
     let totalPages = 1;
     const size = 50; 
@@ -90,7 +91,7 @@ async function syncEmployees() {
       const data = await response.json();
       const employeesFromHrm = data.content;
       totalPages = data.totalPages;
-      await saveToDataBase(employeesFromHrm, officeMap);
+      await saveToDataBase(employeesFromHrm, officeMap, jobTitlesMap);
       totalSaved += employeesFromHrm.length;
     }catch(pageError){
       console.error(`[HRM Sync] Failed to fetch page ${page + 1}:`, pageError.message);
@@ -107,13 +108,18 @@ async function syncEmployees() {
   }
 }
 
-async function saveToDataBase(hrmEmployees, officeMap) {
+async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap) {
   const db = await cds.connect.to("db");
   const { Employees } = db.entities("my.hrms");
 
   const entries = hrmEmployees.map((emp) => {
+
+
       const rawOfficeId = emp.employeeAdditionalInfo?.officeId;
       const locationName = officeMap[rawOfficeId] || "Unknown";
+      const jobTitleId = emp.employeeAdditionalInfo?.jobTitleId;
+      const jobTitleName = jobTitlesMap[jobTitleId] || "";
+      const isManagerRole = jobTitleName.toLowerCase().includes("manager");
 
       return {
         ID: emp.id,
@@ -123,7 +129,7 @@ async function saveToDataBase(hrmEmployees, officeMap) {
         lifecycleStatus: emp.lifecycleStatus,
         location: locationName,
         cost: 0,
-        isManager: false,
+        isManager: isManagerRole,
       };
     });
 
@@ -158,6 +164,53 @@ async function saveLocations(officeMap) {
         await tx.rollback();
         console.error('HRM Sync locations ERROR: ', error);
     }
+}
+
+async function getJobTitlesMap(token) {
+  console.log("Downloading ALL dictionaries to find jobTitle...");
+  
+  // Добавили префикс /api/, как это сделано в функции с офисами!
+  // Если ошибка останется, можешь убрать первое /api, но скорее всего дело именно в нем.
+  const url = `${HRM_HOST}/api/dictionaries/api/v2/dictionaries`;
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      "Accept": "application/json" // ЯВНО просим сервер вернуть JSON, а не веб-страницу
+    },
+  });
+
+  // Читаем ответ как простой текст, чтобы скрипт не падал при парсинге HTML
+  const textData = await response.text();
+
+  if (!response.ok) {
+    console.error(`[ERROR] Status: ${response.status}. Response:`, textData.substring(0, 300));
+    throw new Error(`Failed to fetch dictionaries: ${response.statusText}`);
+  }
+
+  let allDictionaries;
+  try {
+    allDictionaries = JSON.parse(textData);
+  } catch (e) {
+    console.error("🚨 СЕРВЕР ВЕРНУЛ HTML ВМЕСТО JSON! Вот начало ответа сервера:");
+    console.error(textData.substring(0, 400));
+    console.error("👉 Проверь правильность ссылки:", url);
+    throw new Error("Invalid JSON response"); // Останавливаем выполнение
+  }
+
+  const map = {};
+  const jobTitleDict = allDictionaries.find(dict => dict.name === "jobTitle");
+
+  if (jobTitleDict && jobTitleDict.values) {
+    for (let item of jobTitleDict.values) {
+      map[item.id] = item.value; 
+    }
+  } else {
+    console.warn("Словарь jobTitle не найден в общем списке!");
+  }
+
+  return map;
 }
 
 module.exports = {
