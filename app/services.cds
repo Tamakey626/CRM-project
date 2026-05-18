@@ -153,6 +153,14 @@ annotate service.Positions with @(
             Label: 'Role Title'
         },
         {
+            Value: stack,
+            Label: 'Tech Stack'
+        },
+        {
+            Value: grade,
+            Label: 'Grade'
+        },
+        {
             Value: responsible,
             Label: 'Responsible (Login)'
         }
@@ -183,6 +191,14 @@ annotate service.Positions with @(
         {
             Value: title,
             Label: 'Role Title'
+        },
+        {
+            Value: stack,
+            Label: 'Tech Stack'
+        },
+        {
+            Value: grade,
+            Label: 'Grade'
         },
         {
             Value: description,

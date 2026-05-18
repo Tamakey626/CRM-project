@@ -19,7 +19,9 @@ entity Positions : managed {
     key ID          : UUID;
     title           : String;
     description     : String;
-    responsible     : String; // Сюда будем писать логин ответственного (например, 'bob')
+    responsible     : String;
+    stack           : String @title : 'Tech Stack';
+    grade           : String @title : 'Grade';
     status          : String enum { Open; Filled } default 'Open';
     project         : Association to Projects;
     candidates      : Composition of many Candidates on candidates.position = $self;

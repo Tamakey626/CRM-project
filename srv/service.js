@@ -1,5 +1,6 @@
 const cds = require("@sap/cds");
 const { syncEmployees } = require("./hrm-sync");
+const { stack } = require("@sap/cds/lib/utils/cds-utils");
 
 module.exports = (srv) => {
   const { Candidates, Projects, Positions, Employees } = srv.entities;
@@ -419,6 +420,8 @@ module.exports = (srv) => {
       title: title,
       description: description,
       responsible: responsible,
+      stack: stack,
+      grade: grade,
       status: "Open",
     });
 

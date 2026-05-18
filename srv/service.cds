@@ -49,7 +49,9 @@ service HRService {
                         { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location'}
                     ]
                 }
-            )
+            ),
+            stack: String @title: 'Tech Stack',
+            grade: String @title: 'Grade'
         );
     };
 
