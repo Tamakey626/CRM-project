@@ -344,17 +344,16 @@ module.exports = (srv) => {
 
       if(proj){
         if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
-          return req.error({
-            code: 400,
-            message: "Дата начала работы не может быть позже даты окончания.",
-            target: "startDate" 
-          });
+          return req.error(400, "Дата начала работы не может быть позже даты окончания.", "startDate");
         }
+        
+        // Передаем параметры строго через запятую: (Код, Текст, Поле)
         if (startDate && proj.startDate && new Date(startDate) < new Date(proj.startDate)) {
-          return req.warn(`Кандидат не может начать работу раньше старта самого проекта (${proj.startDate}).`);
+          req.warn(400, `Внимание: Кандидат начинает работу раньше старта проекта (${proj.startDate}).`, "startDate");
         }
+        
         if (endDate && proj.endDate && new Date(endDate) > new Date(proj.endDate)) {
-          return req.warn(`Кандидат не может работать дольше даты окончания проекта (${proj.endDate}).`);
+          req.warn(400, `Внимание: Кандидат будет работать дольше даты окончания проекта (${proj.endDate}).`, "endDate");
         }
       }
 
