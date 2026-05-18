@@ -326,7 +326,7 @@ module.exports = (srv) => {
   srv.on("addCandidate", "Positions", async (req) => {
     // Берем ID позиции
     const positionId = req.params[req.params.length - 1].ID;
-    const { employee_ID, cost } = req.data;
+    const { employee_ID, cost, startDate, endDate } = req.data;
 
     if (!employee_ID || !cost || cost <= 0) {
       return req.error(
@@ -341,6 +341,22 @@ module.exports = (srv) => {
       const proj = await SELECT.one
         .from(Projects)
         .where({ ID: pos.project_ID });
+
+      if(proj){
+        if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+          return req.error({
+            code: 400,
+            message: "Дата начала работы не может быть позже даты окончания.",
+            target: "startDate" 
+          });
+        }
+        if (startDate && proj.startDate && new Date(startDate) < new Date(proj.startDate)) {
+          return req.warn(`Кандидат не может начать работу раньше старта самого проекта (${proj.startDate}).`);
+        }
+        if (endDate && proj.endDate && new Date(endDate) > new Date(proj.endDate)) {
+          return req.warn(`Кандидат не может работать дольше даты окончания проекта (${proj.endDate}).`);
+        }
+      }
 
       if (proj) {
         // 1. Проверка бюджета
@@ -375,6 +391,8 @@ module.exports = (srv) => {
       employee_ID: employee_ID,
       cost: cost,
       status: "Proposed",
+      startDate: startDate,
+      endDate: endDate
     });
 
     req.info("Кандидат успешно добавлен в позицию!");

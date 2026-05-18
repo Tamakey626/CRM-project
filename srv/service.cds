@@ -74,7 +74,9 @@ service HRService {
                 }
             ),
 
-            cost: Decimal(15,2) @title: 'Cost'
+            cost: Decimal(15,2) @title: 'Cost',
+            startDate: Date @title: 'Start Date',
+            endDate: Date @title: 'End Date'
         );
     };
 

@@ -213,6 +213,14 @@ annotate service.Candidates with @(
             Label: 'Cost'
         },
         {
+            Value: startDate,
+            Label: 'Start Date'
+        },
+        {
+            Value: endDate,
+            Label: 'End Date'
+        },
+        {
             Value      : status,
             Label      : 'Status',
             Criticality: criticality

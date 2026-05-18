@@ -1,1 +1,1 @@
-ID;position_ID;employee_ID;status;rejectReason;cost
+ID;position_ID;employee_ID;status;rejectReason;cost;startDate;endDate

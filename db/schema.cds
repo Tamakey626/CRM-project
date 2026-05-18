@@ -32,6 +32,8 @@ entity Candidates : managed {
     position        : Association to Positions;
     employee        : Association to Employees;
     cost            : Decimal(15,2);
+    startDate       : Date @title : 'Start Date';
+    endDate         : Date @title : 'End Date';
 }
 
 entity Employees : managed {
