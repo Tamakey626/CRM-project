@@ -5,6 +5,7 @@ default-env.json
 node_modules/
 *.db
 *.sqlite
+*.sqlite-*
 connection.properties
 default-*.json
 .cdsrc-private.json

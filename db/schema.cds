@@ -25,6 +25,16 @@ entity Positions : managed {
     status          : String enum { Open; Filled } default 'Open';
     project         : Association to Projects;
     candidates      : Composition of many Candidates on candidates.position = $self;
+    monthlyFinance  : Composition of many PositionMonthlyFinance on monthlyFinance.position = $self;
+}
+
+entity PositionMonthlyFinance : managed {
+    key ID        : UUID;
+    position      : Association to Positions;
+    month         : String @title : 'Month'; // Сюда будем писать 'January', 'February' или '2026-05'
+    paid          : Decimal(15,2) @title : 'Paid';
+    worked        : Decimal(15,2) @title : 'Worked';
+    netProfit     : Decimal(15,2) @title : 'Net Profit';
 }
 
 entity Candidates : managed {

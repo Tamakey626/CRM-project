@@ -3,7 +3,8 @@ const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
 
 module.exports = (srv) => {
-  const { Candidates, Projects, Positions, Employees } = srv.entities;
+  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
+    srv.entities;
 
   // Запуск синхронизации
   syncEmployees();
@@ -343,18 +344,38 @@ module.exports = (srv) => {
         .from(Projects)
         .where({ ID: pos.project_ID });
 
-      if(proj){
+      if (proj) {
         if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
-          return req.error(400, "Дата начала работы не может быть позже даты окончания.", "startDate");
+          return req.error(
+            400,
+            "Дата начала работы не может быть позже даты окончания.",
+            "startDate",
+          );
         }
-        
+
         // Передаем параметры строго через запятую: (Код, Текст, Поле)
-        if (startDate && proj.startDate && new Date(startDate) < new Date(proj.startDate)) {
-          req.warn(400, `Внимание: Кандидат начинает работу раньше старта проекта (${proj.startDate}).`, "startDate");
+        if (
+          startDate &&
+          proj.startDate &&
+          new Date(startDate) < new Date(proj.startDate)
+        ) {
+          req.warn(
+            400,
+            `Внимание: Кандидат начинает работу раньше старта проекта (${proj.startDate}).`,
+            "startDate",
+          );
         }
-        
-        if (endDate && proj.endDate && new Date(endDate) > new Date(proj.endDate)) {
-          req.warn(400, `Внимание: Кандидат будет работать дольше даты окончания проекта (${proj.endDate}).`, "endDate");
+
+        if (
+          endDate &&
+          proj.endDate &&
+          new Date(endDate) > new Date(proj.endDate)
+        ) {
+          req.warn(
+            400,
+            `Внимание: Кандидат будет работать дольше даты окончания проекта (${proj.endDate}).`,
+            "endDate",
+          );
         }
       }
 
@@ -392,15 +413,17 @@ module.exports = (srv) => {
       cost: cost,
       status: "Proposed",
       startDate: startDate,
-      endDate: endDate
+      endDate: endDate,
     });
 
     req.info("Кандидат успешно добавлен в позицию!");
   });
 
   srv.on("addPosition", async (req) => {
-    const projectId = req.params[0].ID;
-    const { title, description, responsible } = req.data;
+    const proj = await SELECT.one.from(req.subject);
+    if (!proj) return req.error(404, "Project not found");
+
+    const { title, description, responsible, stack, grade } = req.data;
 
     if (!title || !responsible) {
       return req.error(
@@ -409,23 +432,113 @@ module.exports = (srv) => {
       );
     }
 
-    const proj = await SELECT.one.from(Projects).where({ ID: projectId });
-    if (proj && proj.createdBy !== req.user.id) {
+    if (proj.createdBy !== req.user.id) {
       return req.error(403, "You can only add positions to your own projects.");
     }
 
+    const isActive = proj.IsActiveEntity;
+    const monthlyEntries = [];
+
+    // 1. Бронебойный парсинг дат (защита от багов с часовыми поясами)
+    if (proj.startDate && proj.endDate) {
+      const [startYear, startMonth] = proj.startDate.split("-");
+      const [endYear, endMonth] = proj.endDate.split("-");
+
+      let current = new Date(startYear, startMonth - 1, 1);
+      const end = new Date(endYear, endMonth - 1, 1);
+
+      while (current <= end) {
+        const year = current.getFullYear();
+        const monthStr = String(current.getMonth() + 1).padStart(2, "0");
+
+        monthlyEntries.push({
+          ID: cds.utils.uuid(),
+          IsActiveEntity: isActive,
+          month: `${year}-${monthStr}`,
+          paid: 0.0,
+          worked: 0.0,
+          netProfit: 0.0,
+        });
+        current.setMonth(current.getMonth() + 1);
+      }
+    }
+
+    // 2. Глубокая вставка (Deep Insert).
     await INSERT.into(Positions).entries({
-      ID: cds.utils.uuid(), // Генерируем ID
-      project_ID: projectId,
+      ID: cds.utils.uuid(),
+      IsActiveEntity: isActive,
+      project: { ID: proj.ID },
       title: title,
       description: description,
       responsible: responsible,
-      stack: stack,
-      grade: grade,
+      stack: stack || "",
+      grade: grade || "",
       status: "Open",
+      monthlyFinance: monthlyEntries,
     });
 
-    req.info("Позиция успешно добавлена!");
+    req.info("Позиция успешно добавлена с финансовой картой периодов!");
+  });
+
+  // --- АВТОРАСЧЕТ NET PROFIT ПРИ INLINE-РЕДАКТИРОВАНИИ ---
+  srv.before(
+    ["UPDATE"],
+    [PositionMonthlyFinance, PositionMonthlyFinance.drafts],
+    async (req) => {
+      const { paid, worked } = req.data;
+      if (paid === undefined && worked === undefined) return;
+
+      const rowId =
+        req.data.ID ||
+        (req.params && req.params.length > 0
+          ? req.params[req.params.length - 1].ID
+          : null);
+      if (!rowId) return;
+
+      const currentData = await SELECT.one
+        .from(req.target)
+        .where({ ID: rowId });
+      if (!currentData) return;
+
+      const finalPaid =
+        paid !== undefined
+          ? parseFloat(paid) || 0
+          : parseFloat(currentData.paid) || 0;
+      const finalWorked =
+        worked !== undefined
+          ? parseFloat(worked) || 0
+          : parseFloat(currentData.worked) || 0;
+      const newProfit = (finalPaid - finalWorked).toFixed(2);
+
+      await UPDATE(req.target)
+        .set({ netProfit: newProfit })
+        .where({ ID: rowId });
+      req.data.netProfit = newProfit;
+    },
+  );
+
+  // --- БЫСТРОЕ РЕДАКТИРОВАНИЕ ФИНАНСОВ ИЗ РЕЖИМА ПРОСМОТРА ---
+  srv.on("quickEditFinance", "PositionMonthlyFinance", async (req) => {
+    const rowId = req.params[req.params.length - 1].ID; // Достаем ID конкретного месяца
+    const { paid, worked } = req.data;
+
+    if (paid === undefined || worked === undefined) {
+      return req.error(400, "Please provide both Paid and Worked values.");
+    }
+
+    // Считаем чистую прибыль
+    const newProfit = (parseFloat(paid) - parseFloat(worked)).toFixed(2);
+    await UPDATE(PositionMonthlyFinance)
+      .set({ 
+        paid: parseFloat(paid), 
+        worked: parseFloat(worked), 
+        netProfit: newProfit 
+      })
+      .where({ ID: rowId });
+
+    req.info("Finance record updated successfully!");
+    const updatedRow = await SELECT.one.from(PositionMonthlyFinance).where({ ID: rowId });
+    return updatedRow;
   });
 };
 

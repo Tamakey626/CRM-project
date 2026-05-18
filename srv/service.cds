@@ -55,7 +55,7 @@ service HRService {
         );
     };
 
-    
+    // --- ИСПРАВЛЕННЫЕ ПРАВА ДЛЯ ПОЗИЦИЙ ---
     @restrict: [
         { grant: '*', to: 'ProjectManager', where: 'project.createdBy = $user' },
         { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: 'responsible = $user' }
@@ -75,11 +75,24 @@ service HRService {
                     ]
                 }
             ),
-
             cost: Decimal(15,2) @title: 'Cost',
             startDate: Date @title: 'Start Date',
             endDate: Date @title: 'End Date'
         );
+    };
+
+    // --- НАША НОВАЯ СУЩНОСТЬ В СЕРВИСЕ С ПРАВИЛЬНЫМИ ПУТЯМИ ПРАВ ---
+    @restrict: [
+        { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
+        { grant: '*', to: 'ResourceManager', where: 'position.responsible = $user' }
+    ]
+    entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance order by month asc actions{
+        @Core.OperationAvailable: true
+        @cds.odata.bindingparameter.name: 'in'
+        action quickEditFinance(
+            paid: Decimal(15,2) @title: 'Paid (Client Rate)',
+            worked: Decimal(15,2) @title: 'Worked (Internal Cost)'
+        ) returns PositionMonthlyFinance;
     };
 
     @restrict: [
