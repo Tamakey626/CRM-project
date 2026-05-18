@@ -9,6 +9,8 @@ entity Projects : managed {
     budget          : Decimal(15,2);
     duration        : Integer;
     location        : String;
+    startDate       : Date @title : 'Start Date';
+    endDate         : Date @title : 'End Date';
     status          : String enum { Draft; RequestSent; TeamFormed; Active } default 'Draft';
     positions       : Composition of  many Positions on positions.project = $self;
 }

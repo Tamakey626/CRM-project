@@ -61,6 +61,28 @@ module.exports = (srv) => {
     }
   });
 
+  srv.before(["CREATE", "UPDATE"], "Projects", async (req) => {
+    const { startDate, endDate } = req.data;
+    if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+      return req.error(
+        400,
+        "Дата начала проекта не может быть позже даты его окончания.",
+      );
+    }
+
+    // Если даты есть - считаем. Если нет - ставим 0 (или можешь оставить null, если поле опциональное)
+    if (startDate && endDate) {
+      req.data.duration = calculateDurationInMonths(startDate, endDate);
+    }
+  });
+
+  // АВТОРАСЧЕТ ПРИ ЧТЕНИИ (Чтобы старые проекты в базе тоже правильно отображали длительность)
+  srv.after("READ", "Projects", (each) => {
+    if (each && each.startDate && each.endDate) {
+      each.duration = calculateDurationInMonths(each.startDate, each.endDate);
+    }
+  });
+
   // --- ФИНАЛЬНОЕ СОХРАНЕНИЕ ПРОЕКТА (SAVE) ---
   srv.before("SAVE", "Projects", async (req) => {
     const { positions, ID: projectId } = req.data;
@@ -301,30 +323,47 @@ module.exports = (srv) => {
     }
   });
 
-srv.on("addCandidate", "Positions", async (req) => {
+  srv.on("addCandidate", "Positions", async (req) => {
     // Берем ID позиции
-    const positionId = req.params[req.params.length - 1].ID; 
+    const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost } = req.data;
 
     if (!employee_ID || !cost || cost <= 0) {
-      return req.error(400, "Please select an Employee and specify a valid Cost.");
+      return req.error(
+        400,
+        "Please select an Employee and specify a valid Cost.",
+      );
     }
 
     // Ищем позицию и проект
     const pos = await SELECT.one.from(Positions).where({ ID: positionId });
     if (pos) {
-      const proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
-      
+      const proj = await SELECT.one
+        .from(Projects)
+        .where({ ID: pos.project_ID });
+
       if (proj) {
         // 1. Проверка бюджета
-        if (proj.budget && Number(cost) > proj.budget - (proj.usedBudget || 0)) {
-           req.warn("Внимание: Стоимость этого кандидата превышает остаток бюджета проекта!");
+        if (
+          proj.budget &&
+          Number(cost) > proj.budget - (proj.usedBudget || 0)
+        ) {
+          req.warn(
+            "Внимание: Стоимость этого кандидата превышает остаток бюджета проекта!",
+          );
         }
 
         // 2. ПРОВЕРКА ЛОКАЦИИ (Новый блок)
         const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
-        if (emp && proj.location && proj.location !== "any" && proj.location !== emp.location) {
-           req.warn(`Внимание: Локация сотрудника (${emp.location}) не совпадает с локацией проекта (${proj.location})`);
+        if (
+          emp &&
+          proj.location &&
+          proj.location !== "any" &&
+          proj.location !== emp.location
+        ) {
+          req.warn(
+            `Внимание: Локация сотрудника (${emp.location}) не совпадает с локацией проекта (${proj.location})`,
+          );
         }
       }
     }
@@ -335,23 +374,26 @@ srv.on("addCandidate", "Positions", async (req) => {
       position_ID: positionId,
       employee_ID: employee_ID,
       cost: cost,
-      status: 'Proposed'
+      status: "Proposed",
     });
 
     req.info("Кандидат успешно добавлен в позицию!");
   });
 
   srv.on("addPosition", "Projects", async (req) => {
-    const projectId = req.params[0].ID; 
+    const projectId = req.params[0].ID;
     const { title, description, responsible } = req.data;
 
     if (!title || !responsible) {
-      return req.error(400, "Please provide a Title and assign a Responsible RM.");
+      return req.error(
+        400,
+        "Please provide a Title and assign a Responsible RM.",
+      );
     }
 
     const proj = await SELECT.one.from(Projects).where({ ID: projectId });
     if (proj && proj.createdBy !== req.user.id) {
-        return req.error(403, "You can only add positions to your own projects.");
+      return req.error(403, "You can only add positions to your own projects.");
     }
 
     await INSERT.into(Positions).entries({
@@ -360,9 +402,21 @@ srv.on("addCandidate", "Positions", async (req) => {
       title: title,
       description: description,
       responsible: responsible,
-      status: 'Open'
+      status: "Open",
     });
 
     req.info("Позиция успешно добавлена!");
   });
+};
+
+function calculateDurationInMonths(startStr, endStr) {
+  const start = new Date(startStr);
+  const end = new Date(endStr);
+  let months = (end.getFullYear() - start.getFullYear()) * 12;
+  months -= start.getMonth();
+  months += end.getMonth();
+  if (end.getDate() >= start.getDate()) {
+    months += 1;
+  }
+  return months <= 0 ? 1 : months;
 }

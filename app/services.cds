@@ -28,6 +28,14 @@ annotate service.Projects with @(
             Label: 'Duration (months)'
         },
         {
+            Value: startDate,
+            Lavel: 'Start Date'
+        },
+        {
+            Value: endDate,
+            Lavel: 'End Date'
+        },
+        {
             Value: createdBy,
             Label: 'Created By'
         },
@@ -124,7 +132,15 @@ annotate service.Projects with @(
         {
             Value: duration,
             Label: 'Duration (months)'
-        }
+        },
+        {
+            Value: startDate,
+            Lavel: 'Start Date'
+        },
+        {
+            Value: endDate,
+            Lavel: 'End Date'
+        },
     ]}
 );
 
