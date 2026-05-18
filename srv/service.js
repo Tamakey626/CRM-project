@@ -324,7 +324,7 @@ module.exports = (srv) => {
     }
   });
 
-  srv.on("addCandidate", "Positions", async (req) => {
+  srv.on("addCandidate", async (req) => {
     // Берем ID позиции
     const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost, startDate, endDate } = req.data;
@@ -398,7 +398,7 @@ module.exports = (srv) => {
     req.info("Кандидат успешно добавлен в позицию!");
   });
 
-  srv.on("addPosition", "Projects", async (req) => {
+  srv.on("addPosition", async (req) => {
     const projectId = req.params[0].ID;
     const { title, description, responsible } = req.data;
 

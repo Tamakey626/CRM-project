@@ -19,12 +19,10 @@ async function getAccessToken() {
 
   const response = await fetch(tokenUrl, {
     method: "POST",
-    // Исправлено: from -> form
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: params,
   });
 
-  // Исправлено: response.ok и statusText
   if (!response.ok) {
     throw new Error(`Getting token error: ${response.statusText}`);
   }
@@ -58,49 +56,113 @@ async function getOfficesMap(token) {
   return officesMap;
 }
 
+// --- НОВАЯ ФУНКЦИЯ ДЛЯ СЛОВАРЕЙ (Грейды и Должности) ---
+async function getDictionariesMaps(token) {
+  console.log("Downloading ALL dictionaries to find jobTitle and grades...");
+  const url = `${HRM_HOST}/api/dictionaries/api/v2/dictionaries`;
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      "Accept": "application/json"
+    },
+  });
+
+  const textData = await response.text();
+
+  if (!response.ok) {
+    console.error(`[ERROR] Status: ${response.status}. Response:`, textData.substring(0, 300));
+    throw new Error(`Failed to fetch dictionaries: ${response.statusText}`);
+  }
+
+  let allDictionaries;
+  try {
+    allDictionaries = JSON.parse(textData);
+  } catch (e) {
+    console.error("🚨 СЕРВЕР ВЕРНУЛ HTML ВМЕСТО JSON!");
+    throw new Error("Invalid JSON response");
+  }
+
+  const jobTitlesMap = {};
+  const gradesMap = {};
+
+  const jobTitleDict = allDictionaries.find(dict => dict.name === "jobTitle");
+  if (jobTitleDict && jobTitleDict.values) {
+    for (let item of jobTitleDict.values) {
+      jobTitlesMap[item.id] = item.value; 
+    }
+  }
+
+  const gradeDict = allDictionaries.find(dict => dict.name === "professionalLevel");
+  if (gradeDict && gradeDict.values) {
+    for (let item of gradeDict.values) {
+      gradesMap[item.id] = item.value; 
+    }
+  } else {
+    console.warn("Словарь professionalLevel не найден в общем списке!");
+  }
+
+  return { jobTitlesMap, gradesMap };
+}
+
+// --- ГЛАВНАЯ ФУНКЦИЯ СИНХРОНИЗАЦИИ ---
 async function syncEmployees() {
   console.log("[HRM Sync] Synchronization start...");
   try {
     const token = await getAccessToken();
     const officeMap = await getOfficesMap(token);
     await saveLocations(officeMap);
-    const jobTitlesMap = await getJobTitlesMap(token);
+    
+    // Получаем сразу оба словаря
+    const { jobTitlesMap, gradesMap } = await getDictionariesMaps(token);
+    await saveGrades(gradesMap); // Сохраняем справочник грейдов
+
+    const departmentsSet = new Set(); // Копилка для уникальных отделов
+
     let page = 0;
     let totalPages = 1;
     const size = 50; 
     let totalSaved = 0;
+    
     while (page < totalPages) {
       console.log(`[HRM Sync] Fetching page ${page + 1} of ${totalPages}...`);
       
       const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=${page}&size=${size}&sort=id,desc`;
-      try{
-      const response = await fetch(searchUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
-        },
-        body: JSON.stringify({}),
-      });
+      try {
+        const response = await fetch(searchUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`,
+          },
+          body: JSON.stringify({}),
+        });
 
-      if (!response.ok) {
-        const errorDetails = await response.text();
-        throw new Error(`API HRM ERROR (Status: ${response.status}): ${errorDetails}`);
+        if (!response.ok) {
+          const errorDetails = await response.text();
+          throw new Error(`API HRM ERROR (Status: ${response.status}): ${errorDetails}`);
+        }
+
+        const data = await response.json();
+        const employeesFromHrm = data.content;
+        totalPages = data.totalPages;
+        
+        // Передаем gradesMap и departmentsSet для парсинга
+        await saveToDataBase(employeesFromHrm, officeMap, jobTitlesMap, gradesMap, departmentsSet);
+        totalSaved += employeesFromHrm.length;
+      } catch(pageError) {
+        console.error(`[HRM Sync] Failed to fetch page ${page + 1}:`, pageError.message);
       }
-
-      const data = await response.json();
-      const employeesFromHrm = data.content;
-      totalPages = data.totalPages;
-      await saveToDataBase(employeesFromHrm, officeMap, jobTitlesMap);
-      totalSaved += employeesFromHrm.length;
-    }catch(pageError){
-      console.error(`[HRM Sync] Failed to fetch page ${page + 1}:`, pageError.message);
-    }
+      
       page++;
       if (page < totalPages) {
         await delay(1000);
       }
     }
+
+    // Сохраняем все найденные отделы после того, как прошлись по всем сотрудникам
+    await saveDepartments(departmentsSet);
 
     console.log(`[HRM Sync] Finished! Total employees processed: ${totalSaved}`);
   } catch (error) {
@@ -108,18 +170,30 @@ async function syncEmployees() {
   }
 }
 
-async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap) {
+// --- ФУНКЦИЯ СОХРАНЕНИЯ СОТРУДНИКОВ ---
+async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, departmentsSet) {
   const db = await cds.connect.to("db");
   const { Employees } = db.entities("my.hrms");
 
   const entries = hrmEmployees.map((emp) => {
-
-
       const rawOfficeId = emp.employeeAdditionalInfo?.officeId;
       const locationName = officeMap[rawOfficeId] || "Unknown";
+      
       const jobTitleId = emp.employeeAdditionalInfo?.jobTitleId;
       const jobTitleName = jobTitlesMap[jobTitleId] || "";
       const isManagerRole = jobTitleName.toLowerCase().includes("manager");
+
+      // 1. Извлекаем Грейд
+      const gradeId = emp.professionalLevelId;
+      const gradeName = gradesMap[gradeId] || "Unknown";
+
+      // 2. Извлекаем Отдел
+      let departmentName = "Unknown";
+      if (emp.employeeAdditionalInfo?.orgUnitList?.length > 0) {
+          const orgUnits = emp.employeeAdditionalInfo.orgUnitList;
+          departmentName = orgUnits[orgUnits.length - 1].orgUnitName; // Берем последний (самый конкретный)
+      }
+      departmentsSet.add(departmentName); // Кладем в копилку
 
       return {
         ID: emp.id,
@@ -130,10 +204,11 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap) {
         location: locationName,
         cost: 0,
         isManager: isManagerRole,
+        grade: gradeName, // Новое поле
+        department: departmentName // Новое поле
       };
     });
 
-    // Исправлено: entities.length -> entries.length
     if(entries.length === 0) return;
 
     const tx = db.tx();
@@ -147,6 +222,7 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap) {
     }
 };
 
+// --- ФУНКЦИИ СОХРАНЕНИЯ СПРАВОЧНИКОВ ---
 async function saveLocations(officeMap) {
   const db = await cds.connect.to("db");
     const { Locations } = db.entities("my.hrms");
@@ -166,51 +242,44 @@ async function saveLocations(officeMap) {
     }
 }
 
-async function getJobTitlesMap(token) {
-  console.log("Downloading ALL dictionaries to find jobTitle...");
+async function saveDepartments(departmentsSet) {
+  const db = await cds.connect.to("db");
+  const { Departments } = db.entities("my.hrms"); 
   
-  // Добавили префикс /api/, как это сделано в функции с офисами!
-  // Если ошибка останется, можешь убрать первое /api, но скорее всего дело именно в нем.
-  const url = `${HRM_HOST}/api/dictionaries/api/v2/dictionaries`;
+  const uniqueDepts = [...departmentsSet].filter(Boolean);
+  const entries = uniqueDepts.map(name => ({ name: name }));
+  
+  if (entries.length === 0) return;
 
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      "Authorization": `Bearer ${token}`,
-      "Accept": "application/json" // ЯВНО просим сервер вернуть JSON, а не веб-страницу
-    },
-  });
-
-  // Читаем ответ как простой текст, чтобы скрипт не падал при парсинге HTML
-  const textData = await response.text();
-
-  if (!response.ok) {
-    console.error(`[ERROR] Status: ${response.status}. Response:`, textData.substring(0, 300));
-    throw new Error(`Failed to fetch dictionaries: ${response.statusText}`);
-  }
-
-  let allDictionaries;
+  const tx = db.tx();
   try {
-    allDictionaries = JSON.parse(textData);
-  } catch (e) {
-    console.error("🚨 СЕРВЕР ВЕРНУЛ HTML ВМЕСТО JSON! Вот начало ответа сервера:");
-    console.error(textData.substring(0, 400));
-    console.error("👉 Проверь правильность ссылки:", url);
-    throw new Error("Invalid JSON response"); // Останавливаем выполнение
+    await tx.run(UPSERT.into(Departments).entries(entries));
+    await tx.commit();
+    console.log(`[HRM Sync] ${entries.length} unique departments updated.`);
+  } catch (error) {
+    await tx.rollback();
+    console.error('HRM Sync departments ERROR: ', error);
   }
+}
 
-  const map = {};
-  const jobTitleDict = allDictionaries.find(dict => dict.name === "jobTitle");
+async function saveGrades(gradesMap) {
+  const db = await cds.connect.to("db");
+  const { Grades } = db.entities("my.hrms"); 
+  
+  const uniqueGrades = [...new Set(Object.values(gradesMap))].filter(Boolean);
+  const entries = uniqueGrades.map(name => ({ name: name }));
 
-  if (jobTitleDict && jobTitleDict.values) {
-    for (let item of jobTitleDict.values) {
-      map[item.id] = item.value; 
-    }
-  } else {
-    console.warn("Словарь jobTitle не найден в общем списке!");
+  if (entries.length === 0) return;
+
+  const tx = db.tx();
+  try {
+    await tx.run(UPSERT.into(Grades).entries(entries));
+    await tx.commit();
+    console.log(`[HRM Sync] ${entries.length} unique grades updated.`);
+  } catch (error) {
+    await tx.rollback();
+    console.error('HRM Sync grades ERROR: ', error);
   }
-
-  return map;
 }
 
 module.exports = {

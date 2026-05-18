@@ -47,8 +47,18 @@ entity Employees : managed {
     cost            : Decimal(15, 2);
     location        : String;
     isManager       : Boolean default false;
+    department       : String;
+    grade           : String;
 }
 
 entity Locations {
     key name: String;
+}
+
+entity Departments {
+    key name : String;
+}
+
+entity Grades {
+    key name : String;
 }

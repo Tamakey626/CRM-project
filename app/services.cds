@@ -242,6 +242,14 @@ annotate service.Candidates with @(
             Criticality: criticality
         },
         {
+            Value       : employee.grade,
+            Label       : 'Grade'
+        },
+        {
+            Value       : employee.department,
+            Label       : 'Department'
+        },
+        {
             Value: rejectReason,
             Label: 'Reason for Rejection'
         },
@@ -271,26 +279,22 @@ annotate service.Candidates with {
                     $Type            : 'Common.ValueListParameterInOut',
                     LocalDataProperty: employee_ID,
                     ValueListProperty: 'ID',
-                    Label            : 'ID'
+                    Label            : 'Name' // Здесь будет отображаться Full Name
                 },
                 {
                     $Type            : 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty: 'lastName',
-                    Label            : 'Last Name'
+                    ValueListProperty: 'grade',
+                    Label            : 'Grade'
                 },
                 {
                     $Type            : 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty: 'firstName',
-                    Label            : 'First Name'
+                    ValueListProperty: 'department',
+                    Label            : 'Department'
                 },
                 {
                     $Type            : 'Common.ValueListParameterDisplayOnly',
                     ValueListProperty: 'location',
                     Label            : 'Location'
-                },
-                {
-                    $Type            : 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty: 'cost'
                 }
             ]
         }
@@ -374,8 +378,46 @@ annotate service.Candidates with @(Common.SideEffects #CandidateChanged: {
 });
 
 
+annotate service.Positions with {
+    addCandidate @(
+        Common.SideEffects: {
+            TargetEntities: ['in/candidates']
+        }
+    );
+};
+
 annotate service.Positions with actions {
-    addCandidate @(Common.SideEffects: {TargetEntities: ['in/candidates']});
+    addCandidate(
+        employee_ID @(
+            Common.ValueList: {
+                Label         : 'Choose an employee',
+                CollectionPath: 'Employees',
+                Parameters    : [
+                    {
+                        $Type            : 'Common.ValueListParameterInOut',
+                        LocalDataProperty: employee_ID,
+                        ValueListProperty: 'ID',
+                        Label            : 'Name'
+                    },
+                    {
+                        $Type            : 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'grade',
+                        Label            : 'Grade'
+                    },
+                    {
+                        $Type            : 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'department',
+                        Label            : 'Department'
+                    },
+                    {
+                        $Type            : 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'location',
+                        Label            : 'Location'
+                    }
+                ]
+            }
+        )
+    );
 };
 
 annotate service.Employees with {
