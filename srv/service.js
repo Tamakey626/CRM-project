@@ -511,19 +511,17 @@ module.exports = (srv) => {
   // --- БЫСТРОЕ РЕДАКТИРОВАНИЕ ФИНАНСОВ ИЗ РЕЖИМА ПРОСМОТРА ---
   srv.on("quickEditFinance", "PositionMonthlyFinance", async (req) => {
     const rowId = req.params[req.params.length - 1].ID; // Достаем ID конкретного месяца
-    const { paid, worked } = req.data;
+    const { paid, worked, netProfit } = req.data;
 
-    if (paid === undefined || worked === undefined) {
-      return req.error(400, "Please provide both Paid and Worked values.");
+    if (paid === undefined || worked === undefined || netProfit === undefined) {
+      return req.error(400, "Please provide all the values values.");
     }
 
-    // Считаем чистую прибыль
-    const newProfit = (parseFloat(paid) - parseFloat(worked)).toFixed(2);
     await UPDATE(PositionMonthlyFinance)
       .set({ 
         paid: parseFloat(paid), 
         worked: parseFloat(worked), 
-        netProfit: newProfit 
+        netProfit: parseFloat(netProfit) 
       })
       .where({ ID: rowId });
 

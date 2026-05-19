@@ -91,7 +91,8 @@ service HRService {
         @cds.odata.bindingparameter.name: 'in'
         action quickEditFinance(
             paid: Decimal(15,2) @title: 'Paid (Client Rate)',
-            worked: Decimal(15,2) @title: 'Worked (Internal Cost)'
+            worked: Decimal(15,2) @title: 'Worked (Internal Cost)',
+            netProfit: Decimal(15, 2) @title: 'Net Profit',
         ) returns PositionMonthlyFinance;
     };
 
