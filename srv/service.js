@@ -439,28 +439,19 @@ module.exports = (srv) => {
     const isActive = proj.IsActiveEntity;
     const monthlyEntries = [];
 
-    // 1. Бронебойный парсинг дат (защита от багов с часовыми поясами)
-    if (proj.startDate && proj.endDate) {
-      const [startYear, startMonth] = proj.startDate.split("-");
-      const [endYear, endMonth] = proj.endDate.split("-");
+    const currentYear = new Date().getFullYear();
 
-      let current = new Date(startYear, startMonth - 1, 1);
-      const end = new Date(endYear, endMonth - 1, 1);
-
-      while (current <= end) {
-        const year = current.getFullYear();
-        const monthStr = String(current.getMonth() + 1).padStart(2, "0");
-
-        monthlyEntries.push({
-          ID: cds.utils.uuid(),
-          IsActiveEntity: isActive,
-          month: `${year}-${monthStr}`,
-          paid: 0.0,
-          worked: 0.0,
-          netProfit: 0.0,
-        });
-        current.setMonth(current.getMonth() + 1);
-      }
+    for (let i = 1; i <= 12; i++) {
+      const monthStr = String(i).padStart(2, "0"); 
+      
+      monthlyEntries.push({
+        ID: cds.utils.uuid(),
+        IsActiveEntity: isActive,
+        month: `${currentYear}-${monthStr}`,
+        paid: 0.0,
+        worked: 0.0,
+        netProfit: 0.0,
+      });
     }
 
     // 2. Глубокая вставка (Deep Insert).
