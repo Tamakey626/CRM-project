@@ -3,8 +3,8 @@ const cds = require("@sap/cds");
 
 const HRM_HOST = "https://hrm-stage.inno.ws";
 const CLIENT_ID = "innowise-group";
-const USERNAME = "hrm_sandbox_user1";
-const PASSWORD = "agentCat47@";
+const USERNAME = process.env.HRM_USERNAME;
+const PASSWORD = process.env.HRM_PASSWORD;
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function getAccessToken() {
