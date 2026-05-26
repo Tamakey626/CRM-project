@@ -34,11 +34,13 @@
     },
     "services": {
       "ShellUIService": {
-        "factoryName": "sap.ushell.ui5service.ShellUIService"
+        "factoryName": "sap.ushell.ui5service.ShellUIService",
+        "optional": true
       },
       "UserInfo": {
-      "factoryName": "sap.ushell.ui5service.UserInfo"
-    }
+        "factoryName": "sap.ushell.ui5service.UserInfo",
+        "optional": true
+      }
     },
     "models": {
       "": {
@@ -69,6 +71,16 @@
           "pattern": "Projects({key}):?query:",
           "name": "ProjectsObjectPage",
           "target": "ProjectsObjectPage"
+        },
+        {
+          "pattern": "Projects({key})/positions({key2}):?query:",
+          "name": "PositionsObjectPage",
+          "target": "PositionsObjectPage"
+        },
+        {
+          "pattern": "Projects({key})/positions({key2})/candidates({key3}):?query:",
+          "name": "CandidatesObjectPage",
+          "target": "CandidatesObjectPage"
         }
       ],
       "targets": {
@@ -89,7 +101,57 @@
           "name": "sap.fe.templates.ObjectPage",
           "options": {
             "settings": {
-              "contextPath": "/Projects"
+              "contextPath": "/Projects",
+              "controllerExtensions": {
+                "sap.fe.templates.ObjectPage.ObjectPageController": "projectmanager.ext.controller.ProjectObjectPageExt"
+              },
+              "content": {
+                "body": {
+                  "sections": {
+                    "AllCandidates": {
+                      "template": "projectmanager.ext.fragment.CandidatesSection",
+                      "title": "All Candidates"
+                    },
+                    "ProjectFinanceChart": {
+                      "template": "projectmanager.ext.fragment.ProjectFinanceChart",
+                      "title": "Finance Chart"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "PositionsObjectPage": {
+          "type": "Component",
+          "id": "PositionsObjectPage",
+          "name": "sap.fe.templates.ObjectPage",
+          "options": {
+            "settings": {
+              "contextPath": "/Projects/positions",
+              "controllerExtensions": {
+                "sap.fe.templates.ObjectPage.ObjectPageController": "projectmanager.ext.controller.PositionObjectPageExt"
+              },
+              "content": {
+                "body": {
+                  "sections": {
+                    "FinanceChart": {
+                      "template": "projectmanager.ext.fragment.FinanceChart",
+                      "title": "Finance Chart"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "CandidatesObjectPage": {
+          "type": "Component",
+          "id": "CandidatesObjectPage",
+          "name": "sap.fe.templates.ObjectPage",
+          "options": {
+            "settings": {
+              "contextPath": "/Projects/positions/candidates"
             }
           }
         }

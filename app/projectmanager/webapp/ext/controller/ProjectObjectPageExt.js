@@ -1,0 +1,197 @@
+sap.ui.define([
+    "sap/ui/core/mvc/ControllerExtension",
+    "sap/ui/model/json/JSONModel",
+    "sap/ui/model/Filter",
+    "sap/ui/model/FilterOperator"
+], function (ControllerExtension, JSONModel, Filter, FilterOperator) {
+    "use strict";
+
+    var CHART_JS_URL      = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
+    var PROJECT_CANVAS_ID = "projectFinanceChartCanvas";
+
+    return ControllerExtension.extend("projectmanager.ext.controller.ProjectObjectPageExt", {
+
+        override: {
+            onInit: function () {
+                this.base.getView().setModel(
+                    new JSONModel({ candidates: [], busy: false }),
+                    "candidatesModel"
+                );
+                this.base.getView().setModel(
+                    new JSONModel({ busy: false }),
+                    "projectFinanceModel"
+                );
+            },
+
+            routing: {
+                onAfterBinding: function (oContext) {
+                    if (!oContext) return;
+                    const sProjectId = oContext.getProperty("ID");
+                    if (sProjectId) {
+                        this._loadCandidates(sProjectId);
+                        this._loadProjectFinance(sProjectId);
+                    }
+                }
+            }
+        },
+
+        // ─── All-candidates table ─────────────────────────────────────────────
+        _loadCandidates: function (sProjectId) {
+            const oCandidatesModel = this.base.getView().getModel("candidatesModel");
+            const oModel = this.base.getModel();
+
+            oCandidatesModel.setProperty("/busy", true);
+
+            oModel.bindList("/Candidates", null, null,
+                [new Filter("position/project_ID", FilterOperator.EQ, sProjectId)],
+                { $expand: "employee" }
+            ).requestContexts(0, 500).then(function (aContexts) {
+                const aCandidates = aContexts.map(function (oCtx) {
+                    const oObj = oCtx.getObject();
+                    const oEmp = oObj.employee || {};
+                    return {
+                        ID:           oObj.ID,
+                        positionId:   oObj.position_ID,
+                        projectId:    sProjectId,
+                        employeeName: oEmp.fullName || ((oEmp.lastName || "") + " " + (oEmp.firstName || "")).trim(),
+                        grade:        oEmp.grade || "",
+                        department:   oEmp.department || "",
+                        location:     oEmp.location || "",
+                        status:       oObj.status,
+                        criticality:  oObj.criticality,
+                        cost:         oObj.cost,
+                        startDate:    oObj.startDate,
+                        endDate:      oObj.endDate
+                    };
+                });
+                oCandidatesModel.setProperty("/candidates", aCandidates);
+                oCandidatesModel.setProperty("/busy", false);
+            }).catch(function (err) {
+                console.error("Error loading candidates:", err);
+                oCandidatesModel.setProperty("/busy", false);
+            });
+        },
+
+        onCandidatePress: function (oEvent) {
+            const oData = oEvent.getSource().getBindingContext("candidatesModel").getObject();
+            const oRouter = sap.ui.core.UIComponent.getRouterFor(this.base.getView());
+            oRouter.navTo("CandidatesObjectPage", {
+                key:  "ID='" + oData.projectId  + "'",
+                key2: "ID='" + oData.positionId + "'",
+                key3: "ID='" + oData.ID         + "'"
+            });
+        },
+
+        // ─── Project finance chart ────────────────────────────────────────────
+        _loadProjectFinance: function (sProjectId) {
+            const oModel = this.base.getModel();
+            const oFinModel = this.base.getView().getModel("projectFinanceModel");
+            oFinModel.setProperty("/busy", true);
+
+            // Fetch all positions of this project, expanding their monthly finance
+            oModel.bindList("/Positions", null, null,
+                [new Filter("project_ID", FilterOperator.EQ, sProjectId)],
+                { $expand: "monthlyFinance($orderby=month asc)", $select: "ID" }
+            ).requestContexts(0, 100).then(function (aContexts) {
+                const aPositions = aContexts.map(function (ctx) { return ctx.getObject(); });
+                const aAggregated = this._aggregateByMonth(aPositions);
+                oFinModel.setProperty("/busy", false);
+                this._waitForCanvas(PROJECT_CANVAS_ID, function () {
+                    this._renderProjectChart(aAggregated);
+                }.bind(this));
+            }.bind(this)).catch(function (err) {
+                console.error("[ProjectFinanceChart] error:", err);
+                oFinModel.setProperty("/busy", false);
+            });
+        },
+
+        // Sum paid/worked/netProfit across all positions per month
+        _aggregateByMonth: function (aPositions) {
+            const oByMonth = {};
+            aPositions.forEach(function (pos) {
+                (pos.monthlyFinance || []).forEach(function (row) {
+                    if (!oByMonth[row.month]) {
+                        oByMonth[row.month] = { month: row.month, paid: 0, worked: 0, netProfit: 0 };
+                    }
+                    oByMonth[row.month].paid       += Number(row.paid)       || 0;
+                    oByMonth[row.month].worked     += Number(row.worked)     || 0;
+                    oByMonth[row.month].netProfit  += Number(row.netProfit)  || 0;
+                });
+            });
+            return Object.keys(oByMonth).sort().map(function (k) { return oByMonth[k]; });
+        },
+
+        // Wait for canvas to appear in DOM (sections render asynchronously)
+        _waitForCanvas: function (sId, fnCallback) {
+            if (document.getElementById(sId)) { fnCallback(); return; }
+            const observer = new MutationObserver(function () {
+                if (document.getElementById(sId)) {
+                    observer.disconnect();
+                    fnCallback();
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+            setTimeout(function () { observer.disconnect(); }, 8000);
+        },
+
+        _renderProjectChart: function (aRows) {
+            const fnDraw = function () {
+                const canvas = document.getElementById(PROJECT_CANVAS_ID);
+                if (!canvas) return;
+
+                if (this._oProjectChart) { this._oProjectChart.destroy(); this._oProjectChart = null; }
+
+                this._oProjectChart = new window.Chart(canvas, {
+                    type: "bar",
+                    data: {
+                        labels: aRows.map(function (r) { return r.month; }),
+                        datasets: [
+                            {
+                                label: "Paid (Client Rate)",
+                                data: aRows.map(function (r) { return r.paid; }),
+                                backgroundColor: "rgba(31, 105, 204, 0.75)",
+                                borderColor: "#1F69CC",
+                                borderWidth: 1
+                            },
+                            {
+                                label: "Worked (Internal Cost)",
+                                data: aRows.map(function (r) { return r.worked; }),
+                                backgroundColor: "rgba(240, 171, 0, 0.75)",
+                                borderColor: "#F0AB00",
+                                borderWidth: 1
+                            },
+                            {
+                                label: "Net Profit",
+                                data: aRows.map(function (r) { return r.netProfit; }),
+                                backgroundColor: "rgba(92, 184, 92, 0.75)",
+                                borderColor: "#5CB85C",
+                                borderWidth: 1
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: "top" },
+                            title: {
+                                display: true,
+                                text: "Project Finance by Month (all positions aggregated)"
+                            }
+                        },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+            }.bind(this);
+
+            if (window.Chart) {
+                fnDraw();
+            } else {
+                const oScript = document.createElement("script");
+                oScript.src = CHART_JS_URL;
+                oScript.onload = fnDraw;
+                document.head.appendChild(oScript);
+            }
+        }
+    });
+});

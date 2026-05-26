@@ -21,7 +21,10 @@ service HRService {
             when status = 'Active' then 3
             else 1
         end as criticality : Integer,
-        virtual 0 as usedBudget: Decimal(15,2),
+        virtual 0 as usedBudget        : Decimal(15,2),
+        virtual null as totalPaid       : Decimal(15,2),
+        virtual null as totalWorked     : Decimal(15,2),
+        virtual null as totalNetProfit  : Decimal(15,2),
         (status = 'Draft') as isSendRequestEnabled : Boolean,
         (status = 'TeamFormed') as isStartProjectEnabled : Boolean
     } actions{
@@ -60,7 +63,12 @@ service HRService {
         { grant: '*', to: 'ProjectManager', where: 'project.createdBy = $user' },
         { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: 'responsible = $user' }
     ]
-    entity Positions as projection on my.Positions actions {
+    entity Positions as projection on my.Positions {
+        *,
+        virtual null as totalPaid       : Decimal(15,2),
+        virtual null as totalWorked     : Decimal(15,2),
+        virtual null as totalNetProfit  : Decimal(15,2)
+    } actions {
         @cds.odata.bindingparameter.name: 'in'
         @Core.OperationAvailable: true
         action addCandidate(

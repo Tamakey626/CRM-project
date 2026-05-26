@@ -35,9 +35,10 @@ annotate service.Projects with @(
 
     UI.Facets           : [
         { $Type : 'UI.ReferenceFacet', Label : 'Project Details', Target: '@UI.FieldGroup#Main' },
+        { $Type : 'UI.ReferenceFacet', Label : 'Financial Overview', Target: '@UI.FieldGroup#ProjectFinance' },
         { $Type : 'UI.ReferenceFacet', Label : 'Positions', Target: 'positions/@UI.LineItem' }
     ],
-    
+
     UI.FieldGroup #Main : {Data: [
         { Value: name, Label: 'Project Name' },
         { Value: description, Label: 'Description' },
@@ -48,6 +49,12 @@ annotate service.Projects with @(
         { Value: duration, Label: 'Duration (months)' },
         { Value: startDate, Label: 'Start Date' },
         { Value: endDate, Label: 'End Date' }
+    ]},
+
+    UI.FieldGroup #ProjectFinance : {Data: [
+        { Value: totalPaid,      Label: 'Total Paid (Client Rate)' },
+        { Value: totalWorked,    Label: 'Total Worked (Internal Cost)' },
+        { Value: totalNetProfit, Label: 'Total Net Profit' }
     ]}
 );
 
@@ -68,7 +75,8 @@ annotate service.Positions with @(
     UI.Facets             : [
         { $Type : 'UI.ReferenceFacet', Label : 'Position Details', Target: '@UI.FieldGroup#Details' },
         { $Type : 'UI.ReferenceFacet', Label : 'Proposed Candidates', Target: 'candidates/@UI.LineItem' },
-        { $Type : 'UI.ReferenceFacet', Label : 'Financial Allocation Map', Target: 'monthlyFinance/@UI.LineItem' }
+        { $Type : 'UI.ReferenceFacet', Label : 'Financial Allocation Map', Target: 'monthlyFinance/@UI.LineItem' },
+        { $Type : 'UI.ReferenceFacet', Label : 'Financial Summary', Target: '@UI.FieldGroup#FinancialSummary' }
     ],
     UI.Identification     : [{ $Type : 'UI.DataFieldForAction', Action: 'HRService.addCandidate', Label : 'Add Candidate' }],
     UI.FieldGroup #Details: {Data: [
@@ -77,6 +85,11 @@ annotate service.Positions with @(
         { Value: grade, Label: 'Grade' },
         { Value: description, Label: 'Description' },
         { Value: responsible, Label: 'Responsible User ID' }
+    ]},
+    UI.FieldGroup #FinancialSummary: {Data: [
+        { Value: totalPaid,      Label: 'Total Paid (Client Rate)' },
+        { Value: totalWorked,    Label: 'Total Worked (Internal Cost)' },
+        { Value: totalNetProfit, Label: 'Total Net Profit' }
     ]}
 );
 
@@ -91,11 +104,47 @@ annotate service.Candidates with @(
         { Value: endDate, Label: 'End Date' },
         { Value: status, Label: 'Status', Criticality: criticality },
         { Value: employee.grade, Label: 'Grade' },
-        { Value: employee.department, Label: 'Department' }, // Исправлена опечатка depatment -> department
+        { Value: employee.department, Label: 'Department' },
         { Value: rejectReason, Label: 'Reason for Rejection' },
         { $Type : 'UI.DataFieldForAction', Action: 'HRService.approve', Label : 'Approve' },
         { $Type : 'UI.DataFieldForAction', Action: 'HRService.rejectCandidate', Label : 'Reject' }
-    ]
+    ],
+
+    UI.HeaderInfo  : {
+        TypeName      : 'Candidate',
+        TypeNamePlural: 'Candidates',
+        Title         : { Value: employee.fullName },
+        Description   : { Value: status }
+    },
+
+    UI.HeaderFacets: [{ $Type: 'UI.ReferenceFacet', Target: '@UI.DataPoint#CandidateStatus' }],
+    UI.DataPoint #CandidateStatus: { Value: status, Title: 'Status', Criticality: criticality },
+
+    UI.Identification: [
+        { $Type: 'UI.DataFieldForAction', Action: 'HRService.approve', Label: 'Approve' },
+        { $Type: 'UI.DataFieldForAction', Action: 'HRService.rejectCandidate', Label: 'Reject' }
+    ],
+
+    UI.Facets      : [
+        { $Type: 'UI.ReferenceFacet', Label: 'Candidate Details', Target: '@UI.FieldGroup#CandidateMain' },
+        { $Type: 'UI.ReferenceFacet', Label: 'Employee Profile', Target: '@UI.FieldGroup#EmployeeInfo' }
+    ],
+
+    UI.FieldGroup #CandidateMain: { Data: [
+        { Value: cost,      Label: 'Cost' },
+        { Value: startDate, Label: 'Start Date' },
+        { Value: endDate,   Label: 'End Date' },
+        { Value: rejectReason, Label: 'Reason for Rejection' }
+    ]},
+
+    UI.FieldGroup #EmployeeInfo: { Data: [
+        { Value: employee.fullName,  Label: 'Full Name' },
+        { Value: employee.email,     Label: 'Email' },
+        { Value: employee.grade,     Label: 'Grade' },
+        { Value: employee.department,Label: 'Department' },
+        { Value: employee.location,  Label: 'Location' },
+        { Value: employee.isManager, Label: 'Is Manager' }
+    ]}
 );
 
 // --- ВЫПАДАЮЩИЙ СПИСОК (VALUE HELP) ДЛЯ КАНДИДАТОВ ---
@@ -127,13 +176,6 @@ annotate service.PositionMonthlyFinance with @(
     ]
 );
 
-annotate service.PositionMonthlyFinance with @(
-    Common.SideEffects #ProfitCalculation: {
-        SourceProperties: [ paid, worked ],
-        TargetProperties: [ 'netProfit' ]
-    }
-);
-
 // Блокируем ручное создание строк периодов на UI, так как они создаются бэкендом
 annotate service.PositionMonthlyFinance with @(
     Capabilities.InsertRestrictions : { Insertable : false },
@@ -155,13 +197,10 @@ annotate service.Candidates actions {
     rejectCandidate @Common.SideEffects: {TargetEntities: [position.project]};
 };
 
-// Вместо плоской аннотации используем правильный синтаксис блоков actions:
-// СТАЛО:
-annotate service.Positions.addCandidate with @Common.SideEffects: {
-    TargetEntities: ['in/candidates']
+annotate service.Positions with actions {
+    addCandidate @(Common.SideEffects : { TargetEntities : [ 'in/candidates' ] });
 };
 
-// Исправленный синтаксис ValueHelp для параметров экшена addCandidate
 annotate service.Positions with actions {
     addCandidate(
         employee_ID @(
