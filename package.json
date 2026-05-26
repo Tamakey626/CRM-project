@@ -32,7 +32,15 @@
         "kind": "mocked",
         "users": {
           "alice": {
-            "roles": ["ProjectManager", "ResourceManager"]
+            "roles": [
+              "ProjectManager",
+              "ResourceManager"
+            ]
+          },
+          "bob": {
+            "roles": [
+              "ResourceManager"
+            ]
           }
         }
       },

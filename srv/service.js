@@ -419,6 +419,27 @@ module.exports = (srv) => {
     req.info("Кандидат успешно добавлен в позицию!");
   });
 
+  // --- ПРОВЕРКА ПРАВ: ФИНАНСОВАЯ ТАБЛИЦА (PositionMonthlyFinance) ---
+  srv.before(["CREATE", "UPDATE", "DELETE"], "PositionMonthlyFinance", async (req) => {
+    if (!req.user.is("ProjectManager")) {
+      return req.error(403, "Only Project Manager can edit the finance table.");
+    }
+  });
+
+  // --- ПРОВЕРКА ПРАВ: ДОБАВЛЕНИЕ ПОЗИЦИИ ---
+  srv.before("addPosition", "Projects", async (req) => {
+    if (!req.user.is("ProjectManager")) {
+      return req.error(403, "Only Project Manager can add new positions.");
+    }
+  });
+
+  // --- ПРОВЕРКА ПРАВ: КНОПКА QUICK EDIT ---
+  srv.before("quickEditFinance", "PositionMonthlyFinance", async (req) => {
+    if (!req.user.is("ProjectManager")) {
+      return req.error(403, "Only Project Manager can use quick finance edit.");
+    }
+  });
+
   srv.on("addPosition", async (req) => {
     const proj = await SELECT.one.from(req.subject);
     if (!proj) return req.error(404, "Project not found");
