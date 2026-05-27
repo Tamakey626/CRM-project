@@ -29,17 +29,29 @@
       "minUI5Version": "1.108.0",
       "libs": {
         "sap.fe.templates": {},
-        "sap.ushell": {}
+        "sap.viz": {}
       }
     },
     "services": {
       "ShellUIService": {
         "factoryName": "sap.ushell.ui5service.ShellUIService",
-        "optional": true
+        "optional"   : true
       },
       "UserInfo": {
         "factoryName": "sap.ushell.ui5service.UserInfo",
-        "optional": true
+        "optional"   : true
+      }
+    },
+    "extends": {
+      "extensions": {
+        "sap.ui.controllerExtensions": {
+          "sap.fe.templates.ListReport.ListReportController#projectmanager::ProjectsList": {
+            "controllerName": "projectmanager.ext.controller.ProjectsListExt"
+          },
+          "sap.fe.templates.ListReport.ListReportController#projectmanager::OpenPositionsDashboard": {
+            "controllerName": "projectmanager.ext.controller.OpenPositionsListExt"
+          }
+        }
       }
     },
     "models": {
@@ -55,8 +67,6 @@
     },
     "routing": {
       "config": {
-        "routerClass": "sap.fe.core.routing.Router",
-        "viewType": "XML",
         "controlAggregation": "pages",
         "controlId": "appContent",
         "async": true
@@ -66,6 +76,11 @@
           "pattern": ":?query:",
           "name": "ProjectsList",
           "target": "ProjectsList"
+        },
+        {
+          "pattern": "openpositions:?query:",
+          "name": "OpenPositionsDashboard",
+          "target": "OpenPositionsDashboard"
         },
         {
           "pattern": "Projects({key}):?query:",
@@ -91,7 +106,20 @@
           "options": {
             "settings": {
               "contextPath": "/Projects",
-              "variantManagement": "None"
+              "variantManagement": "None",
+              "initialLoad": true
+            }
+          }
+        },
+        "OpenPositionsDashboard": {
+          "type": "Component",
+          "id": "OpenPositionsDashboard",
+          "name": "sap.fe.templates.ListReport",
+          "options": {
+            "settings": {
+              "contextPath": "/OpenPositions",
+              "variantManagement": "None",
+              "initialLoad": true
             }
           }
         },
@@ -102,9 +130,6 @@
           "options": {
             "settings": {
               "contextPath": "/Projects",
-              "controllerExtensions": {
-                "sap.fe.templates.ObjectPage.ObjectPageController": "projectmanager.ext.controller.ProjectObjectPageExt"
-              },
               "content": {
                 "body": {
                   "sections": {
@@ -129,9 +154,6 @@
           "options": {
             "settings": {
               "contextPath": "/Projects/positions",
-              "controllerExtensions": {
-                "sap.fe.templates.ObjectPage.ObjectPageController": "projectmanager.ext.controller.PositionObjectPageExt"
-              },
               "content": {
                 "body": {
                   "sections": {

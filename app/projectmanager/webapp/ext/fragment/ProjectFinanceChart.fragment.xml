@@ -1,10 +1,39 @@
 <core:FragmentDefinition
     xmlns="sap.m"
-    xmlns:core="sap.ui.core">
+    xmlns:core="sap.ui.core"
+    xmlns:viz="sap.viz.ui5.controls"
+    xmlns:viz.data="sap.viz.ui5.data"
+    xmlns:viz.feeds="sap.viz.ui5.controls.common.feeds">
 
-    <VBox class="sapUiSmallMarginBeginEnd sapUiSmallMarginBottom">
-        <core:HTML
-            content="&lt;div style='position:relative;height:320px;width:100%;'&gt;&lt;canvas id='projectFinanceChartCanvas'&gt;&lt;/canvas&gt;&lt;/div&gt;" />
+    <VBox class="sapUiSmallMarginBeginEnd sapUiSmallMarginTopBottom">
+        <Title text="Project Finance by Month (all positions aggregated)"
+               level="H4"
+               class="sapUiSmallMarginBottom" />
+
+        <viz:VizFrame
+            vizType="bar"
+            height="320px"
+            width="100%">
+
+            <viz:dataset>
+                <viz.data:FlattenedDataset data="{path: 'projectFinance'}">
+                    <viz.data:dimensions>
+                        <viz.data:DimensionDefinition name="Month" value="{month}" />
+                    </viz.data:dimensions>
+                    <viz.data:measures>
+                        <viz.data:MeasureDefinition name="Paid"       value="{paid}" />
+                        <viz.data:MeasureDefinition name="Worked"     value="{worked}" />
+                        <viz.data:MeasureDefinition name="NetProfit"  value="{netProfit}" />
+                    </viz.data:measures>
+                </viz.data:FlattenedDataset>
+            </viz:dataset>
+
+            <viz:feeds>
+                <viz.feeds:FeedItem uid="valueAxis"    type="Measure"   values="{= ['Paid', 'Worked', 'NetProfit'] }" />
+                <viz.feeds:FeedItem uid="categoryAxis" type="Dimension" values="{= ['Month'] }" />
+            </viz:feeds>
+
+        </viz:VizFrame>
     </VBox>
 
 </core:FragmentDefinition>

@@ -26,7 +26,11 @@ service HRService {
         virtual null as totalWorked     : Decimal(15,2),
         virtual null as totalNetProfit  : Decimal(15,2),
         (status = 'Draft') as isSendRequestEnabled : Boolean,
-        (status = 'TeamFormed') as isStartProjectEnabled : Boolean
+        (status = 'TeamFormed') as isStartProjectEnabled : Boolean,
+        projectCandidates: Association to many ProjectCandidates
+            on projectCandidates.projectId = $self.ID,
+        projectFinance: Association to many ProjectMonthlyFinance
+            on projectFinance.project_ID = $self.ID
     } actions{
         @Core.OperationAvailable: in.isSendRequestEnabled
         @cds.odata.bindingparameter.name: 'in'
@@ -59,6 +63,7 @@ service HRService {
     };
 
     // --- ИСПРАВЛЕННЫЕ ПРАВА ДЛЯ ПОЗИЦИЙ ---
+    @cds.redirection.target
     @restrict: [
         { grant: '*', to: 'ProjectManager', where: 'project.createdBy = $user' },
         { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: 'responsible = $user' }
@@ -90,11 +95,12 @@ service HRService {
     };
 
     // --- НАША НОВАЯ СУЩНОСТЬ В СЕРВИСЕ С ПРАВИЛЬНЫМИ ПУТЯМИ ПРАВ ---
+    @cds.redirection.target
     @restrict: [
         { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
         { grant: '*', to: 'ResourceManager', where: 'position.responsible = $user' }
     ]
-    entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance order by month asc actions{
+    entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance actions{
         @Core.OperationAvailable: true
         @cds.odata.bindingparameter.name: 'in'
         action quickEditFinance(
@@ -104,6 +110,7 @@ service HRService {
         ) returns PositionMonthlyFinance;
     };
 
+    @cds.redirection.target
     @restrict: [
         { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
         { grant: '*', to: 'ResourceManager', where: 'position.responsible = $user' }
@@ -139,4 +146,50 @@ service HRService {
     }where isManager = true;
 
     @readonly entity Locations as projection on my.Locations;
+
+    // --- ДАШБОРД: ВСЕ ОТКРЫТЫЕ ПОЗИЦИИ (без кандидатов) ---
+    // Flat view of candidates with project info — for direct navigation from Projects
+    @readonly entity ProjectCandidates as select from my.Candidates {
+        ID,
+        status,
+        cost,
+        startDate,
+        endDate,
+        case
+            when status = 'Approved' then 3
+            when status = 'Rejected' then 1
+            else 2
+        end as criticality  : Integer,
+        position.ID         as positionId    : UUID,
+        position.project.ID                                            as projectId     : UUID,
+        (employee.lastName || ' ' || employee.firstName)               as employeeName  : String,
+        employee.grade      as grade         : String,
+        employee.department as department    : String,
+        employee.location   as location      : String
+    };
+
+    // --- АГРЕГАТ ФИНАНСОВ ПО ПРОЕКТУ (суммирует все позиции по месяцам) ---
+    @readonly entity ProjectMonthlyFinance as select from my.PositionMonthlyFinance {
+        key position.project.ID as project_ID : UUID,
+        key month,
+        sum(paid)      as paid      : Decimal(15,2),
+        sum(worked)    as worked    : Decimal(15,2),
+        sum(netProfit) as netProfit : Decimal(15,2)
+    } group by position.project.ID, month;
+
+    @readonly entity OpenPositions as select from my.Positions {
+        ID,
+        title,
+        description,
+        stack,
+        grade,
+        responsible,
+        status,
+        project.ID        as project_ID       : UUID,
+        project.name      as projectName      : String,
+        project.status    as projectStatus    : String,
+        project.startDate as projectStartDate : Date,
+        project.endDate   as projectEndDate   : Date,
+        project.location  as projectLocation  : String
+    } where status = 'Open';
 }

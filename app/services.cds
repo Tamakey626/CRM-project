@@ -251,6 +251,31 @@ annotate service.Projects with actions {
     addPosition @(Common.SideEffects : { TargetEntities : [ 'in/positions' ] });
 };
 
+// --- ДАШБОРД ОТКРЫТЫХ ПОЗИЦИЙ ---
+annotate service.OpenPositions with @(
+    Capabilities.InsertRestrictions: { Insertable: false },
+    Capabilities.UpdateRestrictions: { Updatable: false },
+    Capabilities.DeleteRestrictions: { Deletable: false },
+    UI.LineItem: [
+        { Value: title,            Label: 'Position Title' },
+        { Value: projectName,      Label: 'Project' },
+        { Value: stack,            Label: 'Tech Stack' },
+        { Value: grade,            Label: 'Grade' },
+        { Value: responsible,      Label: 'Responsible RM' },
+        { Value: projectLocation,  Label: 'Location' },
+        { Value: projectStartDate, Label: 'Project Start' },
+        { Value: projectEndDate,   Label: 'Project End' },
+        { Value: projectStatus,    Label: 'Project Status' }
+    ],
+    UI.HeaderInfo: {
+        TypeName:       'Open Position',
+        TypeNamePlural: 'Open Positions',
+        Title:          { Value: title },
+        Description:    { Value: projectName }
+    },
+    UI.SelectionFields: [ stack, grade, responsible, projectLocation ]
+);
+
 annotate service.PositionMonthlyFinance with actions {
     quickEditFinance @Common.SideEffects : {
         TargetProperties : [

@@ -2,9 +2,10 @@
     xmlns="sap.m"
     xmlns:core="sap.ui.core">
     <Table
-        items="{candidatesModel>/candidates}"
-        busy="{candidatesModel>/busy}"
-        noDataText="No candidates for this project">
+        items="{projectCandidates}"
+        noDataText="No candidates for this project"
+        growing="true"
+        growingThreshold="20">
         <columns>
             <Column><Text text="Name" /></Column>
             <Column><Text text="Grade" /></Column>
@@ -16,20 +17,18 @@
             <Column><Text text="End Date" /></Column>
         </columns>
         <items>
-            <ColumnListItem
-                type="Navigation"
-                press=".extension.ProjectObjectPageExt.onCandidatePress">
+            <ColumnListItem type="Inactive">
                 <cells>
-                    <Text text="{candidatesModel>employeeName}" />
-                    <Text text="{candidatesModel>grade}" />
-                    <Text text="{candidatesModel>department}" />
-                    <Text text="{candidatesModel>location}" />
-                    <Text text="{candidatesModel>cost}" />
+                    <Text text="{employeeName}" />
+                    <Text text="{grade}" />
+                    <Text text="{department}" />
+                    <Text text="{location}" />
+                    <Text text="{cost}" />
                     <ObjectStatus
-                        text="{candidatesModel>status}"
-                        state="{= ${candidatesModel>criticality} === 3 ? 'Success' : ${candidatesModel>criticality} === 1 ? 'Error' : 'Warning'}" />
-                    <Text text="{candidatesModel>startDate}" />
-                    <Text text="{candidatesModel>endDate}" />
+                        text="{status}"
+                        state="{= ${criticality} === 3 ? 'Success' : ${criticality} === 1 ? 'Error' : 'Warning'}" />
+                    <Text text="{startDate}" />
+                    <Text text="{endDate}" />
                 </cells>
             </ColumnListItem>
         </items>

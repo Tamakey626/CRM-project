@@ -6,6 +6,8 @@ sap.ui.define([
 ], function (ControllerExtension, JSONModel, Filter, FilterOperator) {
     "use strict";
 
+    console.log("[ProjectObjectPageExt] *** MODULE LOADED ***");
+
     var CHART_JS_URL      = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
     var PROJECT_CANVAS_ID = "projectFinanceChartCanvas";
 
@@ -25,12 +27,18 @@ sap.ui.define([
 
             routing: {
                 onAfterBinding: function (oContext) {
+                    console.log("[ProjectPage] onAfterBinding fired, context:", oContext);
                     if (!oContext) return;
-                    const sProjectId = oContext.getProperty("ID");
-                    if (sProjectId) {
-                        this._loadCandidates(sProjectId);
-                        this._loadProjectFinance(sProjectId);
-                    }
+                    oContext.requestObject().then(function (oData) {
+                        console.log("[ProjectPage] requestObject resolved:", oData);
+                        const sProjectId = oData && oData.ID;
+                        if (sProjectId) {
+                            this._loadCandidates(sProjectId);
+                            this._loadProjectFinance(sProjectId);
+                        }
+                    }.bind(this)).catch(function (err) {
+                        console.error("[ProjectPage] context error:", err);
+                    });
                 }
             }
         },
@@ -38,38 +46,47 @@ sap.ui.define([
         // ─── All-candidates table ─────────────────────────────────────────────
         _loadCandidates: function (sProjectId) {
             const oCandidatesModel = this.base.getView().getModel("candidatesModel");
-            const oModel = this.base.getModel();
-
             oCandidatesModel.setProperty("/busy", true);
 
-            oModel.bindList("/Candidates", null, null,
-                [new Filter("position/project_ID", FilterOperator.EQ, sProjectId)],
-                { $expand: "employee" }
-            ).requestContexts(0, 500).then(function (aContexts) {
-                const aCandidates = aContexts.map(function (oCtx) {
-                    const oObj = oCtx.getObject();
-                    const oEmp = oObj.employee || {};
-                    return {
-                        ID:           oObj.ID,
-                        positionId:   oObj.position_ID,
-                        projectId:    sProjectId,
-                        employeeName: oEmp.fullName || ((oEmp.lastName || "") + " " + (oEmp.firstName || "")).trim(),
-                        grade:        oEmp.grade || "",
-                        department:   oEmp.department || "",
-                        location:     oEmp.location || "",
-                        status:       oObj.status,
-                        criticality:  oObj.criticality,
-                        cost:         oObj.cost,
-                        startDate:    oObj.startDate,
-                        endDate:      oObj.endDate
-                    };
+            // Идём через Positions (простой фильтр project_ID) + expand candidates
+            // Избегаем навигационного фильтра на Candidates, который конфликтует с @restrict
+            const sUrl = "/odata/v4/hr/Positions"
+                + "?$filter=project_ID eq '" + sProjectId + "'"
+                + "&$expand=candidates($expand=employee)";
+
+            fetch(sUrl)
+                .then(function (r) {
+                    if (!r.ok) throw new Error("HTTP " + r.status);
+                    return r.json();
+                })
+                .then(function (json) {
+                    const aCandidates = [];
+                    (json.value || []).forEach(function (oPos) {
+                        (oPos.candidates || []).forEach(function (oObj) {
+                            const oEmp = oObj.employee || {};
+                            aCandidates.push({
+                                ID:           oObj.ID,
+                                positionId:   oPos.ID,
+                                projectId:    sProjectId,
+                                employeeName: oEmp.fullName || ((oEmp.lastName || "") + " " + (oEmp.firstName || "")).trim(),
+                                grade:        oEmp.grade || "",
+                                department:   oEmp.department || "",
+                                location:     oEmp.location || "",
+                                status:       oObj.status,
+                                criticality:  oObj.criticality,
+                                cost:         oObj.cost,
+                                startDate:    oObj.startDate,
+                                endDate:      oObj.endDate
+                            });
+                        });
+                    });
+                    oCandidatesModel.setProperty("/candidates", aCandidates);
+                    oCandidatesModel.setProperty("/busy", false);
+                })
+                .catch(function (err) {
+                    console.error("[AllCandidates] fetch error:", err);
+                    oCandidatesModel.setProperty("/busy", false);
                 });
-                oCandidatesModel.setProperty("/candidates", aCandidates);
-                oCandidatesModel.setProperty("/busy", false);
-            }).catch(function (err) {
-                console.error("Error loading candidates:", err);
-                oCandidatesModel.setProperty("/busy", false);
-            });
         },
 
         onCandidatePress: function (oEvent) {
