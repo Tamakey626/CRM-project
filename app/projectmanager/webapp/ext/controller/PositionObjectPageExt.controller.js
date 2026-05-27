@@ -5,7 +5,7 @@ sap.ui.define([
     "use strict";
 
     var CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
-    var CANVAS_ID    = "positionFinanceChartCanvas";
+    var CANVAS_ID = "positionFinanceChartCanvas";
 
     return ControllerExtension.extend("projectmanager.ext.controller.PositionObjectPageExt", {
 
@@ -85,31 +85,39 @@ sap.ui.define([
 
                 if (this._oChart) { this._oChart.destroy(); this._oChart = null; }
 
+                // Динамически вытягиваем название текущей позиции из основной OData-модели страницы
+                var oHeaderContext = this.base.getView().getBindingContext();
+                var sPositionTitle = oHeaderContext ? oHeaderContext.getProperty("title") : "Position";
+
                 this._oChart = new window.Chart(canvas, {
-                    type: "bar",
+                    type: "line", // <-- ИЗМЕНЕНО: Теперь это линейный график
                     data: {
                         labels: aRows.map(function (r) { return r.month; }),
                         datasets: [
                             {
                                 label: "Paid (Client Rate)",
                                 data: aRows.map(function (r) { return Number(r.paid) || 0; }),
-                                backgroundColor: "rgba(31, 105, 204, 0.75)",
                                 borderColor: "#1F69CC",
-                                borderWidth: 1
+                                backgroundColor: "rgba(31, 105, 204, 0.1)",
+                                fill: true,
+                                tension: 0.2 // Сглаживание линий
                             },
                             {
                                 label: "Worked (Internal Cost)",
                                 data: aRows.map(function (r) { return Number(r.worked) || 0; }),
-                                backgroundColor: "rgba(240, 171, 0, 0.75)",
                                 borderColor: "#F0AB00",
-                                borderWidth: 1
+                                backgroundColor: "rgba(240, 171, 0, 0.1)",
+                                fill: true,
+                                tension: 0.2
                             },
                             {
                                 label: "Net Profit",
                                 data: aRows.map(function (r) { return Number(r.netProfit) || 0; }),
-                                backgroundColor: "rgba(92, 184, 92, 0.75)",
                                 borderColor: "#5CB85C",
-                                borderWidth: 1
+                                backgroundColor: "rgba(92, 184, 92, 0.1)",
+                                fill: true,
+                                tension: 0.2,
+                                borderWidth: 3 // Делаем акцент на чистой прибыли позиции
                             }
                         ]
                     },
@@ -120,7 +128,8 @@ sap.ui.define([
                             legend: { position: "top" },
                             title: {
                                 display: true,
-                                text: "Monthly Finance: Paid / Worked / Net Profit"
+                                // ИЗМЕНЕНО: Информативный динамический заголовок
+                                text: "Finance Performance Allocation for: " + sPositionTitle
                             }
                         },
                         scales: { y: { beginAtZero: true } }

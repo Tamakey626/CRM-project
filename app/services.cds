@@ -193,8 +193,8 @@ annotate service.Candidates with actions {
 };
 
 annotate service.Candidates actions {
-    approve         @Common.SideEffects: {TargetEntities: [position.project]};
-    rejectCandidate @Common.SideEffects: {TargetEntities: [position.project]};
+    approve         @Common.SideEffects: {TargetEntities: ['in/position/project']};
+    rejectCandidate @Common.SideEffects: {TargetEntities: ['in/position/project']};
 };
 
 annotate service.Positions with actions {

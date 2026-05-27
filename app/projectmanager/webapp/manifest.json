@@ -35,11 +35,11 @@
     "services": {
       "ShellUIService": {
         "factoryName": "sap.ushell.ui5service.ShellUIService",
-        "optional"   : true
+        "optional": true
       },
       "UserInfo": {
         "factoryName": "sap.ushell.ui5service.UserInfo",
-        "optional"   : true
+        "optional": true
       }
     },
     "extends": {
@@ -50,6 +50,12 @@
           },
           "sap.fe.templates.ListReport.ListReportController#projectmanager::OpenPositionsDashboard": {
             "controllerName": "projectmanager.ext.controller.OpenPositionsListExt"
+          },
+          "sap.fe.templates.ObjectPage.ObjectPageController#projectmanager::ProjectsObjectPage": {
+            "controllerName": "projectmanager.ext.controller.ProjectObjectPageExt"
+          },
+          "sap.fe.templates.ObjectPage.ObjectPageController#projectmanager::PositionsObjectPage": {
+            "controllerName": "projectmanager.ext.controller.PositionObjectPageExt"
           }
         }
       }
@@ -107,7 +113,15 @@
             "settings": {
               "contextPath": "/Projects",
               "variantManagement": "None",
-              "initialLoad": true
+              "initialLoad": "Enabled",
+              "liveMode": true,
+              "navigation": {
+                "Projects": {
+                  "detail": {
+                    "route": "ProjectsObjectPage"
+                  }
+                }
+              }
             }
           }
         },
@@ -130,6 +144,18 @@
           "options": {
             "settings": {
               "contextPath": "/Projects",
+              "navigation": {
+                "positions": {
+                  "detail": {
+                    "route": "PositionsObjectPage"
+                  }
+                },
+                "projectCandidates": {
+                  "detail": {
+                    "route": "CandidatesObjectPage"
+                  }
+                }
+              },
               "content": {
                 "body": {
                   "sections": {
@@ -154,6 +180,13 @@
           "options": {
             "settings": {
               "contextPath": "/Projects/positions",
+              "navigation": {
+                "candidates": {
+                  "detail": {
+                    "route": "CandidatesObjectPage"
+                  }
+                }
+              },
               "content": {
                 "body": {
                   "sections": {

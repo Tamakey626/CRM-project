@@ -8,7 +8,7 @@ sap.ui.define([
 
     console.log("[ProjectObjectPageExt] *** MODULE LOADED ***");
 
-    var CHART_JS_URL      = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
+    var CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
     var PROJECT_CANVAS_ID = "projectFinanceChartCanvas";
 
     return ControllerExtension.extend("projectmanager.ext.controller.ProjectObjectPageExt", {
@@ -64,19 +64,22 @@ sap.ui.define([
                     (json.value || []).forEach(function (oPos) {
                         (oPos.candidates || []).forEach(function (oObj) {
                             const oEmp = oObj.employee || {};
+
+                            console.log("Данные сотрудника:", oObj);
+
                             aCandidates.push({
-                                ID:           oObj.ID,
-                                positionId:   oPos.ID,
-                                projectId:    sProjectId,
+                                ID: oObj.ID,
+                                positionId: oPos.ID,
+                                projectId: sProjectId,
                                 employeeName: oEmp.fullName || ((oEmp.lastName || "") + " " + (oEmp.firstName || "")).trim(),
-                                grade:        oEmp.grade || "",
-                                department:   oEmp.department || "",
-                                location:     oEmp.location || "",
-                                status:       oObj.status,
-                                criticality:  oObj.criticality,
-                                cost:         oObj.cost,
-                                startDate:    oObj.startDate,
-                                endDate:      oObj.endDate
+                                grade: oEmp.grade || "",
+                                department: oEmp.department || "",
+                                location: oEmp.location || "",
+                                status: oObj.status,
+                                criticality: oObj.criticality,
+                                cost: oObj.cost,
+                                startDate: oObj.startDate,
+                                endDate: oObj.endDate
                             });
                         });
                     });
@@ -93,33 +96,40 @@ sap.ui.define([
             const oData = oEvent.getSource().getBindingContext("candidatesModel").getObject();
             const oRouter = sap.ui.core.UIComponent.getRouterFor(this.base.getView());
             oRouter.navTo("CandidatesObjectPage", {
-                key:  "ID='" + oData.projectId  + "'",
+                key: "ID='" + oData.projectId + "'",
                 key2: "ID='" + oData.positionId + "'",
-                key3: "ID='" + oData.ID         + "'"
+                key3: "ID='" + oData.ID + "'"
             });
         },
 
         // ─── Project finance chart ────────────────────────────────────────────
         _loadProjectFinance: function (sProjectId) {
-            const oModel = this.base.getModel();
             const oFinModel = this.base.getView().getModel("projectFinanceModel");
             oFinModel.setProperty("/busy", true);
 
-            // Fetch all positions of this project, expanding their monthly finance
-            oModel.bindList("/Positions", null, null,
-                [new Filter("project_ID", FilterOperator.EQ, sProjectId)],
-                { $expand: "monthlyFinance($orderby=month asc)", $select: "ID" }
-            ).requestContexts(0, 100).then(function (aContexts) {
-                const aPositions = aContexts.map(function (ctx) { return ctx.getObject(); });
-                const aAggregated = this._aggregateByMonth(aPositions);
-                oFinModel.setProperty("/busy", false);
-                this._waitForCanvas(PROJECT_CANVAS_ID, function () {
-                    this._renderProjectChart(aAggregated);
-                }.bind(this));
-            }.bind(this)).catch(function (err) {
-                console.error("[ProjectFinanceChart] error:", err);
-                oFinModel.setProperty("/busy", false);
-            });
+            // Обращаемся напрямую к агрегированной CDS сущности ProjectMonthlyFinance
+            const sUrl = "/odata/v4/hr/ProjectMonthlyFinance"
+                + "?$filter=project_ID eq '" + sProjectId + "'"
+                + "&$orderby=month asc"
+                + "&$select=month,paid,worked,netProfit";
+
+            fetch(sUrl)
+                .then(function (r) {
+                    if (!r.ok) throw new Error("HTTP " + r.status);
+                    return r.json();
+                })
+                .then(function (json) {
+                    const aAggregated = json.value || [];
+                    oFinModel.setProperty("/busy", false);
+
+                    this._waitForCanvas(PROJECT_CANVAS_ID, function () {
+                        this._renderProjectChart(aAggregated);
+                    }.bind(this));
+                }.bind(this))
+                .catch(function (err) {
+                    console.error("[ProjectFinanceChart] error:", err);
+                    oFinModel.setProperty("/busy", false);
+                });
         },
 
         // Sum paid/worked/netProfit across all positions per month
@@ -130,9 +140,9 @@ sap.ui.define([
                     if (!oByMonth[row.month]) {
                         oByMonth[row.month] = { month: row.month, paid: 0, worked: 0, netProfit: 0 };
                     }
-                    oByMonth[row.month].paid       += Number(row.paid)       || 0;
-                    oByMonth[row.month].worked     += Number(row.worked)     || 0;
-                    oByMonth[row.month].netProfit  += Number(row.netProfit)  || 0;
+                    oByMonth[row.month].paid += Number(row.paid) || 0;
+                    oByMonth[row.month].worked += Number(row.worked) || 0;
+                    oByMonth[row.month].netProfit += Number(row.netProfit) || 0;
                 });
             });
             return Object.keys(oByMonth).sort().map(function (k) { return oByMonth[k]; });
@@ -165,21 +175,21 @@ sap.ui.define([
                         datasets: [
                             {
                                 label: "Paid (Client Rate)",
-                                data: aRows.map(function (r) { return r.paid; }),
+                                data: aRows.map(function (r) { return Number(r.paid) || 0; }),
                                 backgroundColor: "rgba(31, 105, 204, 0.75)",
                                 borderColor: "#1F69CC",
                                 borderWidth: 1
                             },
                             {
                                 label: "Worked (Internal Cost)",
-                                data: aRows.map(function (r) { return r.worked; }),
+                                data: aRows.map(function (r) { return Number(r.worked) || 0; }), // <-- ИСПРАВЛЕНО
                                 backgroundColor: "rgba(240, 171, 0, 0.75)",
                                 borderColor: "#F0AB00",
                                 borderWidth: 1
                             },
                             {
                                 label: "Net Profit",
-                                data: aRows.map(function (r) { return r.netProfit; }),
+                                data: aRows.map(function (r) { return Number(r.netProfit) || 0; }), // <-- ИСПРАВЛЕНО
                                 backgroundColor: "rgba(92, 184, 92, 0.75)",
                                 borderColor: "#5CB85C",
                                 borderWidth: 1
