@@ -29,16 +29,36 @@
       "minUI5Version": "1.108.0",
       "libs": {
         "sap.fe.templates": {},
-        "sap.ushell": {}
+        "sap.viz": {}
       }
     },
     "services": {
       "ShellUIService": {
-        "factoryName": "sap.ushell.ui5service.ShellUIService"
+        "factoryName": "sap.ushell.ui5service.ShellUIService",
+        "optional": true
       },
       "UserInfo": {
-      "factoryName": "sap.ushell.ui5service.UserInfo"
-    }
+        "factoryName": "sap.ushell.ui5service.UserInfo",
+        "optional": true
+      }
+    },
+    "extends": {
+      "extensions": {
+        "sap.ui.controllerExtensions": {
+          "sap.fe.templates.ListReport.ListReportController#projectmanager::ProjectsList": {
+            "controllerName": "projectmanager.ext.controller.ProjectsListExt"
+          },
+          "sap.fe.templates.ListReport.ListReportController#projectmanager::OpenPositionsDashboard": {
+            "controllerName": "projectmanager.ext.controller.OpenPositionsListExt"
+          },
+          "sap.fe.templates.ObjectPage.ObjectPageController#projectmanager::ProjectsObjectPage": {
+            "controllerName": "projectmanager.ext.controller.ProjectObjectPageExt"
+          },
+          "sap.fe.templates.ObjectPage.ObjectPageController#projectmanager::PositionsObjectPage": {
+            "controllerName": "projectmanager.ext.controller.PositionObjectPageExt"
+          }
+        }
+      }
     },
     "models": {
       "": {
@@ -53,8 +73,6 @@
     },
     "routing": {
       "config": {
-        "routerClass": "sap.fe.core.routing.Router",
-        "viewType": "XML",
         "controlAggregation": "pages",
         "controlId": "appContent",
         "async": true
@@ -66,9 +84,24 @@
           "target": "ProjectsList"
         },
         {
+          "pattern": "openpositions:?query:",
+          "name": "OpenPositionsDashboard",
+          "target": "OpenPositionsDashboard"
+        },
+        {
           "pattern": "Projects({key}):?query:",
           "name": "ProjectsObjectPage",
           "target": "ProjectsObjectPage"
+        },
+        {
+          "pattern": "Projects({key})/positions({key2}):?query:",
+          "name": "PositionsObjectPage",
+          "target": "PositionsObjectPage"
+        },
+        {
+          "pattern": "Projects({key})/positions({key2})/candidates({key3}):?query:",
+          "name": "CandidatesObjectPage",
+          "target": "CandidatesObjectPage"
         }
       ],
       "targets": {
@@ -79,7 +112,28 @@
           "options": {
             "settings": {
               "contextPath": "/Projects",
-              "variantManagement": "None"
+              "variantManagement": "None",
+              "initialLoad": "Enabled",
+              "liveMode": true,
+              "navigation": {
+                "Projects": {
+                  "detail": {
+                    "route": "ProjectsObjectPage"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "OpenPositionsDashboard": {
+          "type": "Component",
+          "id": "OpenPositionsDashboard",
+          "name": "sap.fe.templates.ListReport",
+          "options": {
+            "settings": {
+              "contextPath": "/OpenPositions",
+              "variantManagement": "None",
+              "initialLoad": true
             }
           }
         },
@@ -89,7 +143,65 @@
           "name": "sap.fe.templates.ObjectPage",
           "options": {
             "settings": {
-              "contextPath": "/Projects"
+              "contextPath": "/Projects",
+              "navigation": {
+                "positions": {
+                  "detail": {
+                    "route": "PositionsObjectPage"
+                  }
+                }
+              },
+              "content": {
+                "body": {
+                  "sections": {
+                    "AllCandidates": {
+                      "template": "projectmanager.ext.fragment.CandidatesSection",
+                      "title": "All Candidates"
+                    },
+                    "ProjectFinanceChart": {
+                      "template": "projectmanager.ext.fragment.ProjectFinanceChart",
+                      "title": "Finance Chart"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "PositionsObjectPage": {
+          "type": "Component",
+          "id": "PositionsObjectPage",
+          "name": "sap.fe.templates.ObjectPage",
+          "options": {
+            "settings": {
+              "contextPath": "/Projects/positions",
+              "navigation": {
+                "candidates": {
+                  "detail": {
+                    "route": "CandidatesObjectPage"
+                  }
+                }
+              },
+              "content": {
+                "body": {
+                  "sections": {
+                    "FinanceChart": {
+                      "template": "projectmanager.ext.fragment.FinanceChart",
+                      "title": "Finance Chart"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "CandidatesObjectPage": {
+          "type": "Component",
+          "id": "CandidatesObjectPage",
+          "name": "sap.fe.templates.ObjectPage",
+          "options": {
+            "settings": {
+              "contextPath": "/Projects/positions/candidates"
             }
           }
         }

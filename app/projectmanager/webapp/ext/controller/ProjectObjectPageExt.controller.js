@@ -1,0 +1,254 @@
+sap.ui.define([
+    "sap/ui/core/mvc/ControllerExtension",
+    "sap/ui/model/json/JSONModel",
+    "sap/ui/model/Filter",
+    "sap/ui/model/FilterOperator"
+], function (ControllerExtension, JSONModel, Filter, FilterOperator) {
+    "use strict";
+
+    console.log("[ProjectObjectPageExt] *** MODULE LOADED ***");
+
+    var CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
+    var PROJECT_CANVAS_ID = "projectFinanceChartCanvas";
+
+    return ControllerExtension.extend("projectmanager.ext.controller.ProjectObjectPageExt", {
+
+        override: {
+            onInit: function () {
+                this.base.getView().setModel(
+                    new JSONModel({ candidates: [], busy: false }),
+                    "candidatesModel"
+                );
+                this.base.getView().setModel(
+                    new JSONModel({ busy: false }),
+                    "projectFinanceModel"
+                );
+            },
+
+            routing: {
+                onAfterBinding: function (oContext) {
+                    console.log("[ProjectPage] onAfterBinding fired, context:", oContext);
+                    if (!oContext) return;
+                    oContext.requestObject().then(function (oData) {
+                        console.log("[ProjectPage] requestObject resolved:", oData);
+                        const sProjectId = oData && oData.ID;
+                        if (sProjectId) {
+                            this._loadCandidates(sProjectId);
+                            this._loadProjectFinance(sProjectId);
+                        }
+                    }.bind(this)).catch(function (err) {
+                        console.error("[ProjectPage] context error:", err);
+                    });
+                }
+            }
+        },
+
+        // ─── All-candidates table ─────────────────────────────────────────────
+        _loadCandidates: function (sProjectId) {
+            const oCandidatesModel = this.base.getView().getModel("candidatesModel");
+            oCandidatesModel.setProperty("/busy", true);
+
+            // Идём через Positions (простой фильтр project_ID) + expand candidates
+            // Избегаем навигационного фильтра на Candidates, который конфликтует с @restrict
+            const sUrl = "/odata/v4/hr/Positions"
+                + "?$filter=project_ID eq '" + sProjectId + "'"
+                + "&$expand=candidates($expand=employee)";
+
+            fetch(sUrl)
+                .then(function (r) {
+                    if (!r.ok) throw new Error("HTTP " + r.status);
+                    return r.json();
+                })
+                .then(function (json) {
+                    const aCandidates = [];
+                    (json.value || []).forEach(function (oPos) {
+                        (oPos.candidates || []).forEach(function (oObj) {
+                            const oEmp = oObj.employee || {};
+
+                            console.log("Данные сотрудника:", oObj);
+
+                            aCandidates.push({
+                                ID: oObj.ID,
+                                positionId: oPos.ID,
+                                projectId: sProjectId,
+                                employeeName: oEmp.fullName || ((oEmp.lastName || "") + " " + (oEmp.firstName || "")).trim(),
+                                grade: oEmp.grade || "",
+                                department: oEmp.department || "",
+                                location: oEmp.location || "",
+                                status: oObj.status,
+                                criticality: oObj.criticality,
+                                cost: oObj.cost,
+                                startDate: oObj.startDate,
+                                endDate: oObj.endDate
+                            });
+                        });
+                    });
+                    oCandidatesModel.setProperty("/candidates", aCandidates);
+                    oCandidatesModel.setProperty("/busy", false);
+                })
+                .catch(function (err) {
+                    console.error("[AllCandidates] fetch error:", err);
+                    oCandidatesModel.setProperty("/busy", false);
+                });
+        },
+
+        onCandidatePress: function (oEvent) {
+            const oContext = oEvent.getSource().getBindingContext("candidatesModel");
+            if (!oContext) return;
+
+            const oData = oContext.getObject();
+            const oRouting = this.base.getExtensionAPI().getRouting();
+
+            // Формируем составные ключи, указывая имя поля ID и статус IsActiveEntity
+            const sProjectKey = "ID=" + oData.projectId + ",IsActiveEntity=true";
+            const sPositionKey = "ID=" + oData.positionId + ",IsActiveEntity=true";
+            const sCandidateKey = "ID=" + oData.ID + ",IsActiveEntity=true";
+
+            oRouting.navigateToRoute("CandidatesObjectPage", {
+                key: sProjectKey,
+                key2: sPositionKey,
+                key3: sCandidateKey
+            });
+        },
+
+        // ─── Project finance chart ────────────────────────────────────────────
+        _loadProjectFinance: function (sProjectId) {
+            const oFinModel = this.base.getView().getModel("projectFinanceModel");
+            oFinModel.setProperty("/busy", true);
+
+            // Обращаемся напрямую к агрегированной CDS сущности ProjectMonthlyFinance
+            const sUrl = "/odata/v4/hr/ProjectMonthlyFinance"
+                + "?$filter=project_ID eq '" + sProjectId + "'"
+                + "&$orderby=month asc"
+                + "&$select=month,paid,worked,netProfit";
+
+            fetch(sUrl)
+                .then(function (r) {
+                    if (!r.ok) throw new Error("HTTP " + r.status);
+                    return r.json();
+                })
+                .then(function (json) {
+                    const aAggregated = json.value || [];
+                    oFinModel.setProperty("/busy", false);
+
+                    this._waitForCanvas(PROJECT_CANVAS_ID, function () {
+                        this._renderProjectChart(aAggregated);
+                    }.bind(this));
+                }.bind(this))
+                .catch(function (err) {
+                    console.error("[ProjectFinanceChart] error:", err);
+                    oFinModel.setProperty("/busy", false);
+                });
+        },
+
+        // Sum paid/worked/netProfit across all positions per month
+        _aggregateByMonth: function (aPositions) {
+            const oByMonth = {};
+            aPositions.forEach(function (pos) {
+                (pos.monthlyFinance || []).forEach(function (row) {
+                    if (!oByMonth[row.month]) {
+                        oByMonth[row.month] = { month: row.month, paid: 0, worked: 0, netProfit: 0 };
+                    }
+                    oByMonth[row.month].paid += Number(row.paid) || 0;
+                    oByMonth[row.month].worked += Number(row.worked) || 0;
+                    oByMonth[row.month].netProfit += Number(row.netProfit) || 0;
+                });
+            });
+            return Object.keys(oByMonth).sort().map(function (k) { return oByMonth[k]; });
+        },
+
+        // Wait for canvas to appear in DOM (sections render asynchronously)
+        _waitForCanvas: function (sId, fnCallback) {
+            if (document.getElementById(sId)) { fnCallback(); return; }
+            const observer = new MutationObserver(function () {
+                if (document.getElementById(sId)) {
+                    observer.disconnect();
+                    fnCallback();
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+            setTimeout(function () { observer.disconnect(); }, 8000);
+        },
+
+        _renderProjectChart: function (aRows) {
+            const fnDraw = function () {
+                const canvas = document.getElementById(PROJECT_CANVAS_ID);
+                if (!canvas) return;
+
+                // Удаляем старый график, если он уже был
+                if (this._oProjectChart) { 
+                    this._oProjectChart.destroy(); 
+                    this._oProjectChart = null; 
+                }
+
+                // Теперь window.Chart 100% существует
+                this._oProjectChart = new window.Chart(canvas, {
+                    type: "bar",
+                    data: {
+                        labels: aRows.map(function (r) { return r.month; }),
+                        datasets: [
+                            {
+                                label: "Paid (Client Rate)",
+                                data: aRows.map(function (r) { return Number(r.paid) || 0; }),
+                                backgroundColor: "rgba(31, 105, 204, 0.75)",
+                                borderColor: "#1F69CC",
+                                borderWidth: 1
+                            },
+                            {
+                                label: "Worked (Internal Cost)",
+                                data: aRows.map(function (r) { return Number(r.worked) || 0; }),
+                                backgroundColor: "rgba(240, 171, 0, 0.75)",
+                                borderColor: "#F0AB00",
+                                borderWidth: 1
+                            },
+                            {
+                                label: "Net Profit",
+                                data: aRows.map(function (r) { return Number(r.netProfit) || 0; }),
+                                backgroundColor: "rgba(92, 184, 92, 0.75)",
+                                borderColor: "#5CB85C",
+                                borderWidth: 1
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: "top" },
+                            title: {
+                                display: true,
+                                text: "Project Finance by Month"
+                            }
+                        },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+            }.bind(this);
+
+            if (window.Chart) {
+                fnDraw();
+            } else {
+                // 1. ВРЕМЕННО "ПРЯЧЕМ" загрузчик UI5
+                const fnOriginalDefine = window.define;
+                window.define = undefined;
+
+                const oScript = document.createElement("script");
+                oScript.src = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
+                
+                oScript.onload = function () {
+                    // 2. ВОЗВРАЩАЕМ загрузчик UI5 на место сразу после загрузки
+                    window.define = fnOriginalDefine;
+                    fnDraw();
+                };
+
+                oScript.onerror = function () {
+                    // Обязательно возвращаем загрузчик даже в случае ошибки сети
+                    window.define = fnOriginalDefine;
+                    console.error("[ProjectFinanceChart] Failed to load Chart.js");
+                };
+
+                document.head.appendChild(oScript);
+            }
+        }
+    });
+});

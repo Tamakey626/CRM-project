@@ -78,6 +78,18 @@ module.exports = (srv) => {
     }
   });
 
+  // --- ФИНАНСОВЫЕ ИТОГИ ДЛЯ ПОЗИЦИЙ ---
+  srv.after("READ", "Positions", async (data) => {
+    const positions = Array.isArray(data) ? data : [data];
+    for (const pos of positions) {
+      if (!pos.ID) continue;
+      const finance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: pos.ID });
+      pos.totalPaid       = finance.reduce((s, r) => s + (Number(r.paid)      || 0), 0);
+      pos.totalWorked     = finance.reduce((s, r) => s + (Number(r.worked)    || 0), 0);
+      pos.totalNetProfit  = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
+    }
+  });
+
   // АВТОРАСЧЕТ ПРИ ЧТЕНИИ (Чтобы старые проекты в базе тоже правильно отображали длительность)
   srv.after("READ", "Projects", (each) => {
     if (each && each.startDate && each.endDate) {
@@ -188,11 +200,20 @@ module.exports = (srv) => {
             const candidateCost = cand.cost ? cand.cost : 0;
             return sum + Number(candidateCost) * project.duration;
           }, 0);
+
+          // Финансовые итоги по всем позициям проекта
+          const allFinance = await SELECT.from(PositionMonthlyFinance)
+            .where({ position_ID: { in: positionIds } });
+          project.totalPaid      = allFinance.reduce((s, r) => s + (Number(r.paid)      || 0), 0);
+          project.totalWorked    = allFinance.reduce((s, r) => s + (Number(r.worked)    || 0), 0);
+          project.totalNetProfit = allFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
         } else {
           project.usedBudget = 0;
+          project.totalPaid = project.totalWorked = project.totalNetProfit = 0;
         }
       } else {
         project.usedBudget = 0;
+        project.totalPaid = project.totalWorked = project.totalNetProfit = 0;
       }
     }
   });
@@ -491,43 +512,6 @@ module.exports = (srv) => {
 
     req.info("Позиция успешно добавлена с финансовой картой периодов!");
   });
-
-  // --- АВТОРАСЧЕТ NET PROFIT ПРИ INLINE-РЕДАКТИРОВАНИИ ---
-  srv.before(
-    ["UPDATE"],
-    [PositionMonthlyFinance, PositionMonthlyFinance.drafts],
-    async (req) => {
-      const { paid, worked } = req.data;
-      if (paid === undefined && worked === undefined) return;
-
-      const rowId =
-        req.data.ID ||
-        (req.params && req.params.length > 0
-          ? req.params[req.params.length - 1].ID
-          : null);
-      if (!rowId) return;
-
-      const currentData = await SELECT.one
-        .from(req.target)
-        .where({ ID: rowId });
-      if (!currentData) return;
-
-      const finalPaid =
-        paid !== undefined
-          ? parseFloat(paid) || 0
-          : parseFloat(currentData.paid) || 0;
-      const finalWorked =
-        worked !== undefined
-          ? parseFloat(worked) || 0
-          : parseFloat(currentData.worked) || 0;
-      const newProfit = (finalPaid - finalWorked).toFixed(2);
-
-      await UPDATE(req.target)
-        .set({ netProfit: newProfit })
-        .where({ ID: rowId });
-      req.data.netProfit = newProfit;
-    },
-  );
 
   // --- БЫСТРОЕ РЕДАКТИРОВАНИЕ ФИНАНСОВ ИЗ РЕЖИМА ПРОСМОТРА ---
   srv.on("quickEditFinance", "PositionMonthlyFinance", async (req) => {
