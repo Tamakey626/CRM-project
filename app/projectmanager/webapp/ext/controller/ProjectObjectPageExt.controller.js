@@ -175,8 +175,13 @@ sap.ui.define([
                 const canvas = document.getElementById(PROJECT_CANVAS_ID);
                 if (!canvas) return;
 
-                if (this._oProjectChart) { this._oProjectChart.destroy(); this._oProjectChart = null; }
+                // Удаляем старый график, если он уже был
+                if (this._oProjectChart) { 
+                    this._oProjectChart.destroy(); 
+                    this._oProjectChart = null; 
+                }
 
+                // Теперь window.Chart 100% существует
                 this._oProjectChart = new window.Chart(canvas, {
                     type: "bar",
                     data: {
@@ -191,14 +196,14 @@ sap.ui.define([
                             },
                             {
                                 label: "Worked (Internal Cost)",
-                                data: aRows.map(function (r) { return Number(r.worked) || 0; }), // <-- ИСПРАВЛЕНО
+                                data: aRows.map(function (r) { return Number(r.worked) || 0; }),
                                 backgroundColor: "rgba(240, 171, 0, 0.75)",
                                 borderColor: "#F0AB00",
                                 borderWidth: 1
                             },
                             {
                                 label: "Net Profit",
-                                data: aRows.map(function (r) { return Number(r.netProfit) || 0; }), // <-- ИСПРАВЛЕНО
+                                data: aRows.map(function (r) { return Number(r.netProfit) || 0; }),
                                 backgroundColor: "rgba(92, 184, 92, 0.75)",
                                 borderColor: "#5CB85C",
                                 borderWidth: 1
@@ -212,7 +217,7 @@ sap.ui.define([
                             legend: { position: "top" },
                             title: {
                                 display: true,
-                                text: "Project Finance by Month (all positions aggregated)"
+                                text: "Project Finance by Month"
                             }
                         },
                         scales: { y: { beginAtZero: true } }
@@ -223,9 +228,25 @@ sap.ui.define([
             if (window.Chart) {
                 fnDraw();
             } else {
+                // 1. ВРЕМЕННО "ПРЯЧЕМ" загрузчик UI5
+                const fnOriginalDefine = window.define;
+                window.define = undefined;
+
                 const oScript = document.createElement("script");
-                oScript.src = CHART_JS_URL;
-                oScript.onload = fnDraw;
+                oScript.src = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
+                
+                oScript.onload = function () {
+                    // 2. ВОЗВРАЩАЕМ загрузчик UI5 на место сразу после загрузки
+                    window.define = fnOriginalDefine;
+                    fnDraw();
+                };
+
+                oScript.onerror = function () {
+                    // Обязательно возвращаем загрузчик даже в случае ошибки сети
+                    window.define = fnOriginalDefine;
+                    console.error("[ProjectFinanceChart] Failed to load Chart.js");
+                };
+
                 document.head.appendChild(oScript);
             }
         }

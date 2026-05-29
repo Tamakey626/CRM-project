@@ -90,7 +90,7 @@ sap.ui.define([
                 var sPositionTitle = oHeaderContext ? oHeaderContext.getProperty("title") : "Position";
 
                 this._oChart = new window.Chart(canvas, {
-                    type: "line", // <-- ИЗМЕНЕНО: Теперь это линейный график
+                    type: "line",
                     data: {
                         labels: aRows.map(function (r) { return r.month; }),
                         datasets: [
@@ -128,7 +128,6 @@ sap.ui.define([
                             legend: { position: "top" },
                             title: {
                                 display: true,
-                                // ИЗМЕНЕНО: Информативный динамический заголовок
                                 text: "Finance Performance Allocation for: " + sPositionTitle
                             }
                         },
@@ -140,9 +139,25 @@ sap.ui.define([
             if (window.Chart) {
                 fnDraw();
             } else {
+                // 1. ВРЕМЕННО "ПРЯЧЕМ" загрузчик UI5
+                var fnOriginalDefine = window.define;
+                window.define = undefined;
+
                 var oScript = document.createElement("script");
                 oScript.src = CHART_JS_URL;
-                oScript.onload = fnDraw;
+                
+                oScript.onload = function () {
+                    // 2. ВОЗВРАЩАЕМ загрузчик UI5 на место сразу после загрузки
+                    window.define = fnOriginalDefine;
+                    fnDraw();
+                };
+
+                oScript.onerror = function () {
+                    // Возвращаем загрузчик даже при ошибке
+                    window.define = fnOriginalDefine;
+                    console.error("[PositionFinanceChart] Failed to load Chart.js");
+                };
+                
                 document.head.appendChild(oScript);
             }
         }
