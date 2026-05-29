@@ -93,12 +93,21 @@ sap.ui.define([
         },
 
         onCandidatePress: function (oEvent) {
-            const oData = oEvent.getSource().getBindingContext("candidatesModel").getObject();
-            const oRouter = sap.ui.core.UIComponent.getRouterFor(this.base.getView());
-            oRouter.navTo("CandidatesObjectPage", {
-                key: "ID='" + oData.projectId + "'",
-                key2: "ID='" + oData.positionId + "'",
-                key3: "ID='" + oData.ID + "'"
+            const oContext = oEvent.getSource().getBindingContext("candidatesModel");
+            if (!oContext) return;
+
+            const oData = oContext.getObject();
+            const oRouting = this.base.getExtensionAPI().getRouting();
+
+            // Формируем составные ключи, указывая имя поля ID и статус IsActiveEntity
+            const sProjectKey = "ID=" + oData.projectId + ",IsActiveEntity=true";
+            const sPositionKey = "ID=" + oData.positionId + ",IsActiveEntity=true";
+            const sCandidateKey = "ID=" + oData.ID + ",IsActiveEntity=true";
+
+            oRouting.navigateToRoute("CandidatesObjectPage", {
+                key: sProjectKey,
+                key2: sPositionKey,
+                key3: sCandidateKey
             });
         },
 

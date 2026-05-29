@@ -149,11 +149,6 @@
                   "detail": {
                     "route": "PositionsObjectPage"
                   }
-                },
-                "projectCandidates": {
-                  "detail": {
-                    "route": "CandidatesObjectPage"
-                  }
                 }
               },
               "content": {

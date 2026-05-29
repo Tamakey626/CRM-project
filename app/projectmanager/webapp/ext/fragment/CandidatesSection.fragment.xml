@@ -19,7 +19,7 @@
             <Column><Text text="End Date" /></Column>
         </columns>
         <items>
-            <ColumnListItem type="Navigation" press=".projectmanager.ext.controller.ProjectObjectPageExt.onCandidatePress">
+            <ColumnListItem type="Navigation" press=".extension.projectmanager.ext.controller.ProjectObjectPageExt.onCandidatePress">
                 <cells>
                     <Text text="{candidatesModel>employeeName}" /> 
                     <Text text="{candidatesModel>grade}" />
