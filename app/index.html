@@ -33,9 +33,48 @@
         data-sap-ui-frameOptions="allow">
     </script>
 
+    <script src="https://cdn.jsdelivr.net/npm/keycloak-js@23.0.0/dist/keycloak.min.js"></script>
+
     <script>
-        sap.ui.getCore().attachInit(function() {
-            sap.ushell.Container.createRenderer().placeAt("content");
+        // 2. Инициализируем настройки из гайда
+        var keycloak = new Keycloak({
+            url: 'https://hrm-stage.inno.ws/auth',
+            realm: 'innowise-group',
+            clientId: 'innowise-group'
+        });
+
+        // 3. Перехватываем ВСЕ сетевые запросы фронтенда (OData и т.д.), чтобы вставлять Bearer Token
+        var origFetch = window.fetch;
+        window.fetch = async function () {
+            if (keycloak.authenticated) {
+                try {
+                    // Обновляем токен, если он протухнет менее чем через 30 секунд
+                    await keycloak.updateToken(30);
+                    arguments[1] = arguments[1] || {};
+                    arguments[1].headers = arguments[1].headers || {};
+                    arguments[1].headers['Authorization'] = 'Bearer ' + keycloak.token;
+                } catch (e) {
+                    console.error('Failed to refresh token', e);
+                    // Если токен умер окончательно - кидаем заново на логин
+                    keycloak.login({ idpHint: 'google' });
+                }
+            }
+            return origFetch.apply(this, arguments);
+        };
+
+        // 4. Запускаем логин ПЕРЕД тем, как отрисовать интерфейс SAP
+        keycloak.init({ onLoad: 'check-sso' }).then(function(authenticated) {
+            if (!authenticated) {
+                // Если не авторизован - сразу кидаем на Google (idpHint: 'google')
+                keycloak.login({ idpHint: 'google', redirectUri: window.location.origin });
+            } else {
+                // Если авторизован - рисуем Fiori Launchpad
+                sap.ui.getCore().attachInit(function() {
+                    sap.ushell.Container.createRenderer().placeAt("content");
+                });
+            }
+        }).catch(function() {
+            alert('Ошибка подключения к серверу авторизации Keycloak');
         });
     </script>
 </head>

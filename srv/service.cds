@@ -1,10 +1,12 @@
 using { my.hrms as my } from '../db/schema';
 
-@requires: ['ProjectManager', 'ResourceManager']
+@requires: ['Admin', 'Observer', 'ProjectManager', 'ResourceManager']
 service HRService {
     
     @odata.draft.enabled
     @restrict: [
+        { grant: '*', to: 'Admin' },
+        { grant: 'READ', to: 'Observer' },
         { grant: '*', to: 'ProjectManager', where: 'createdBy = $user' },
         { 
             grant: [ 'READ', 'UPDATE' ], 
@@ -65,6 +67,8 @@ service HRService {
     // --- ИСПРАВЛЕННЫЕ ПРАВА ДЛЯ ПОЗИЦИЙ ---
     @cds.redirection.target
     @restrict: [
+        { grant: '*', to: 'Admin' },
+        { grant: 'READ', to: 'Observer' },
         { grant: '*', to: 'ProjectManager', where: 'project.createdBy = $user' },
         { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: 'responsible = $user' }
     ]
@@ -97,8 +101,10 @@ service HRService {
     // --- НАША НОВАЯ СУЩНОСТЬ В СЕРВИСЕ С ПРАВИЛЬНЫМИ ПУТЯМИ ПРАВ ---
     @cds.redirection.target
     @restrict: [
+        { grant: '*', to: 'Admin' },
+        { grant: 'READ', to: 'Observer' },
         { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
-        { grant: '*', to: 'ResourceManager', where: 'position.responsible = $user' }
+        { grant: 'READ', to: 'ResourceManager', where: 'position.responsible = $user' }
     ]
     entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance actions{
         @Core.OperationAvailable: true
@@ -112,6 +118,8 @@ service HRService {
 
     @cds.redirection.target
     @restrict: [
+        { grant: '*', to: 'Admin' },
+        { grant: 'READ', to: 'Observer' },
         { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
         { grant: '*', to: 'ResourceManager', where: 'position.responsible = $user' }
     ]
@@ -147,8 +155,6 @@ service HRService {
 
     @readonly entity Locations as projection on my.Locations;
 
-    // --- ДАШБОРД: ВСЕ ОТКРЫТЫЕ ПОЗИЦИИ (без кандидатов) ---
-    // Flat view of candidates with project info — for direct navigation from Projects
     @readonly entity ProjectCandidates as select from my.Candidates {
         ID,
         status,

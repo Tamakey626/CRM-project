@@ -9,6 +9,7 @@
     "@sap/cds": "^8",
     "@sap/xssec": "^4.13.0",
     "express": "^4",
+    "jsonwebtoken": "^9.0.3",
     "jwks-rsa": "^4.0.1",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1"
@@ -29,20 +30,8 @@
     "requires": {
       "db": "sqlite",
       "auth": {
-        "kind": "mocked",
-        "users": {
-          "alice": {
-            "roles": [
-              "ProjectManager",
-              "ResourceManager"
-            ]
-          },
-          "bob": {
-            "roles": [
-              "ResourceManager"
-            ]
-          }
-        }
+        "kind": "custom",
+        "impl": "./srv/auth.js"
       },
       "HRM_API": {
         "kind": "rest",

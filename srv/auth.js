@@ -1,39 +1,102 @@
 const cds = require('@sap/cds');
+const jwt = require("jsonwebtoken");
+const jwksClient = require("jwks-rsa");
+
+// Подключаемся к Keycloak для проверки подписи
+const client = jwksClient({
+  jwksUri: "https://hrm-stage.inno.ws/auth/realms/innowise-group/protocol/openid-connect/certs"
+});
+
+function getKey(header, callback) {
+  client.getSigningKey(header.kid, function(err, key) {
+    if (err) return callback(err, null);
+    const signingKey = key.publicKey || key.rsaPublicKey;
+    callback(null, signingKey);
+  });
+}
+
+// === 1. СЛОВАРЬ МАППИНГА (Job Title из HRM -> Роль в нашем приложении) ===
+const ROLE_MAPPING = {
+  // Admin (Админы)
+  'SYSTEM_ADMINISTRATOR': 'Admin',
+  'CEO': 'Admin',
+  'CTO': 'Admin',
+  'CGDO': 'Admin',
+  'EXECUTIVE_DIRECTOR': 'Admin',
+  'HEAD_OF_IT_INFRASTRUCTURE': 'Admin',
+  
+  // Observer (Наблюдатели)
+  'ACCOUNT_MANAGER': 'Observer',
+  'HR_BUSINESS_PARTNER': 'Observer',
+  'HEAD_OF_JAVA': 'Observer',
+  'HEAD_OF_BA': 'Observer',
+  'VP_OF_SALES_EUROPE': 'Observer',
+  
+  // Project Manager (PM)
+  'PROJECT_MANAGER': 'ProjectManager',
+  'DELIVERY_MANAGER': 'ProjectManager',
+  'PROJECT_COORDINATOR': 'ProjectManager',
+  'HEAD_OF_PMO': 'ProjectManager',
+
+  // Resource Manager (RM)
+  'RESOURCE_MANAGER': 'ResourceManager',
+  'ASSISTANT_RESOURCE_MANAGER': 'ResourceManager',
+  'HEAD_OF_RMS': 'ResourceManager',
+  'STAFFING_COORDINATOR': 'ResourceManager'
+};
 
 module.exports = (req, res, next) => {
     const authHeader = req.headers.authorization;
     
-    if (!authHeader) {
-        // Теперь мы честно блокируем доступ, если запроса от Approuter нет
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
         req.user = new cds.User({ id: 'anonymous', roles: [] });
         return next();
     }
 
-    try {
-        const token = authHeader.split(' ')[1];
-        const payloadBase64 = token.split('.')[1];
-        const payload = JSON.parse(Buffer.from(payloadBase64, 'base64').toString('utf8'));
-        
-        const keycloakRoles = payload.realm_access && payload.realm_access.roles 
-            ? [...payload.realm_access.roles] 
-            : [];
-        
-        const userEmail = payload.email || payload.preferred_username || 'user';
+    const token = authHeader.split(' ')[1];
 
-        // ⚠️ ХАК ДЛЯ ТВОЕЙ УЧЕТКИ 
-        if (userEmail === 'eldar.bruverys@innowise.com') {
-            if (!keycloakRoles.includes('ProjectManager')) keycloakRoles.push('ProjectManager');
-            if (!keycloakRoles.includes('ResourceManager')) keycloakRoles.push('ResourceManager');
+    jwt.verify(token, getKey, {}, (err, decoded) => {
+        if (err) {
+            console.error("Ошибка проверки токена Keycloak:", err.message);
+            return res.status(401).send("Invalid Token");
         }
+
+        const userEmail = decoded.email || decoded.preferred_username || 'user';
         
+        // Используем Set, чтобы роли не дублировались
+        let appRoles = new Set(
+            decoded.realm_access && decoded.realm_access.roles 
+                ? decoded.realm_access.roles 
+                : []
+        );
+
+        // === 2. ИЩЕМ ДОЛЖНОСТЬ И НАЗНАЧАЕМ РОЛЬ ===
+        // Пытаемся достать должность из самых популярных полей токена
+        const jobTitle = decoded.jobTitle || decoded.job_title || decoded.title || decoded.jobtitle;
+        
+        if (jobTitle && ROLE_MAPPING[jobTitle]) {
+            appRoles.add(ROLE_MAPPING[jobTitle]);
+        }
+
+        // === 3. ХАК ДЛЯ ТВОЕЙ УЧЕТКИ ===
+        if (userEmail === 'eldar.bruverys@innowise.com') {
+            appRoles.add('ProjectManager');
+            appRoles.add('ResourceManager');
+            appRoles.add('Admin'); // Добавил тебе Админа, чтобы ты мог тестить видимость всех проектов
+        }
+
+        const finalRoles = Array.from(appRoles);
+
+        // Выводим в консоль для удобства отладки
+        console.log(`[Auth] Вход: ${userEmail} | HRM Должность: ${jobTitle || 'Не найдена'}`);
+        console.log(`[Auth] Выданы роли CAP:`, finalRoles);
+
+        // === 4. РЕГИСТРИРУЕМ ПОЛЬЗОВАТЕЛЯ В СИСТЕМЕ ===
         req.user = new cds.User({
             id: userEmail,
-            roles: keycloakRoles
+            roles: finalRoles
         });
         
         next();
-    } catch (error) {
-        console.error("Ошибка декодирования токена Keycloak:", error);
-        res.status(401).send("Invalid Token");
-    }
+    });
 };
