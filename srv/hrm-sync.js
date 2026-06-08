@@ -157,7 +157,7 @@ async function syncEmployees() {
       
       page++;
       if (page < totalPages) {
-        await delay(500);
+        await delay(100);
       }
     }
 

@@ -9,6 +9,7 @@
     <script>
         window["sap-ushell-config"] = {
             defaultRenderer: "fiori2",
+            // Описание самого приложения (маршрутизация)
             applications: {
                 "projectmanager-display": {
                     title: "Project Management",
@@ -124,6 +125,16 @@
         //     sap.ushell.Container.createRenderer().placeAt("content");
         // });
     </script>
+
+    <style>
+        .sapUshellDashboardGroupsContainerItem:not(:first-child) {
+            display: none !important;
+        }
+        
+        .sapUshellAnchorItem:not(:first-child) {
+            display: none !important;
+        }
+    </style>
 </head>
 
 <body class="sapUiBody" id="content" style="height:100%; overflow:hidden;">

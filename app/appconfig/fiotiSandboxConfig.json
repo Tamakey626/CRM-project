@@ -1,0 +1,29 @@
+{
+  "services": {
+    "LaunchPage": {
+      "adapter": {
+        "config": {
+          "groups": [
+            {
+              "id": "my_home_group",
+              "title": "Мои приложения",
+              "isPreset": true,
+              "isVisible": true,
+              "isGroupLocked": false,
+              "tiles": [
+                {
+                  "tileType": "sap.ushell.ui.tile.StaticTile",
+                  "properties": {
+                    "title": "Project Management",
+                    "subtitle": "Управление проектами",
+                    "targetURL": "#projectmanager-display"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}
