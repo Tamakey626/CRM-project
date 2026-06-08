@@ -43,30 +43,50 @@
             clientId: 'innowise-group'
         });
 
-        // 3. Перехватываем ВСЕ сетевые запросы фронтенда (OData и т.д.), чтобы вставлять Bearer Token
         var origFetch = window.fetch;
-        window.fetch = async function () {
-            if (keycloak.authenticated) {
+        window.fetch = async function (resource, options) {
+            if (keycloak && keycloak.authenticated) {
                 try {
-                    // Обновляем токен, если он протухнет менее чем через 30 секунд
                     await keycloak.updateToken(30);
-                    arguments[1] = arguments[1] || {};
-                    arguments[1].headers = arguments[1].headers || {};
-                    arguments[1].headers['Authorization'] = 'Bearer ' + keycloak.token;
+                    options = options || {};
+                    
+                    // SAP UI5 может использовать объект Headers или обычный словарь
+                    if (options.headers instanceof Headers) {
+                        options.headers.set('Authorization', 'Bearer ' + keycloak.token);
+                    } else {
+                        options.headers = options.headers || {};
+                        options.headers['Authorization'] = 'Bearer ' + keycloak.token;
+                    }
                 } catch (e) {
                     console.error('Failed to refresh token', e);
-                    // Если токен умер окончательно - кидаем заново на логин
-                    keycloak.login({ idpHint: 'google' });
                 }
             }
-            return origFetch.apply(this, arguments);
+            return origFetch.call(this, resource, options);
+        };
+
+        // 3.1 Умный перехватчик XHR-запросов (на всякий случай)
+        var origOpen = XMLHttpRequest.prototype.open;
+        var origSend = XMLHttpRequest.prototype.send;
+
+        XMLHttpRequest.prototype.open = function(method, url) {
+            this._url = url;
+            origOpen.apply(this, arguments);
+        };
+
+        XMLHttpRequest.prototype.send = function() {
+            if (keycloak && keycloak.authenticated && keycloak.token) {
+                if (this._url && typeof this._url === 'string' && !this._url.includes('/auth/realms')) {
+                    this.setRequestHeader('Authorization', 'Bearer ' + keycloak.token);
+                }
+            }
+            origSend.apply(this, arguments);
         };
 
         // 4. Запускаем логин ПЕРЕД тем, как отрисовать интерфейс SAP
         keycloak.init({ onLoad: 'check-sso' }).then(function(authenticated) {
             if (!authenticated) {
                 // Если не авторизован - сразу кидаем на Google (idpHint: 'google')
-                keycloak.login({ idpHint: 'google', redirectUri: window.location.origin });
+                keycloak.login({ redirectUri: window.location.origin });
             } else {
                 // Если авторизован - рисуем Fiori Launchpad
                 sap.ui.getCore().attachInit(function() {
@@ -76,6 +96,11 @@
         }).catch(function() {
             alert('Ошибка подключения к серверу авторизации Keycloak');
         });
+
+        // Прямой запуск Fiori для Mocked-юзеров
+        // sap.ui.getCore().attachInit(function() {
+        //     sap.ushell.Container.createRenderer().placeAt("content");
+        // });
     </script>
 </head>
 

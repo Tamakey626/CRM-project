@@ -70,6 +70,11 @@ module.exports = (req, res, next) => {
                 : []
         );
 
+        if (appRoles.has('ADMIN') || appRoles.has('admin')) appRoles.add('Admin');
+        if (appRoles.has('PROJECT_MANAGER')) appRoles.add('ProjectManager');
+        if (appRoles.has('RESOURCE_MANAGER')) appRoles.add('ResourceManager');
+        if (appRoles.has('OBSERVER')) appRoles.add('Observer');
+
         // === 2. ИЩЕМ ДОЛЖНОСТЬ И НАЗНАЧАЕМ РОЛЬ ===
         // Пытаемся достать должность из самых популярных полей токена
         const jobTitle = decoded.jobTitle || decoded.job_title || decoded.title || decoded.jobtitle;
@@ -78,12 +83,18 @@ module.exports = (req, res, next) => {
             appRoles.add(ROLE_MAPPING[jobTitle]);
         }
 
-        // === 3. ХАК ДЛЯ ТВОЕЙ УЧЕТКИ ===
-        if (userEmail === 'eldar.bruverys@innowise.com') {
-            appRoles.add('ProjectManager');
-            appRoles.add('ResourceManager');
-            appRoles.add('Admin'); // Добавил тебе Админа, чтобы ты мог тестить видимость всех проектов
+        const HACK_USERS = {
+            'michael.labutin@innowise.com': ['Admin'],
+            'eldar.bruverys@innowise.com': ['Admin'],
+            'uladzislau.pundalau@innowise.com': ['Admin']
+        };
+
+        // Если почта текущего пользователя есть в нашем словаре хаков:
+        if (HACK_USERS[userEmail]) {
+            // Проходимся по всем ролям из массива и кладем их в карман
+            HACK_USERS[userEmail].forEach(role => appRoles.add(role));
         }
+        
 
         const finalRoles = Array.from(appRoles);
 
