@@ -85,12 +85,34 @@
         // 4. Запускаем логин ПЕРЕД тем, как отрисовать интерфейс SAP
         keycloak.init({ onLoad: 'check-sso' }).then(function(authenticated) {
             if (!authenticated) {
-                // Если не авторизован - сразу кидаем на Google (idpHint: 'google')
                 keycloak.login({ redirectUri: window.location.origin });
             } else {
-                // Если авторизован - рисуем Fiori Launchpad
                 sap.ui.getCore().attachInit(function() {
-                    sap.ushell.Container.createRenderer().placeAt("content");
+                    
+                    sap.ushell.Container.getServiceAsync("UserInfo").then(function(UserInfoService) {
+                        var user = UserInfoService.getUser();
+                        var tokenData = keycloak.tokenParsed || keycloak.idTokenParsed || {};
+                        console.log("🔐 Найденные данные:", tokenData);
+                        
+                        var fullName = tokenData.name || tokenData.preferred_username || "Мой Профиль";
+                        var email = tokenData.email || "";
+                        
+                        var firstName = tokenData.given_name || fullName.split(' ')[0] || "Мой";
+                        var lastName = tokenData.family_name || fullName.split(' ')[1] || "Профиль";
+                        var initials = (firstName.charAt(0) + lastName.charAt(0)).toUpperCase();
+                        
+                        user.getFullName = function() { return fullName; };
+                        user.getFirstName = function() { return firstName; };
+                        user.getLastName = function() { return lastName; };
+                        user.getEmail = function() { return email; };
+                        user.getInitials = function() { return initials; };
+!                       
+                        sap.ushell.Container.createRenderer().placeAt("content");
+
+                    }).catch(function(e) {
+                        console.error("Не удалось обновить профиль Fiori:", e);
+                        sap.ushell.Container.createRenderer().placeAt("content");
+                    });
                 });
             }
         }).catch(function() {
