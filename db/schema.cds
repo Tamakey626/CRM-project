@@ -12,6 +12,7 @@ entity Projects : managed {
     startDate       : Date @title : 'Start Date';
     endDate         : Date @title : 'End Date';
     status          : String enum { Draft; RequestSent; TeamFormed; Active } default 'Draft';
+    googleSheetLink : String @title : 'Google Sheet URL';
     positions       : Composition of  many Positions on positions.project = $self;
 }
 

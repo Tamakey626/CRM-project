@@ -29,6 +29,7 @@ service HRService {
         virtual null as totalNetProfit  : Decimal(15,2),
         (status = 'Draft') as isSendRequestEnabled : Boolean,
         (status = 'TeamFormed') as isStartProjectEnabled : Boolean,
+        (googleSheetLink is not null and googleSheetLink != '') as isSyncEnabled : Boolean,
         projectCandidates: Association to many ProjectCandidates
             on projectCandidates.projectId = $self.ID,
         projectFinance: Association to many ProjectMonthlyFinance
@@ -41,6 +42,10 @@ service HRService {
         @Core.OperationAvailable: in.isStartProjectEnabled
         @cds.odata.bindingparameter.name: 'in'
         action startProject();
+
+        @Core.OperationAvailable: in.isSyncEnabled
+        @cds.odata.bindingparameter.name: 'in'
+        action syncFinanceFromGoogle();
 
         @Core.OperationAvailable: true
         @cds.odata.bindingparameter.name: 'in'

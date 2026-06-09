@@ -26,6 +26,7 @@ annotate service.Projects with @(
 
     UI.Identification   : [
         { $Type : 'UI.DataFieldForAction', Action: 'HRService.sendRequest', Label : 'Send Request' },
+        { $Type : 'UI.DataFieldForAction', Action: 'HRService.syncFinanceFromGoogle', Label : 'Sync Finance from Google' },
         { $Type : 'UI.DataFieldForAction', Action: 'HRService.startProject', Label : 'Start Project' },
         { $Type : 'UI.DataFieldForAction', Action: 'HRService.addPosition', Label : 'Add Position' }
     ],
@@ -48,7 +49,8 @@ annotate service.Projects with @(
         { Value: usedBudget, Label: 'Currently Used Budget' },
         { Value: duration, Label: 'Duration (months)' },
         { Value: startDate, Label: 'Start Date' },
-        { Value: endDate, Label: 'End Date' }
+        { Value: endDate, Label: 'End Date' },
+        { Value: googleSheetLink, Label: 'Google Sheet URL' }
     ]},
 
     UI.FieldGroup #ProjectFinance : {Data: [
@@ -185,6 +187,19 @@ annotate service.PositionMonthlyFinance with @(
 // --- ЭКШЕНЫ И ПОБОЧНЫЕ ЭФФЕКТЫ ---
 annotate service.Projects with actions {
     sendRequest @(Common.SideEffects: {TargetProperties: ['in/status', 'in/criticality', 'in/isSendRequestEnabled']});
+
+    // --- ОБНОВЛЕНИЕ ФИНАНСОВ ПОСЛЕ СИНХРОНИЗАЦИИ ---
+    syncFinanceFromGoogle @(Common.SideEffects: {
+        TargetProperties: [
+            'in/totalPaid', 
+            'in/totalWorked', 
+            'in/totalNetProfit'
+        ],
+        TargetEntities: [
+            'in/projectFinance',
+            'in/positions/monthlyFinance'
+        ]
+    });
 };
 
 annotate service.Candidates with actions {

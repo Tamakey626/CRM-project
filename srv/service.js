@@ -1,4 +1,5 @@
 const cds = require("@sap/cds");
+const { google } = require('googleapis');
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
 
@@ -275,6 +276,118 @@ module.exports = (srv) => {
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
     await UPDATE(req.subject).with({ status: "Active" });
     req.info("Проект запущен! Удачи команде.");
+  });
+
+  srv.on("syncFinanceFromGoogle", [Projects, Projects.drafts], async (req) => {
+    // Получаем ID проекта, на странице которого нажали кнопку
+    const projectId = req.params[req.params.length - 1].ID;
+
+    // 1. Достаем проект и ссылку из БД
+    const project = await SELECT.one.from(Projects).where({ ID: projectId });
+    if (!project || !project.googleSheetLink) {
+      return req.error(400, "Ссылка на таблицу не указана. Сохраните ссылку и повторите попытку.");
+    }
+
+    // 2. Извлекаем ID таблицы из URL (парсим регуляркой)
+    // Пример: https://docs.google.com/spreadsheets/d/1aB2c3D4e5F6g7H8/edit
+    const match = project.googleSheetLink.match(/\/d\/([a-zA-Z0-9-_]+)/);
+    if (!match) {
+      return req.error(400, "Некорректный формат ссылки на Google Таблицу.");
+    }
+    const spreadsheetId = match[1];
+
+    try {
+      // 3. Авторизация в Google API
+      const auth = new google.auth.GoogleAuth({
+        keyFile: './secrets/google-credentials.json',
+        scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
+      });
+      const sheets = google.sheets({ version: 'v4', auth });
+
+      // Читаем данные
+      const response = await sheets.spreadsheets.values.get({
+        spreadsheetId,
+        range: 'Sheet1!C2:P', 
+      });
+
+      const rows = response.data.values;
+      if (!rows || rows.length === 0) return req.info("Таблица пуста, нет данных для обновления.");
+
+      // 4. Парсим данные
+      const parsedData = {};
+      let currentPosition = null;
+
+      for (let i = 1; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || row.length === 0) continue;
+
+        const colC = (row[0] || '').trim();
+        const colD = (row[1] || '').trim().toLowerCase();
+
+        if (colC !== '') {
+          currentPosition = colC;
+          parsedData[currentPosition] = {};
+          for (let m = 1; m <= 12; m++) {
+            parsedData[currentPosition][m] = { paid: 0, worked: 0, netProfit: 0 };
+          }
+        }
+
+        if (!currentPosition) continue;
+
+        let metricName;
+        if (colD === 'work' || colD === 'worked') metricName = 'worked';
+        else if (colD === 'net') metricName = 'netProfit';
+        else if (colD === 'paid') metricName = 'paid';
+        else continue; 
+
+        for (let m = 1; m <= 12; m++) {
+          const valIndex = m + 1;
+          const val = parseFloat(row[valIndex]) || 0;
+          parsedData[currentPosition][m][metricName] = val;
+        }
+      }
+
+      // 5. Запись в БД (СТРОГО ДЛЯ ТЕКУЩЕГО ПРОЕКТА)
+      const currentYear = new Date().getFullYear();
+
+      await cds.tx(req).run(async () => {
+        for (const [title, monthsData] of Object.entries(parsedData)) {
+          // Ищем позицию по названию И привязке к текущему проекту
+          const dbPosition = await SELECT.one.from(Positions).where({ 
+              title: title, 
+              project_ID: projectId 
+          });
+          
+          if (!dbPosition) continue; // Если в таблице есть чужая позиция, игнорируем
+
+          for (const [monthNum, metrics] of Object.entries(monthsData)) {
+            const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
+
+            await UPDATE(PositionMonthlyFinance)
+              .set({
+                  paid: metrics.paid,
+                  worked: metrics.worked,
+                  netProfit: metrics.netProfit
+              })
+              .where({ 
+                  position_ID: dbPosition.ID, 
+                  month: monthStr 
+              });
+          }
+        }
+      });
+
+      // 6. Обновляем графики на UI через сокеты
+      if (global.io) {
+          global.io.emit('data_updated');
+      }
+
+      req.info("Финансы успешно синхронизированы с Google Таблицей!");
+
+    } catch (error) {
+      console.error('Ошибка синхронизации Google Sheets:', error);
+      return req.error(500, `Ошибка доступа к таблице: ${error.message}`);
+    }
   });
 
   srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
