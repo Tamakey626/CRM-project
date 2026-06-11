@@ -300,3 +300,15 @@ annotate service.Projects with {
     })
 };
 
+annotate service.Projects with {
+    usedBudget     @Core.Computed;
+    totalPaid      @Core.Computed;
+    totalWorked    @Core.Computed;
+    totalNetProfit @Core.Computed;
+};
+
+annotate service.Positions with {
+    totalPaid      @Core.Computed;
+    totalWorked    @Core.Computed;
+    totalNetProfit @Core.Computed;
+};

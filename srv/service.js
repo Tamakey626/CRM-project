@@ -207,32 +207,48 @@ module.exports = (srv) => {
     }
   });
 
-  srv.after("READ", "Positions", async (data) => {
-    const positions = Array.isArray(data) ? data : [data];
-    for (const pos of positions) {
-      if (!pos.ID) continue;
-      const finance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: pos.ID });
-      pos.totalPaid       = finance.reduce((s, r) => s + (Number(r.paid)      || 0), 0);
-      pos.totalWorked     = finance.reduce((s, r) => s + (Number(r.worked)    || 0), 0);
-      pos.totalNetProfit  = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
-    }
-  });
-
-  srv.after("READ", "Projects", (each) => {
-    if (each && each.startDate && each.endDate) {
-      each.duration = calculateDurationInMonths(each.startDate, each.endDate);
-    }
-  });
-
   srv.before("NEW", "Projects", async (req) => {
     req.data.ownerEmail = req.user.id; 
   });
 
-  srv.after("READ", "Projects", async (data, req) => {
+  srv.after("READ", ["Positions", "Positions.drafts"], async (data) => {
+    const positions = Array.isArray(data) ? data : [data];
+    for (const pos of positions) {
+      if (!pos.ID) continue;
+      const finance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: pos.ID });
+      
+      const calcPaid       = finance.reduce((s, r) => s + (Number(r.paid)      || 0), 0);
+      const calcWorked     = finance.reduce((s, r) => s + (Number(r.worked)    || 0), 0);
+      const calcNetProfit  = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
+
+      // ПРЕВРАЩАЕМ В СТРОКИ
+      pos.totalPaid       = calcPaid.toFixed(2);
+      pos.totalWorked     = calcWorked.toFixed(2);
+      pos.totalNetProfit  = calcNetProfit.toFixed(2);
+    }
+  });
+
+  // ==========================================
+  // РАСЧЕТЫ ДЛЯ ПРОЕКТОВ (Только чтение, OData-строки)
+  // ==========================================
+  // ДОБАВЛЕН МАССИВ С .drafts:
+  srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
 
     for (const project of projects) {
-      if (project.ID && project.duration) {
+      if (!project) continue;
+
+      let calcUsedBudget = 0;
+      let calcTotalPaid = 0;
+      let calcTotalWorked = 0;
+      let calcTotalNetProfit = 0;
+
+      let currentDuration = project.duration || 0;
+      if (project.startDate && project.endDate) {
+        currentDuration = calculateDurationInMonths(project.startDate, project.endDate);
+      }
+
+      if (project.ID && currentDuration > 0) {
         const projectPositions = await SELECT.from(Positions)
           .where({ project_ID: project.ID })
           .columns("ID");
@@ -246,24 +262,25 @@ module.exports = (srv) => {
             })
             .columns("cost");
 
-          project.usedBudget = approvedCandidates.reduce((sum, cand) => {
+          calcUsedBudget = approvedCandidates.reduce((sum, cand) => {
             const candidateCost = cand.cost ? cand.cost : 0;
-            return sum + Number(candidateCost) * project.duration;
+            return sum + (Number(candidateCost) * currentDuration);
           }, 0);
 
           const allFinance = await SELECT.from(PositionMonthlyFinance)
             .where({ position_ID: { in: positionIds } });
-          project.totalPaid      = allFinance.reduce((s, r) => s + (Number(r.paid)      || 0), 0);
-          project.totalWorked    = allFinance.reduce((s, r) => s + (Number(r.worked)    || 0), 0);
-          project.totalNetProfit = allFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
-        } else {
-          project.usedBudget = 0;
-          project.totalPaid = project.totalWorked = project.totalNetProfit = 0;
+            
+          calcTotalPaid      = allFinance.reduce((s, r) => s + (Number(r.paid)      || 0), 0);
+          calcTotalWorked    = allFinance.reduce((s, r) => s + (Number(r.worked)    || 0), 0);
+          calcTotalNetProfit = allFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
         }
-      } else {
-        project.usedBudget = 0;
-        project.totalPaid = project.totalWorked = project.totalNetProfit = 0;
       }
+
+      // ПРЕВРАЩАЕМ В СТРОКИ И ОТДАЕМ FIORI
+      project.usedBudget     = calcUsedBudget.toFixed(2);
+      project.totalPaid      = calcTotalPaid.toFixed(2);
+      project.totalWorked    = calcTotalWorked.toFixed(2);
+      project.totalNetProfit = calcTotalNetProfit.toFixed(2);
     }
   });
 

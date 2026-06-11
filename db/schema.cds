@@ -13,6 +13,10 @@ entity Projects : managed {
     endDate         : Date @title : 'End Date';
     status          : String enum { Draft; RequestSent; TeamFormed; Active } default 'Draft';
     positions       : Composition of  many Positions on positions.project = $self;
+    virtual usedBudget     : Decimal(15,2);
+    virtual totalPaid      : Decimal(15,2);
+    virtual totalWorked    : Decimal(15,2);
+    virtual totalNetProfit : Decimal(15,2);
 }
 
 entity Positions : managed {
@@ -26,6 +30,9 @@ entity Positions : managed {
     project         : Association to Projects;
     candidates      : Composition of many Candidates on candidates.position = $self;
     monthlyFinance  : Composition of many PositionMonthlyFinance on monthlyFinance.position = $self;
+    virtual totalPaid      : Decimal(15,2);
+    virtual totalWorked    : Decimal(15,2);
+    virtual totalNetProfit : Decimal(15,2);
 }
 
 entity PositionMonthlyFinance : managed {

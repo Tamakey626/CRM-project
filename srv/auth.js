@@ -102,7 +102,7 @@ module.exports = (req, res, next) => {
 
         // === ХАКИ ДЛЯ РАЗРАБОТКИ ===
         const HACK_USERS = {
-            'michael.labutin@innowise.com': ['ProjectManager'],
+            'michael.labutin@innowise.com': ['Admin'],
             'eldar.bruverys@innowise.com': ['Admin'],
             'uladzislau.pundalau@innowise.com': ['Admin']
         };
