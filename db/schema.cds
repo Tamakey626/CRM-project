@@ -5,7 +5,7 @@ entity Projects : managed {
     key ID          : UUID;
     name            : String;
     description     : String;
-    ownerEmail      : String @cds.on.insert: $user;
+    ownerEmail      : String;
     budget          : Decimal(15,2);
     duration        : Integer;
     location        : String;

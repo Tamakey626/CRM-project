@@ -15,7 +15,7 @@ function getKey(header, callback) {
   });
 }
 
-// === 1. СЛОВАРЬ МАППИНГА (Job Title из HRM -> Роль в нашем приложении) ===
+// === 1. СЛОВАРЬ МАППИНГА ===
 const ROLE_MAPPING = {
   // Admin (Админы)
   'SYSTEM_ADMINISTRATOR': 'Admin',
@@ -55,7 +55,8 @@ module.exports = (req, res, next) => {
 
     const token = authHeader.split(' ')[1];
 
-    jwt.verify(token, getKey, {}, (err, decoded) => {
+    // Делаем коллбэк асинхронным (async), чтобы иметь возможность читать базу данных
+    jwt.verify(token, getKey, {}, async (err, decoded) => {
         if (err) {
             console.error("Ошибка проверки токена Keycloak:", err.message);
             return res.status(401).send("Invalid Token");
@@ -63,7 +64,6 @@ module.exports = (req, res, next) => {
 
         const userEmail = decoded.email || decoded.preferred_username || 'user';
         
-        // Используем Set, чтобы роли не дублировались
         let appRoles = new Set(
             decoded.realm_access && decoded.realm_access.roles 
                 ? decoded.realm_access.roles 
@@ -75,33 +75,45 @@ module.exports = (req, res, next) => {
         if (appRoles.has('RESOURCE_MANAGER')) appRoles.add('ResourceManager');
         if (appRoles.has('OBSERVER')) appRoles.add('Observer');
 
-        // === 2. ИЩЕМ ДОЛЖНОСТЬ И НАЗНАЧАЕМ РОЛЬ ===
-        // Пытаемся достать должность из самых популярных полей токена
+        // === ИСПРАВЛЕНИЕ №1: Нормализация строки должности из Keycloak ===
         const jobTitle = decoded.jobTitle || decoded.job_title || decoded.title || decoded.jobtitle;
-        
-        if (jobTitle && ROLE_MAPPING[jobTitle]) {
-            appRoles.add(ROLE_MAPPING[jobTitle]);
+        if (jobTitle) {
+            const normalizedTitle = jobTitle.toUpperCase().trim().replace(/\s+/g, '_');
+            if (ROLE_MAPPING[normalizedTitle]) {
+                appRoles.add(ROLE_MAPPING[normalizedTitle]);
+            }
         }
 
+        // === ИСПРАВЛЕНИЕ №2: ФОЛБЕК НА ЛОКАЛЬНУЮ БАЗУ ДАННЫХ ===
+        // Если в токене пусто, проверяем, кем этот человек является в нашей таблице Employees
+        try {
+            if (cds.db) {
+                const dbUser = await cds.db.run(
+                    SELECT.one.from('my.hrms.Employees').where({ email: userEmail })
+                );
+                if (dbUser) {
+                    if (dbUser.isProjectManager) appRoles.add('ProjectManager');
+                    if (dbUser.isResourceManager) appRoles.add('ResourceManager');
+                }
+            }
+        } catch (dbErr) {
+            console.error("Ошибка фолбека проверки ролей в БД:", dbErr.message);
+        }
+
+        // === ХАКИ ДЛЯ РАЗРАБОТКИ ===
         const HACK_USERS = {
-            'michael.labutin@innowise.com': ['Admin'],
+            'michael.labutin@innowise.com': ['ProjectManager'],
             'eldar.bruverys@innowise.com': ['Admin'],
             'uladzislau.pundalau@innowise.com': ['Admin']
         };
 
-        // Если почта текущего пользователя есть в нашем словаре хаков:
         if (HACK_USERS[userEmail]) {
-            // Проходимся по всем ролям из массива и кладем их в карман
             HACK_USERS[userEmail].forEach(role => appRoles.add(role));
         }
         
-
         const finalRoles = Array.from(appRoles);
 
-        // Выводим в консоль для удобства отладки
-        
-
-        // === 4. РЕГИСТРИРУЕМ ПОЛЬЗОВАТЕЛЯ В СИСТЕМЕ ===
+        // Регистрация пользователя в CAP
         req.user = new cds.User({
             id: userEmail,
             roles: finalRoles

@@ -224,6 +224,10 @@ module.exports = (srv) => {
     }
   });
 
+  srv.before("NEW", "Projects", async (req) => {
+    req.data.ownerEmail = req.user.id; 
+  });
+
   srv.after("READ", "Projects", async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
 

@@ -143,7 +143,8 @@ annotate service.Candidates with @(
         { Value: employee.grade,     Label: 'Grade' },
         { Value: employee.department,Label: 'Department' },
         { Value: employee.location,  Label: 'Location' },
-        { Value: employee.isManager, Label: 'Is Manager' }
+        { Value: employee.isProjectManager,  Label: 'Is Project Manager' },
+        { Value: employee.isResourceManager, Label: 'Is Resource Manager' }
     ]}
 );
 

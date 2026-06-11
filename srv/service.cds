@@ -7,7 +7,7 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: 'READ', to: 'Observer' },
-        { grant: '*', to: 'ProjectManager', where: 'createdBy = $user' },
+        { grant: '*', to: 'ProjectManager', where: 'ownerEmail = $user' },
         { 
             grant: [ 'READ', 'UPDATE' ], 
             to: 'ResourceManager', 
@@ -69,7 +69,7 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: 'READ', to: 'Observer' },
-        { grant: '*', to: 'ProjectManager', where: 'project.createdBy = $user' },
+        { grant: '*', to: 'ProjectManager', where: 'project.ownerEmail = $user' },
         { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: 'responsible = $user' }
     ]
     entity Positions as projection on my.Positions {
@@ -103,7 +103,7 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: 'READ', to: 'Observer' },
-        { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
+        { grant: '*', to: 'ProjectManager', where: 'position.project.ownerEmail = $user' },
         { grant: 'READ', to: 'ResourceManager', where: 'position.responsible = $user' }
     ]
     entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance actions{
@@ -120,7 +120,7 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: 'READ', to: 'Observer' },
-        { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
+        { grant: '*', to: 'ProjectManager', where: 'position.project.ownerEmail = $user' },
         { grant: '*', to: 'ResourceManager', where: 'position.responsible = $user' }
     ]
     entity Candidates as projection on my.Candidates{
