@@ -221,7 +221,7 @@ annotate service.Positions with actions {
 annotate service.Positions with {
     responsible @(Common.ValueList: {
         Label         : 'Select Resource Manager',
-        CollectionPath: 'Managers',
+        CollectionPath: 'ResourceManagers',
         Parameters    : [
             { $Type : 'Common.ValueListParameterInOut', LocalDataProperty: responsible, ValueListProperty: 'email' },
             { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'fullName' },
@@ -285,3 +285,17 @@ annotate service.PositionMonthlyFinance with actions {
         ]
     }
 };
+
+annotate service.Projects with {
+    ownerEmail @(Common.ValueList: {
+        Label         : 'Select Project Manager',
+        CollectionPath: 'ProjectManagers', // <--- ИДЕТ В СПИСОК ПМов
+        Parameters    : [
+            { $Type : 'Common.ValueListParameterInOut', LocalDataProperty: ownerEmail, ValueListProperty: 'email' },
+            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'lastName' },
+            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'firstName' },
+            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location' }
+        ]
+    })
+};
+

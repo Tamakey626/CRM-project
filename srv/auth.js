@@ -99,8 +99,7 @@ module.exports = (req, res, next) => {
         const finalRoles = Array.from(appRoles);
 
         // Выводим в консоль для удобства отладки
-        console.log(`[Auth] Вход: ${userEmail} | HRM Должность: ${jobTitle || 'Не найдена'}`);
-        console.log(`[Auth] Выданы роли CAP:`, finalRoles);
+        
 
         // === 4. РЕГИСТРИРУЕМ ПОЛЬЗОВАТЕЛЯ В СИСТЕМЕ ===
         req.user = new cds.User({

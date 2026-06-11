@@ -148,11 +148,15 @@ service HRService {
         lastName || ' ' || firstName as fullName : String
     }where lifecycleStatus = 'ACTUAL';
 
-    @readonly entity Managers as projection on my.Employees{
+    @readonly entity ProjectManagers as projection on my.Employees {
         *, 
         lastName || ' ' || firstName as fullName : String
-    }where isManager = true;
+    } where isProjectManager = true;
 
+    @readonly entity ResourceManagers as projection on my.Employees {
+        *, 
+        lastName || ' ' || firstName as fullName : String
+    } where isResourceManager = true;
     @readonly entity Locations as projection on my.Locations;
 
     @readonly entity ProjectCandidates as select from my.Candidates {

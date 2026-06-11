@@ -5,7 +5,7 @@ entity Projects : managed {
     key ID          : UUID;
     name            : String;
     description     : String;
-    ownerEmail      : String;
+    ownerEmail      : String @cds.on.insert: $user;
     budget          : Decimal(15,2);
     duration        : Integer;
     location        : String;
@@ -56,7 +56,8 @@ entity Employees : managed {
     lifecycleStatus : String;
     cost            : Decimal(15, 2);
     location        : String;
-    isManager       : Boolean default false;
+    isProjectManager  : Boolean default false;
+    isResourceManager : Boolean default false;
     department       : String;
     grade           : String;
 }
