@@ -13,6 +13,7 @@ entity Projects : managed {
     endDate         : Date @title : 'End Date';
     status          : String enum { Draft; RequestSent; TeamFormed; Active } default 'Draft';
     googleSheetLink : String @title : 'Google Sheet URL';
+    isAutoParser    : Boolean default true @title : 'Automatic Parser';
     positions       : Composition of  many Positions on positions.project = $self;
 }
 
@@ -25,6 +26,7 @@ entity Positions : managed {
     grade           : String @title : 'Grade';
     status          : String enum { Open; Filled } default 'Open';
     project         : Association to Projects;
+    parserCell      : String @title : 'Parser Cell';
     candidates      : Composition of many Candidates on candidates.position = $self;
     monthlyFinance  : Composition of many PositionMonthlyFinance on monthlyFinance.position = $self;
 }

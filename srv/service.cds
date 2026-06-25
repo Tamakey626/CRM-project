@@ -65,7 +65,8 @@ service HRService {
                 }
             ),
             stack: String @title: 'Tech Stack',
-            grade: String @title: 'Grade'
+            grade: String @title: 'Grade',
+            parserCell: String @title: 'Positions Cell'
         );
     };
 

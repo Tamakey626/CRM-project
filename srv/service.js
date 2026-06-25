@@ -15,7 +15,7 @@ module.exports = (srv) => {
   // ==========================================
   srv.before(["addPosition", "addCandidate", "approve", "rejectCandidate", "quickEditFinance", "sendRequest", "startProject"], async (req) => {
     if (req.user.is("Observer") && !req.user.is("Admin") && !req.user.is("ProjectManager") && !req.user.is("ResourceManager")) {
-        return req.error(403, "Наблюдателям (Observer) запрещено выполнять действия в системе.");
+      return req.error(403, "Наблюдателям (Observer) запрещено выполнять действия в системе.");
     }
   });
 
@@ -65,7 +65,7 @@ module.exports = (srv) => {
 
       const dbPos = await SELECT.one.from(Positions).where({ ID: posId });
       if (!dbPos) return;
-      
+
       if (dbPos.responsible !== req.user.id) {
         return req.error(
           403,
@@ -213,9 +213,9 @@ module.exports = (srv) => {
     for (const pos of positions) {
       if (!pos.ID) continue;
       const finance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: pos.ID });
-      pos.totalPaid       = finance.reduce((s, r) => s + (Number(r.paid)      || 0), 0);
-      pos.totalWorked     = finance.reduce((s, r) => s + (Number(r.worked)    || 0), 0);
-      pos.totalNetProfit  = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
+      pos.totalPaid = finance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
+      pos.totalWorked = finance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
+      pos.totalNetProfit = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
     }
   });
 
@@ -250,8 +250,8 @@ module.exports = (srv) => {
 
           const allFinance = await SELECT.from(PositionMonthlyFinance)
             .where({ position_ID: { in: positionIds } });
-          project.totalPaid      = allFinance.reduce((s, r) => s + (Number(r.paid)      || 0), 0);
-          project.totalWorked    = allFinance.reduce((s, r) => s + (Number(r.worked)    || 0), 0);
+          project.totalPaid = allFinance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
+          project.totalWorked = allFinance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
           project.totalNetProfit = allFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
         } else {
           project.usedBudget = 0;
@@ -279,17 +279,13 @@ module.exports = (srv) => {
   });
 
   srv.on("syncFinanceFromGoogle", [Projects, Projects.drafts], async (req) => {
-    // Получаем ID проекта, на странице которого нажали кнопку
     const projectId = req.params[req.params.length - 1].ID;
 
-    // 1. Достаем проект и ссылку из БД
     const project = await SELECT.one.from(Projects).where({ ID: projectId });
     if (!project || !project.googleSheetLink) {
-      return req.error(400, "Ссылка на таблицу не указана. Сохраните ссылку и повторите попытку.");
+      return req.error(400, "Ссылка на таблицу не указана. Вставьте ссылку, сохраните проект и повторите попытку.");
     }
 
-    // 2. Извлекаем ID таблицы из URL (парсим регуляркой)
-    // Пример: https://docs.google.com/spreadsheets/d/1aB2c3D4e5F6g7H8/edit
     const match = project.googleSheetLink.match(/\/d\/([a-zA-Z0-9-_]+)/);
     if (!match) {
       return req.error(400, "Некорректный формат ссылки на Google Таблицу.");
@@ -297,25 +293,22 @@ module.exports = (srv) => {
     const spreadsheetId = match[1];
 
     try {
-      // 3. Авторизация в Google API
       const auth = new google.auth.GoogleAuth({
         keyFile: './secrets/google-credentials.json',
         scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
       });
       const sheets = google.sheets({ version: 'v4', auth });
 
-      // Читаем данные
       const response = await sheets.spreadsheets.values.get({
         spreadsheetId,
-        range: 'Sheet1!C2:P', 
+        range: 'Sheet1!C2:P',
       });
 
       const rows = response.data.values;
       if (!rows || rows.length === 0) return req.info("Таблица пуста, нет данных для обновления.");
 
-      // 4. Парсим данные
-      const parsedData = {};
-      let currentPosition = null;
+      const parsedData = [];
+      let currentBlock = null;
 
       for (let i = 1; i < rows.length; i++) {
         const row = rows[i];
@@ -325,61 +318,107 @@ module.exports = (srv) => {
         const colD = (row[1] || '').trim().toLowerCase();
 
         if (colC !== '') {
-          currentPosition = colC;
-          parsedData[currentPosition] = {};
+          currentBlock = { title: colC, startRow: i + 2, months: {} };
           for (let m = 1; m <= 12; m++) {
-            parsedData[currentPosition][m] = { paid: 0, worked: 0, netProfit: 0 };
+            currentBlock.months[m] = { paid: 0, worked: 0, netProfit: 0 };
           }
+          parsedData.push(currentBlock);
         }
 
-        if (!currentPosition) continue;
+        if (!currentBlock) continue;
 
         let metricName;
         if (colD === 'work' || colD === 'worked') metricName = 'worked';
         else if (colD === 'net') metricName = 'netProfit';
         else if (colD === 'paid') metricName = 'paid';
-        else continue; 
+        else continue;
 
         for (let m = 1; m <= 12; m++) {
           const valIndex = m + 1;
           const val = parseFloat(row[valIndex]) || 0;
-          parsedData[currentPosition][m][metricName] = val;
+          currentBlock.months[m][metricName] = val;
         }
       }
 
-      // 5. Запись в БД (СТРОГО ДЛЯ ТЕКУЩЕГО ПРОЕКТА)
       const currentYear = new Date().getFullYear();
 
-      await cds.tx(req).run(async () => {
-        for (const [title, monthsData] of Object.entries(parsedData)) {
-          // Ищем позицию по названию И привязке к текущему проекту
-          const dbPosition = await SELECT.one.from(Positions).where({ 
-              title: title, 
-              project_ID: projectId 
-          });
-          
-          if (!dbPosition) continue; // Если в таблице есть чужая позиция, игнорируем
+      const dbPositions = await SELECT.from(Positions)
+        .where({ project_ID: projectId })
+        .orderBy("ID");
 
-          for (const [monthNum, metrics] of Object.entries(monthsData)) {
-            const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
+      if (project.isAutoParser !== false) {
+        const positionsByTitle = {};
+        for (const p of dbPositions) {
+          const key = (p.title || '').trim();
+          if (!positionsByTitle[key]) positionsByTitle[key] = [];
+          positionsByTitle[key].push(p);
+        }
 
-            await UPDATE(PositionMonthlyFinance)
-              .set({
+        const usedIndex = {};
+
+        await cds.tx(req).run(async () => {
+          for (const block of parsedData) {
+            const title = block.title;
+            const queue = positionsByTitle[title];
+
+            if (!queue || queue.length === 0) continue;
+
+            const idx = usedIndex[title] || 0;
+            if (idx >= queue.length) {
+              continue;
+            }
+            const dbPosition = queue[idx];
+            usedIndex[title] = idx + 1;
+
+            for (const [monthNum, metrics] of Object.entries(block.months)) {
+              const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
+
+              await UPDATE(PositionMonthlyFinance)
+                .set({
                   paid: metrics.paid,
                   worked: metrics.worked,
                   netProfit: metrics.netProfit
-              })
-              .where({ 
-                  position_ID: dbPosition.ID, 
-                  month: monthStr 
-              });
+                })
+                .where({
+                  position_ID: dbPosition.ID,
+                  month: monthStr
+                });
+            }
           }
-        }
-      });
+        });
+      } else {
+        await cds.tx(req).run(async () => {
+          for (const dbPosition of dbPositions) {
+            const targetCell = normalizeCell(dbPosition.parserCell);
+            if (!targetCell) continue;
 
-      // 6. Обновляем графики на UI через сокеты
+            const block = parsedData.find(b => {
+              const blockCell = 'C' + b.startRow;
+              return normalizeCell(blockCell) === targetCell || normalizeCell(b.startRow.toString()) === targetCell;
+            });
+
+            if (!block) continue;
+
+            for (const [monthNum, metrics] of Object.entries(block.months)) {
+              const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
+
+              await UPDATE(PositionMonthlyFinance)
+                .set({
+                  paid: metrics.paid,
+                  worked: metrics.worked,
+                  netProfit: metrics.netProfit
+                })
+                .where({
+                  position_ID: dbPosition.ID,
+                  month: monthStr
+                });
+            }
+          }
+        });
+      }
+
       if (global.io) {
-          global.io.emit('data_updated');
+        global.io.emit('data_updated');
       }
 
       req.info("Финансы успешно синхронизированы с Google Таблицей!");
@@ -590,7 +629,7 @@ module.exports = (srv) => {
     const proj = await SELECT.one.from(req.subject);
     if (!proj) return req.error(404, "Project not found");
 
-    const { title, description, responsible, stack, grade } = req.data;
+    const { title, description, responsible, stack, grade, parserCell } = req.data;
 
     if (!title || !responsible) {
       return req.error(
@@ -608,8 +647,8 @@ module.exports = (srv) => {
     const currentYear = new Date().getFullYear();
 
     for (let i = 1; i <= 12; i++) {
-      const monthStr = String(i).padStart(2, "0"); 
-      
+      const monthStr = String(i).padStart(2, "0");
+
       monthlyEntries.push({
         ID: cds.utils.uuid(),
         IsActiveEntity: isActive,
@@ -630,6 +669,7 @@ module.exports = (srv) => {
       stack: stack || "",
       grade: grade || "",
       status: "Open",
+      parserCell: parserCell || "",
       monthlyFinance: monthlyEntries,
     });
 
@@ -645,10 +685,10 @@ module.exports = (srv) => {
     }
 
     await UPDATE(PositionMonthlyFinance)
-      .set({ 
-        paid: parseFloat(paid), 
-        worked: parseFloat(worked), 
-        netProfit: parseFloat(netProfit) 
+      .set({
+        paid: parseFloat(paid),
+        worked: parseFloat(worked),
+        netProfit: parseFloat(netProfit)
       })
       .where({ ID: rowId });
 
@@ -668,4 +708,16 @@ function calculateDurationInMonths(startStr, endStr) {
     months += 1;
   }
   return months <= 0 ? 1 : months;
+}
+
+function normalizeCell(val) {
+  if (!val) return '';
+  let s = val.toString().trim().toUpperCase();
+  if (s.includes('!')) {
+    s = s.split('!')[1];
+  }
+  if (/^\d+$/.test(s)) {
+    return 'C' + s;
+  }
+  return s;
 }

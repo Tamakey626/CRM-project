@@ -2,150 +2,420 @@ using {HRService as service} from '../srv/service';
 
 // --- НАСТРОЙКИ ПРОЕКТОВ ---
 annotate service.Projects with @(
-    UI.LineItem         : [
-        { Value: name, Label: 'Project Name' },
-        { Value: ownerEmail, Label: 'Project Manager Email' },
-        { Value: location, Label: 'Location' },
-        { Value: budget, Label: 'Total Budget' },
-        { Value: usedBudget, Label: 'Used Budget' },
-        { Value: duration, Label: 'Duration (months)' },
-        { Value: startDate, Label: 'Start Date' },
-        { Value: endDate, Label: 'End Date' },
-        { Value: createdBy, Label: 'Created By' },
-        { Value: status, Label: 'Status', Criticality: criticality },
-        { $Type : 'UI.DataFieldForAction', Action: 'HRService.sendRequest', Label : 'Send Request' },
-        { $Type : 'UI.DataFieldForAction', Action: 'HRService.startProject', Label : 'Start Project' }
+    UI.LineItem                  : [
+        {
+            Value: name,
+            Label: 'Project Name'
+        },
+        {
+            Value: ownerEmail,
+            Label: 'Project Manager Email'
+        },
+        {
+            Value: location,
+            Label: 'Location'
+        },
+        {
+            Value: budget,
+            Label: 'Total Budget'
+        },
+        {
+            Value: usedBudget,
+            Label: 'Used Budget'
+        },
+        {
+            Value: duration,
+            Label: 'Duration (months)'
+        },
+        {
+            Value: startDate,
+            Label: 'Start Date'
+        },
+        {
+            Value: endDate,
+            Label: 'End Date'
+        },
+        {
+            Value: createdBy,
+            Label: 'Created By'
+        },
+        {
+            Value      : status,
+            Label      : 'Status',
+            Criticality: criticality
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.sendRequest',
+            Label : 'Send Request'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.startProject',
+            Label : 'Start Project'
+        }
     ],
 
-    UI.HeaderInfo       : {
+    UI.HeaderInfo                : {
         TypeName      : 'Project',
         TypeNamePlural: 'Projects',
         Title         : {Value: name},
         Description   : {Value: description}
     },
 
-    UI.Identification   : [
-        { $Type : 'UI.DataFieldForAction', Action: 'HRService.sendRequest', Label : 'Send Request' },
-        { $Type : 'UI.DataFieldForAction', Action: 'HRService.syncFinanceFromGoogle', Label : 'Sync Finance from Google' },
-        { $Type : 'UI.DataFieldForAction', Action: 'HRService.startProject', Label : 'Start Project' },
-        { $Type : 'UI.DataFieldForAction', Action: 'HRService.addPosition', Label : 'Add Position' }
+    UI.Identification            : [
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.sendRequest',
+            Label : 'Send Request'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.syncFinanceFromGoogle',
+            Label : 'Sync Finance from Google'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.startProject',
+            Label : 'Start Project'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.addPosition',
+            Label : 'Add Position'
+        }
     ],
 
-    UI.HeaderFacets     : [{ $Type : 'UI.ReferenceFacet', Target: '@UI.DataPoint#Status' }],
-    UI.DataPoint #Status: { Value: status, Title: 'Current Status', Criticality: criticality },
+    UI.HeaderFacets              : [{
+        $Type : 'UI.ReferenceFacet',
+        Target: '@UI.DataPoint#Status'
+    }],
+    UI.DataPoint #Status         : {
+        Value      : status,
+        Title      : 'Current Status',
+        Criticality: criticality
+    },
 
-    UI.Facets           : [
-        { $Type : 'UI.ReferenceFacet', Label : 'Project Details', Target: '@UI.FieldGroup#Main' },
-        { $Type : 'UI.ReferenceFacet', Label : 'Financial Overview', Target: '@UI.FieldGroup#ProjectFinance' },
-        { $Type : 'UI.ReferenceFacet', Label : 'Positions', Target: 'positions/@UI.LineItem' }
+    UI.Facets                    : [
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Project Details',
+            Target: '@UI.FieldGroup#Main'
+        },
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Financial Overview',
+            Target: '@UI.FieldGroup#ProjectFinance'
+        },
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Positions',
+            Target: 'positions/@UI.LineItem'
+        }
     ],
 
-    UI.FieldGroup #Main : {Data: [
-        { Value: name, Label: 'Project Name' },
-        { Value: description, Label: 'Description' },
-        { Value: ownerEmail, Label: 'Project Manager Email' },
-        { Value: location, Label: 'Required Location' },
-        { Value: budget, Label: 'Total Budget' },
-        { Value: usedBudget, Label: 'Currently Used Budget' },
-        { Value: duration, Label: 'Duration (months)' },
-        { Value: startDate, Label: 'Start Date' },
-        { Value: endDate, Label: 'End Date' },
-        { Value: googleSheetLink, Label: 'Google Sheet URL' }
+    UI.FieldGroup #Main          : {Data: [
+        {
+            Value: name,
+            Label: 'Project Name'
+        },
+        {
+            Value: description,
+            Label: 'Description'
+        },
+        {
+            Value: ownerEmail,
+            Label: 'Project Manager Email'
+        },
+        {
+            Value: location,
+            Label: 'Required Location'
+        },
+        {
+            Value: budget,
+            Label: 'Total Budget'
+        },
+        {
+            Value: usedBudget,
+            Label: 'Currently Used Budget'
+        },
+        {
+            Value: duration,
+            Label: 'Duration (months)'
+        },
+        {
+            Value: startDate,
+            Label: 'Start Date'
+        },
+        {
+            Value: endDate,
+            Label: 'End Date'
+        },
+        {
+            Value: googleSheetLink,
+            Label: 'Google Sheet URL'
+        },
+        {
+            Value: isAutoParser,
+            Label: 'Automatic Parser'
+        }
     ]},
 
-    UI.FieldGroup #ProjectFinance : {Data: [
-        { Value: totalPaid,      Label: 'Total Paid (Client Rate)' },
-        { Value: totalWorked,    Label: 'Total Worked (Internal Cost)' },
-        { Value: totalNetProfit, Label: 'Total Net Profit' }
+    UI.FieldGroup #ProjectFinance: {Data: [
+        {
+            Value: totalPaid,
+            Label: 'Total Paid (Client Rate)'
+        },
+        {
+            Value: totalWorked,
+            Label: 'Total Worked (Internal Cost)'
+        },
+        {
+            Value: totalNetProfit,
+            Label: 'Total Net Profit'
+        }
     ]}
 );
 
 // --- НАСТРОЙКИ ПОЗИЦИЙ ---
 annotate service.Positions with @(
-    UI.CreateHidden       : true,
-    UI.LineItem           : [
-        { Value: title, Label: 'Role Title' },
-        { Value: stack, Label: 'Tech Stack' },
-        { Value: grade, Label: 'Grade' },
-        { Value: responsible, Label: 'Responsible (Login)' }
+    UI.CreateHidden                : true,
+    UI.LineItem                    : [
+        {
+            Value: title,
+            Label: 'Role Title'
+        },
+        {
+            Value: stack,
+            Label: 'Tech Stack'
+        },
+        {
+            Value: grade,
+            Label: 'Grade'
+        },
+        {
+            Value: responsible,
+            Label: 'Responsible (Login)'
+        },
+        {
+            Value: parserCell,
+            Label: 'Positions Cell'
+        }
     ],
-    UI.HeaderInfo         : {
+    UI.HeaderInfo                  : {
         TypeName      : 'Position',
         TypeNamePlural: 'Positions',
         Title         : {Value: title}
     },
-    UI.Facets             : [
-        { $Type : 'UI.ReferenceFacet', Label : 'Position Details', Target: '@UI.FieldGroup#Details' },
-        { $Type : 'UI.ReferenceFacet', Label : 'Proposed Candidates', Target: 'candidates/@UI.LineItem' },
-        { $Type : 'UI.ReferenceFacet', Label : 'Financial Allocation Map', Target: 'monthlyFinance/@UI.LineItem' },
-        { $Type : 'UI.ReferenceFacet', Label : 'Financial Summary', Target: '@UI.FieldGroup#FinancialSummary' }
+    UI.Facets                      : [
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Position Details',
+            Target: '@UI.FieldGroup#Details'
+        },
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Proposed Candidates',
+            Target: 'candidates/@UI.LineItem'
+        },
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Financial Allocation Map',
+            Target: 'monthlyFinance/@UI.LineItem'
+        },
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Financial Summary',
+            Target: '@UI.FieldGroup#FinancialSummary'
+        }
     ],
-    UI.Identification     : [{ $Type : 'UI.DataFieldForAction', Action: 'HRService.addCandidate', Label : 'Add Candidate' }],
-    UI.FieldGroup #Details: {Data: [
-        { Value: title, Label: 'Role Title' },
-        { Value: stack, Label: 'Tech Stack' },
-        { Value: grade, Label: 'Grade' },
-        { Value: description, Label: 'Description' },
-        { Value: responsible, Label: 'Responsible User ID' }
+    UI.Identification              : [{
+        $Type : 'UI.DataFieldForAction',
+        Action: 'HRService.addCandidate',
+        Label : 'Add Candidate'
+    }],
+    UI.FieldGroup #Details         : {Data: [
+        {
+            Value: title,
+            Label: 'Role Title'
+        },
+        {
+            Value: stack,
+            Label: 'Tech Stack'
+        },
+        {
+            Value: grade,
+            Label: 'Grade'
+        },
+        {
+            Value: description,
+            Label: 'Description'
+        },
+        {
+            Value: responsible,
+            Label: 'Responsible User ID'
+        },
+        {
+            Value: parserCell,
+            Label: 'Positions Cell'
+        }
     ]},
     UI.FieldGroup #FinancialSummary: {Data: [
-        { Value: totalPaid,      Label: 'Total Paid (Client Rate)' },
-        { Value: totalWorked,    Label: 'Total Worked (Internal Cost)' },
-        { Value: totalNetProfit, Label: 'Total Net Profit' }
+        {
+            Value: totalPaid,
+            Label: 'Total Paid (Client Rate)'
+        },
+        {
+            Value: totalWorked,
+            Label: 'Total Worked (Internal Cost)'
+        },
+        {
+            Value: totalNetProfit,
+            Label: 'Total Net Profit'
+        }
     ]}
 );
 
 // --- НАСТРОЙКИ КАНДИДАТОВ ---
 annotate service.Candidates with @(
-    UI.CreateHidden: true,
-    UI.LineItem    : [
-        { Value: employee.fullName, Label: 'Candidate Name' },
-        { Value: employee.location, Label: 'Location' },
-        { Value: cost, Label: 'Cost' },
-        { Value: startDate, Label: 'Start Date' },
-        { Value: endDate, Label: 'End Date' },
-        { Value: status, Label: 'Status', Criticality: criticality },
-        { Value: employee.grade, Label: 'Grade' },
-        { Value: employee.department, Label: 'Department' },
-        { Value: rejectReason, Label: 'Reason for Rejection' },
-        { $Type : 'UI.DataFieldForAction', Action: 'HRService.approve', Label : 'Approve' },
-        { $Type : 'UI.DataFieldForAction', Action: 'HRService.rejectCandidate', Label : 'Reject' }
+    UI.CreateHidden              : true,
+    UI.LineItem                  : [
+        {
+            Value: employee.fullName,
+            Label: 'Candidate Name'
+        },
+        {
+            Value: employee.location,
+            Label: 'Location'
+        },
+        {
+            Value: cost,
+            Label: 'Cost'
+        },
+        {
+            Value: startDate,
+            Label: 'Start Date'
+        },
+        {
+            Value: endDate,
+            Label: 'End Date'
+        },
+        {
+            Value      : status,
+            Label      : 'Status',
+            Criticality: criticality
+        },
+        {
+            Value: employee.grade,
+            Label: 'Grade'
+        },
+        {
+            Value: employee.department,
+            Label: 'Department'
+        },
+        {
+            Value: rejectReason,
+            Label: 'Reason for Rejection'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.approve',
+            Label : 'Approve'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.rejectCandidate',
+            Label : 'Reject'
+        }
     ],
 
-    UI.HeaderInfo  : {
+    UI.HeaderInfo                : {
         TypeName      : 'Candidate',
         TypeNamePlural: 'Candidates',
-        Title         : { Value: employee.fullName },
-        Description   : { Value: status }
+        Title         : {Value: employee.fullName},
+        Description   : {Value: status}
     },
 
-    UI.HeaderFacets: [{ $Type: 'UI.ReferenceFacet', Target: '@UI.DataPoint#CandidateStatus' }],
-    UI.DataPoint #CandidateStatus: { Value: status, Title: 'Status', Criticality: criticality },
+    UI.HeaderFacets              : [{
+        $Type : 'UI.ReferenceFacet',
+        Target: '@UI.DataPoint#CandidateStatus'
+    }],
+    UI.DataPoint #CandidateStatus: {
+        Value      : status,
+        Title      : 'Status',
+        Criticality: criticality
+    },
 
-    UI.Identification: [
-        { $Type: 'UI.DataFieldForAction', Action: 'HRService.approve', Label: 'Approve' },
-        { $Type: 'UI.DataFieldForAction', Action: 'HRService.rejectCandidate', Label: 'Reject' }
+    UI.Identification            : [
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.approve',
+            Label : 'Approve'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.rejectCandidate',
+            Label : 'Reject'
+        }
     ],
 
-    UI.Facets      : [
-        { $Type: 'UI.ReferenceFacet', Label: 'Candidate Details', Target: '@UI.FieldGroup#CandidateMain' },
-        { $Type: 'UI.ReferenceFacet', Label: 'Employee Profile', Target: '@UI.FieldGroup#EmployeeInfo' }
+    UI.Facets                    : [
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Candidate Details',
+            Target: '@UI.FieldGroup#CandidateMain'
+        },
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Employee Profile',
+            Target: '@UI.FieldGroup#EmployeeInfo'
+        }
     ],
 
-    UI.FieldGroup #CandidateMain: { Data: [
-        { Value: cost,      Label: 'Cost' },
-        { Value: startDate, Label: 'Start Date' },
-        { Value: endDate,   Label: 'End Date' },
-        { Value: rejectReason, Label: 'Reason for Rejection' }
+    UI.FieldGroup #CandidateMain : {Data: [
+        {
+            Value: cost,
+            Label: 'Cost'
+        },
+        {
+            Value: startDate,
+            Label: 'Start Date'
+        },
+        {
+            Value: endDate,
+            Label: 'End Date'
+        },
+        {
+            Value: rejectReason,
+            Label: 'Reason for Rejection'
+        }
     ]},
 
-    UI.FieldGroup #EmployeeInfo: { Data: [
-        { Value: employee.fullName,  Label: 'Full Name' },
-        { Value: employee.email,     Label: 'Email' },
-        { Value: employee.grade,     Label: 'Grade' },
-        { Value: employee.department,Label: 'Department' },
-        { Value: employee.location,  Label: 'Location' },
-        { Value: employee.isManager, Label: 'Is Manager' }
+    UI.FieldGroup #EmployeeInfo  : {Data: [
+        {
+            Value: employee.fullName,
+            Label: 'Full Name'
+        },
+        {
+            Value: employee.email,
+            Label: 'Email'
+        },
+        {
+            Value: employee.grade,
+            Label: 'Grade'
+        },
+        {
+            Value: employee.department,
+            Label: 'Department'
+        },
+        {
+            Value: employee.location,
+            Label: 'Location'
+        },
+        {
+            Value: employee.isManager,
+            Label: 'Is Manager'
+        }
     ]}
 );
 
@@ -158,44 +428,80 @@ annotate service.Candidates with {
             Label         : 'Choose an employee',
             CollectionPath: 'Employees',
             Parameters    : [
-                { $Type : 'Common.ValueListParameterInOut', LocalDataProperty: employee_ID, ValueListProperty: 'ID', Label : 'Name' },
-                { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'grade', Label : 'Grade' },
-                { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'department', Label : 'Department' },
-                { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location', Label : 'Location' }
+                {
+                    $Type            : 'Common.ValueListParameterInOut',
+                    LocalDataProperty: employee_ID,
+                    ValueListProperty: 'ID',
+                    Label            : 'Name'
+                },
+                {
+                    $Type            : 'Common.ValueListParameterDisplayOnly',
+                    ValueListProperty: 'grade',
+                    Label            : 'Grade'
+                },
+                {
+                    $Type            : 'Common.ValueListParameterDisplayOnly',
+                    ValueListProperty: 'department',
+                    Label            : 'Department'
+                },
+                {
+                    $Type            : 'Common.ValueListParameterDisplayOnly',
+                    ValueListProperty: 'location',
+                    Label            : 'Location'
+                }
             ]
         }
     );
 };
 
 // --- НАСТРОЙКИ КОЛОНОК ДЛЯ ТАБЛИЦЫ ФИНАНСОВ ---
-annotate service.PositionMonthlyFinance with @(
-    UI.LineItem : [
-        { Value : month, Label : 'Month / Period' },
-        { Value : paid, Label : 'Paid (Client Rate)' },
-        { Value : worked, Label : 'Worked (Internal Cost)' },
-        { Value : netProfit, Label : 'Net Profit' },
-        { $Type: 'UI.DataFieldForAction', Action: 'HRService.quickEditFinance', Label: 'Quick Edit', Inline: true }
-    ]
-);
+annotate service.PositionMonthlyFinance with @(UI.LineItem: [
+    {
+        Value: month,
+        Label: 'Month / Period'
+    },
+    {
+        Value: paid,
+        Label: 'Paid (Client Rate)'
+    },
+    {
+        Value: worked,
+        Label: 'Worked (Internal Cost)'
+    },
+    {
+        Value: netProfit,
+        Label: 'Net Profit'
+    },
+    {
+        $Type : 'UI.DataFieldForAction',
+        Action: 'HRService.quickEditFinance',
+        Label : 'Quick Edit',
+        Inline: true
+    }
+]);
 
 // Блокируем ручное создание строк периодов на UI, так как они создаются бэкендом
 annotate service.PositionMonthlyFinance with @(
-    Capabilities.InsertRestrictions : { Insertable : false },
-    Capabilities.DeleteRestrictions : { Deletable : false }
+    Capabilities.InsertRestrictions: {Insertable: false},
+    Capabilities.DeleteRestrictions: {Deletable: false}
 );
 
 // --- ЭКШЕНЫ И ПОБОЧНЫЕ ЭФФЕКТЫ ---
 annotate service.Projects with actions {
-    sendRequest @(Common.SideEffects: {TargetProperties: ['in/status', 'in/criticality', 'in/isSendRequestEnabled']});
+    sendRequest           @(Common.SideEffects: {TargetProperties: [
+        'in/status',
+        'in/criticality',
+        'in/isSendRequestEnabled'
+    ]});
 
     // --- ОБНОВЛЕНИЕ ФИНАНСОВ ПОСЛЕ СИНХРОНИЗАЦИИ ---
     syncFinanceFromGoogle @(Common.SideEffects: {
         TargetProperties: [
-            'in/totalPaid', 
-            'in/totalWorked', 
+            'in/totalPaid',
+            'in/totalWorked',
             'in/totalNetProfit'
         ],
-        TargetEntities: [
+        TargetEntities  : [
             'in/projectFinance',
             'in/positions/monthlyFinance'
         ]
@@ -203,8 +509,18 @@ annotate service.Projects with actions {
 };
 
 annotate service.Candidates with actions {
-    approve         @(Common.SideEffects: {TargetProperties: ['in/status', 'in/criticality', 'in/isActionEnabled', 'in/position_ID']});
-    rejectCandidate @(Common.SideEffects: {TargetProperties: ['in/status', 'in/criticality', 'in/isActionEnabled', 'in/rejectReason']});
+    approve         @(Common.SideEffects: {TargetProperties: [
+        'in/status',
+        'in/criticality',
+        'in/isActionEnabled',
+        'in/position_ID'
+    ]});
+    rejectCandidate @(Common.SideEffects: {TargetProperties: [
+        'in/status',
+        'in/criticality',
+        'in/isActionEnabled',
+        'in/rejectReason'
+    ]});
 };
 
 annotate service.Candidates actions {
@@ -213,23 +529,37 @@ annotate service.Candidates actions {
 };
 
 annotate service.Positions with actions {
-    addCandidate @(Common.SideEffects : { TargetEntities : [ 'in/candidates' ] });
+    addCandidate @(Common.SideEffects: {TargetEntities: ['in/candidates']});
 };
 
 annotate service.Positions with actions {
-    addCandidate(
-        employee_ID @(
-            Common.ValueList: {
-                Label         : 'Choose an employee',
-                CollectionPath: 'Employees',
-                Parameters    : [
-                    { $Type : 'Common.ValueListParameterInOut', LocalDataProperty: employee_ID, ValueListProperty: 'ID', Label : 'Name' },
-                    { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'grade', Label : 'Grade' },
-                    { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'department', Label : 'Department' },
-                    { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location', Label : 'Location' }
-                ]
+    addCandidate(employee_ID @(Common.ValueList: {
+        Label         : 'Choose an employee',
+        CollectionPath: 'Employees',
+        Parameters    : [
+            {
+                $Type            : 'Common.ValueListParameterInOut',
+                LocalDataProperty: employee_ID,
+                ValueListProperty: 'ID',
+                Label            : 'Name'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'grade',
+                Label            : 'Grade'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'department',
+                Label            : 'Department'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'location',
+                Label            : 'Location'
             }
-        )
+        ]
+    })
     );
 };
 
@@ -238,9 +568,19 @@ annotate service.Positions with {
         Label         : 'Select Resource Manager',
         CollectionPath: 'Managers',
         Parameters    : [
-            { $Type : 'Common.ValueListParameterInOut', LocalDataProperty: responsible, ValueListProperty: 'email' },
-            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'fullName' },
-            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location' }
+            {
+                $Type            : 'Common.ValueListParameterInOut',
+                LocalDataProperty: responsible,
+                ValueListProperty: 'email'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'fullName'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'location'
+            }
         ]
     })
 };
@@ -249,54 +589,94 @@ annotate service.Projects with {
     location @(Common.ValueList: {
         Label         : 'Select Location',
         CollectionPath: 'Locations',
-        Parameters    : [{ $Type : 'Common.ValueListParameterInOut', LocalDataProperty: location, ValueListProperty: 'name' }]
+        Parameters    : [{
+            $Type            : 'Common.ValueListParameterInOut',
+            LocalDataProperty: location,
+            ValueListProperty: 'name'
+        }]
     })
 };
 
 annotate service.Candidates with @(Common.SideEffects #CandidateChanged: {
-    SourceProperties: [ employee.fullName, cost ],
+    SourceProperties: [
+        employee.fullName,
+        cost
+    ],
     TargetProperties: ['status']
 });
 
 annotate service.Employees with {
-    ID @( Common.Text : fullName, Common.TextArrangement: #TextOnly );
+    ID @(
+        Common.Text           : fullName,
+        Common.TextArrangement: #TextOnly
+    );
 };
 
 annotate service.Projects with actions {
-    addPosition @(Common.SideEffects : { TargetEntities : [ 'in/positions' ] });
+    addPosition @(Common.SideEffects: {TargetEntities: ['in/positions']});
 };
 
 // --- ДАШБОРД ОТКРЫТЫХ ПОЗИЦИЙ ---
 annotate service.OpenPositions with @(
-    Capabilities.InsertRestrictions: { Insertable: false },
-    Capabilities.UpdateRestrictions: { Updatable: false },
-    Capabilities.DeleteRestrictions: { Deletable: false },
-    UI.LineItem: [
-        { Value: title,            Label: 'Position Title' },
-        { Value: projectName,      Label: 'Project' },
-        { Value: stack,            Label: 'Tech Stack' },
-        { Value: grade,            Label: 'Grade' },
-        { Value: responsible,      Label: 'Responsible RM' },
-        { Value: projectLocation,  Label: 'Location' },
-        { Value: projectStartDate, Label: 'Project Start' },
-        { Value: projectEndDate,   Label: 'Project End' },
-        { Value: projectStatus,    Label: 'Project Status' }
+    Capabilities.InsertRestrictions: {Insertable: false},
+    Capabilities.UpdateRestrictions: {Updatable: false},
+    Capabilities.DeleteRestrictions: {Deletable: false},
+    UI.LineItem                    : [
+        {
+            Value: title,
+            Label: 'Position Title'
+        },
+        {
+            Value: projectName,
+            Label: 'Project'
+        },
+        {
+            Value: stack,
+            Label: 'Tech Stack'
+        },
+        {
+            Value: grade,
+            Label: 'Grade'
+        },
+        {
+            Value: responsible,
+            Label: 'Responsible RM'
+        },
+        {
+            Value: projectLocation,
+            Label: 'Location'
+        },
+        {
+            Value: projectStartDate,
+            Label: 'Project Start'
+        },
+        {
+            Value: projectEndDate,
+            Label: 'Project End'
+        },
+        {
+            Value: projectStatus,
+            Label: 'Project Status'
+        }
     ],
-    UI.HeaderInfo: {
-        TypeName:       'Open Position',
+    UI.HeaderInfo                  : {
+        TypeName      : 'Open Position',
         TypeNamePlural: 'Open Positions',
-        Title:          { Value: title },
-        Description:    { Value: projectName }
+        Title         : {Value: title},
+        Description   : {Value: projectName}
     },
-    UI.SelectionFields: [ stack, grade, responsible, projectLocation ]
+    UI.SelectionFields             : [
+        stack,
+        grade,
+        responsible,
+        projectLocation
+    ]
 );
 
 annotate service.PositionMonthlyFinance with actions {
-    quickEditFinance @Common.SideEffects : {
-        TargetProperties : [
-            'in/paid',
-            'in/worked',
-            'in/netProfit'
-        ]
-    }
+    quickEditFinance @Common.SideEffects: {TargetProperties: [
+        'in/paid',
+        'in/worked',
+        'in/netProfit'
+    ]}
 };
