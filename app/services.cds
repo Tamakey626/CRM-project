@@ -391,31 +391,14 @@ annotate service.Candidates with @(
         }
     ]},
 
-    UI.FieldGroup #EmployeeInfo  : {Data: [
-        {
-            Value: employee.fullName,
-            Label: 'Full Name'
-        },
-        {
-            Value: employee.email,
-            Label: 'Email'
-        },
-        {
-            Value: employee.grade,
-            Label: 'Grade'
-        },
-        {
-            Value: employee.department,
-            Label: 'Department'
-        },
-        {
-            Value: employee.location,
-            Label: 'Location'
-        },
-        {
-            Value: employee.isManager,
-            Label: 'Is Manager'
-        }
+    UI.FieldGroup #EmployeeInfo: { Data: [
+        { Value: employee.fullName,  Label: 'Full Name' },
+        { Value: employee.email,     Label: 'Email' },
+        { Value: employee.grade,     Label: 'Grade' },
+        { Value: employee.department,Label: 'Department' },
+        { Value: employee.location,  Label: 'Location' },
+        { Value: employee.isProjectManager,  Label: 'Is Project Manager' },
+        { Value: employee.isResourceManager, Label: 'Is Resource Manager' }
     ]}
 );
 
@@ -566,7 +549,7 @@ annotate service.Positions with actions {
 annotate service.Positions with {
     responsible @(Common.ValueList: {
         Label         : 'Select Resource Manager',
-        CollectionPath: 'Managers',
+        CollectionPath: 'ResourceManagers',
         Parameters    : [
             {
                 $Type            : 'Common.ValueListParameterInOut',
@@ -679,4 +662,30 @@ annotate service.PositionMonthlyFinance with actions {
         'in/worked',
         'in/netProfit'
     ]}
+};
+
+annotate service.Projects with {
+    ownerEmail @(Common.ValueList: {
+        Label         : 'Select Project Manager',
+        CollectionPath: 'ProjectManagers', // <--- ИДЕТ В СПИСОК ПМов
+        Parameters    : [
+            { $Type : 'Common.ValueListParameterInOut', LocalDataProperty: ownerEmail, ValueListProperty: 'email' },
+            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'lastName' },
+            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'firstName' },
+            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location' }
+        ]
+    })
+};
+
+annotate service.Projects with {
+    usedBudget     @Core.Computed;
+    totalPaid      @Core.Computed;
+    totalWorked    @Core.Computed;
+    totalNetProfit @Core.Computed;
+};
+
+annotate service.Positions with {
+    totalPaid      @Core.Computed;
+    totalWorked    @Core.Computed;
+    totalNetProfit @Core.Computed;
 };

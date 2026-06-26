@@ -7,7 +7,7 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: 'READ', to: 'Observer' },
-        { grant: '*', to: 'ProjectManager', where: 'createdBy = $user' },
+        { grant: '*', to: 'ProjectManager', where: 'ownerEmail = $user' },
         { 
             grant: [ 'READ', 'UPDATE' ], 
             to: 'ResourceManager', 
@@ -23,10 +23,6 @@ service HRService {
             when status = 'Active' then 3
             else 1
         end as criticality : Integer,
-        virtual 0 as usedBudget        : Decimal(15,2),
-        virtual null as totalPaid       : Decimal(15,2),
-        virtual null as totalWorked     : Decimal(15,2),
-        virtual null as totalNetProfit  : Decimal(15,2),
         (status = 'Draft') as isSendRequestEnabled : Boolean,
         (status = 'TeamFormed') as isStartProjectEnabled : Boolean,
         (googleSheetLink is not null and googleSheetLink != '') as isSyncEnabled : Boolean,
@@ -75,14 +71,11 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: 'READ', to: 'Observer' },
-        { grant: '*', to: 'ProjectManager', where: 'project.createdBy = $user' },
+        { grant: '*', to: 'ProjectManager', where: 'project.ownerEmail = $user' },
         { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: 'responsible = $user' }
     ]
     entity Positions as projection on my.Positions {
         *,
-        virtual null as totalPaid       : Decimal(15,2),
-        virtual null as totalWorked     : Decimal(15,2),
-        virtual null as totalNetProfit  : Decimal(15,2)
     } actions {
         @cds.odata.bindingparameter.name: 'in'
         @Core.OperationAvailable: true
@@ -109,7 +102,7 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: 'READ', to: 'Observer' },
-        { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
+        { grant: '*', to: 'ProjectManager', where: 'position.project.ownerEmail = $user' },
         { grant: 'READ', to: 'ResourceManager', where: 'position.responsible = $user' }
     ]
     entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance actions{
@@ -126,7 +119,7 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: 'READ', to: 'Observer' },
-        { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
+        { grant: '*', to: 'ProjectManager', where: 'position.project.ownerEmail = $user' },
         { grant: '*', to: 'ResourceManager', where: 'position.responsible = $user' }
     ]
     entity Candidates as projection on my.Candidates{
@@ -154,11 +147,15 @@ service HRService {
         lastName || ' ' || firstName as fullName : String
     }where lifecycleStatus = 'ACTUAL';
 
-    @readonly entity Managers as projection on my.Employees{
+    @readonly entity ProjectManagers as projection on my.Employees {
         *, 
         lastName || ' ' || firstName as fullName : String
-    }where isManager = true;
+    } where isProjectManager = true;
 
+    @readonly entity ResourceManagers as projection on my.Employees {
+        *, 
+        lastName || ' ' || firstName as fullName : String
+    } where isResourceManager = true;
     @readonly entity Locations as projection on my.Locations;
 
     @readonly entity ProjectCandidates as select from my.Candidates {
