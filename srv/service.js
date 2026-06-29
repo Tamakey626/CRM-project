@@ -209,7 +209,7 @@ module.exports = (srv) => {
   });
 
   srv.before("NEW", "Projects", async (req) => {
-    req.data.ownerEmail = req.user.id; 
+    req.data.ownerEmail = req.user.id;
   });
 
   srv.after("READ", ["Positions", "Positions.drafts"], async (data) => {
@@ -217,15 +217,15 @@ module.exports = (srv) => {
     for (const pos of positions) {
       if (!pos.ID) continue;
       const finance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: pos.ID });
-      
-      const calcPaid       = finance.reduce((s, r) => s + (Number(r.paid)      || 0), 0);
-      const calcWorked     = finance.reduce((s, r) => s + (Number(r.worked)    || 0), 0);
-      const calcNetProfit  = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
+
+      const calcPaid = finance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
+      const calcWorked = finance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
+      const calcNetProfit = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
 
       // ПРЕВРАЩАЕМ В СТРОКИ
-      pos.totalPaid       = calcPaid.toFixed(2);
-      pos.totalWorked     = calcWorked.toFixed(2);
-      pos.totalNetProfit  = calcNetProfit.toFixed(2);
+      pos.totalPaid = calcPaid.toFixed(2);
+      pos.totalWorked = calcWorked.toFixed(2);
+      pos.totalNetProfit = calcNetProfit.toFixed(2);
     }
   });
 
@@ -237,50 +237,57 @@ module.exports = (srv) => {
     const projects = Array.isArray(data) ? data : [data];
 
     for (const project of projects) {
-      if (!project) continue;
+      if (!project || !project.ID) continue;
 
       let calcUsedBudget = 0;
       let calcTotalPaid = 0;
       let calcTotalWorked = 0;
       let calcTotalNetProfit = 0;
 
-      let currentDuration = project.duration || 0;
-      if (project.startDate && project.endDate) {
-        currentDuration = calculateDurationInMonths(project.startDate, project.endDate);
-      }
+      // Получаем все ID позиций проекта
+      const projectPositions = await SELECT.from(Positions)
+        .where({ project_ID: project.ID })
+        .columns("ID");
+      const positionIds = projectPositions.map((p) => p.ID);
 
-      if (project.ID && currentDuration > 0) {
-        const projectPositions = await SELECT.from(Positions)
-          .where({ project_ID: project.ID })
-          .columns("ID");
-        const positionIds = projectPositions.map((p) => p.ID);
+      if (positionIds.length > 0) {
+        // === 1. РАСЧЕТ ФИНАНСОВ (НЕ зависит от длительности проекта) ===
+        const allFinance = await SELECT.from(PositionMonthlyFinance)
+          .where({ position_ID: { in: positionIds } });
 
-        if (positionIds.length > 0) {
+        calcTotalPaid = allFinance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
+        calcTotalWorked = allFinance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
+        calcTotalNetProfit = allFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
+
+        // === 2. РАСЧЕТ БЮДЖЕТА (ЗАВИСИТ от длительности проекта) ===
+        let currentDuration = project.duration;
+
+        // Если Fiori сделал частичный запрос ($select) и не прислал даты, достаем их из БД сами
+        if (currentDuration === undefined) {
+          const dbProj = await SELECT.one.from(Projects).where({ ID: project.ID }).columns('startDate', 'endDate', 'duration');
+          if (dbProj) {
+            currentDuration = dbProj.duration || calculateDurationInMonths(dbProj.startDate, dbProj.endDate);
+          }
+        } else if (project.startDate && project.endDate) {
+          currentDuration = calculateDurationInMonths(project.startDate, project.endDate);
+        }
+
+        if (currentDuration > 0) {
           const approvedCandidates = await SELECT.from(Candidates)
-            .where({
-              position_ID: { in: positionIds },
-              status: "Approved",
-            })
+            .where({ position_ID: { in: positionIds }, status: "Approved" })
             .columns("cost");
 
           calcUsedBudget = approvedCandidates.reduce((sum, cand) => {
             const candidateCost = cand.cost ? cand.cost : 0;
             return sum + (Number(candidateCost) * currentDuration);
           }, 0);
-
-          const allFinance = await SELECT.from(PositionMonthlyFinance)
-            .where({ position_ID: { in: positionIds } });
-            
-          calcTotalPaid      = allFinance.reduce((s, r) => s + (Number(r.paid)      || 0), 0);
-          calcTotalWorked    = allFinance.reduce((s, r) => s + (Number(r.worked)    || 0), 0);
-          calcTotalNetProfit = allFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
         }
       }
 
       // ПРЕВРАЩАЕМ В СТРОКИ И ОТДАЕМ FIORI
-      project.usedBudget     = calcUsedBudget.toFixed(2);
-      project.totalPaid      = calcTotalPaid.toFixed(2);
-      project.totalWorked    = calcTotalWorked.toFixed(2);
+      project.usedBudget = calcUsedBudget.toFixed(2);
+      project.totalPaid = calcTotalPaid.toFixed(2);
+      project.totalWorked = calcTotalWorked.toFixed(2);
       project.totalNetProfit = calcTotalNetProfit.toFixed(2);
     }
   });
@@ -302,7 +309,12 @@ module.exports = (srv) => {
   srv.on("syncFinanceFromGoogle", [Projects, Projects.drafts], async (req) => {
     const projectId = req.params[req.params.length - 1].ID;
 
-    const project = await SELECT.one.from(Projects).where({ ID: projectId });
+    const isDraft = req.target.name.includes("drafts");
+    
+    const ProjectsTable = isDraft ? Projects.drafts : Projects;
+    const PositionsTable = isDraft ? Positions.drafts : Positions;
+
+    const project = await SELECT.one.from(ProjectsTable).where({ ID: projectId });
     if (!project || !project.googleSheetLink) {
       return req.error(400, "Ссылка на таблицу не указана. Вставьте ссылку, сохраните проект и повторите попытку.");
     }
@@ -363,11 +375,11 @@ module.exports = (srv) => {
 
       const currentYear = new Date().getFullYear();
 
-      const dbPositions = await SELECT.from(Positions)
+      const dbPositions = await SELECT.from(PositionsTable)
         .where({ project_ID: projectId })
         .orderBy("ID");
 
-      if (project.isAutoParser !== false) {
+      if (project.isAutoParser != false) {
         const positionsByTitle = {};
         for (const p of dbPositions) {
           const key = (p.title || '').trim();

@@ -52,7 +52,7 @@ service HRService {
                 Common.Text: responsible,
                 Common.ValueList: {
                     Label: 'Select RM',
-                    CollectionPath: 'Managers',
+                    CollectionPath: 'ResourceManagers',
                     Parameters: [
                         { $Type: 'Common.ValueListParameterInOut', LocalDataProperty: responsible, ValueListProperty: 'email' },
                         { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'fullName' },

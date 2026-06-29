@@ -39,6 +39,38 @@ sap.ui.define([
                     }.bind(this)).catch(function (err) {
                         console.error("[ProjectPage] context error:", err);
                     });
+
+                    // 2. ОТСЛЕЖИВАНИЕ РЕАЛЬНЫХ ОБНОВЛЕНИЙ (Action)
+                    if (!this._oFinanceWatchBinding) {
+                        // Создаем биндинг только один раз, без начального контекста
+                        this._oFinanceWatchBinding = this.base.getView().getModel().bindProperty("totalPaid");
+                        
+                        this._oFinanceWatchBinding.attachChange(function () {
+                            const oCtx = this._oFinanceWatchBinding.getContext();
+                            if (!oCtx) return;
+
+                            const sCurrentPath = oCtx.getPath();
+                            
+                            // Если путь изменился (переход Active <-> Draft или на другой проект),
+                            // мы просто запоминаем новый путь и игнорируем это событие.
+                            // График уже отрисуется блоком requestObject() выше.
+                            if (sCurrentPath !== this._sLastProcessedPath) {
+                                this._sLastProcessedPath = sCurrentPath;
+                                return; 
+                            }
+
+                            // Если путь совпадает, значит мы никуда не переходили, 
+                            // а данные внутри модели обновились (например, после кнопки Sync)
+                            const sCurrentId = oCtx.getProperty("ID");
+                            if (sCurrentId) {
+                                console.log("[ProjectPage] Суммы реально обновились, перерисовываем график...");
+                                this._loadProjectFinance(sCurrentId);
+                            }
+                        }.bind(this));
+                    }
+
+                    // При каждом onAfterBinding просто скармливаем биндингу актуальный контекст
+                    this._oFinanceWatchBinding.setContext(oContext);
                 }
             }
         },
