@@ -3,7 +3,7 @@ const { google } = require('googleapis');
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
 
-module.exports = (srv) => {
+const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
     srv.entities;
 
@@ -235,60 +235,73 @@ module.exports = (srv) => {
   // ДОБАВЛЕН МАССИВ С .drafts:
   srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
+    const projectIds = projects.map(p => p.ID).filter(Boolean);
+    if (projectIds.length === 0) return;
 
-    for (const project of projects) {
-      if (!project || !project.ID) continue;
-
-      let calcUsedBudget = 0;
-      let calcTotalPaid = 0;
-      let calcTotalWorked = 0;
-      let calcTotalNetProfit = 0;
-
-      // Получаем все ID позиций проекта
-      const projectPositions = await SELECT.from(Positions)
-        .where({ project_ID: project.ID })
-        .columns("ID");
-      const positionIds = projectPositions.map((p) => p.ID);
-
-      if (positionIds.length > 0) {
-        // === 1. РАСЧЕТ ФИНАНСОВ (НЕ зависит от длительности проекта) ===
-        const allFinance = await SELECT.from(PositionMonthlyFinance)
-          .where({ position_ID: { in: positionIds } });
-
-        calcTotalPaid = allFinance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
-        calcTotalWorked = allFinance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
-        calcTotalNetProfit = allFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
-
-        // === 2. РАСЧЕТ БЮДЖЕТА (ЗАВИСИТ от длительности проекта) ===
-        let currentDuration = project.duration;
-
-        // Если Fiori сделал частичный запрос ($select) и не прислал даты, достаем их из БД сами
-        if (currentDuration === undefined) {
-          const dbProj = await SELECT.one.from(Projects).where({ ID: project.ID }).columns('startDate', 'endDate', 'duration');
-          if (dbProj) {
-            currentDuration = dbProj.duration || calculateDurationInMonths(dbProj.startDate, dbProj.endDate);
-          }
-        } else if (project.startDate && project.endDate) {
-          currentDuration = calculateDurationInMonths(project.startDate, project.endDate);
-        }
-
-        if (currentDuration > 0) {
-          const approvedCandidates = await SELECT.from(Candidates)
-            .where({ position_ID: { in: positionIds }, status: "Approved" })
-            .columns("cost");
-
-          calcUsedBudget = approvedCandidates.reduce((sum, cand) => {
-            const candidateCost = cand.cost ? cand.cost : 0;
-            return sum + (Number(candidateCost) * currentDuration);
-          }, 0);
+    // 1. Предзагружаем недостающие данные по длительности (если Fiori их не запросил через $select)
+    const projectsMissingDuration = projects.filter(p => p.duration === undefined && !(p.startDate && p.endDate));
+    if (projectsMissingDuration.length > 0) {
+      const missingIds = projectsMissingDuration.map(p => p.ID);
+      const dbProjs = await SELECT.from(Projects).where({ ID: { in: missingIds } }).columns('ID', 'startDate', 'endDate', 'duration');
+      const dbProjsMap = new Map(dbProjs.map(p => [p.ID, p]));
+      for (const p of projectsMissingDuration) {
+        const dbP = dbProjsMap.get(p.ID);
+        if (dbP) {
+          p.duration = dbP.duration || calculateDurationInMonths(dbP.startDate, dbP.endDate);
         }
       }
+    }
 
-      // ПРЕВРАЩАЕМ В СТРОКИ И ОТДАЕМ FIORI
-      project.usedBudget = calcUsedBudget.toFixed(2);
-      project.totalPaid = calcTotalPaid.toFixed(2);
-      project.totalWorked = calcTotalWorked.toFixed(2);
-      project.totalNetProfit = calcTotalNetProfit.toFixed(2);
+    // 2. Делаем МАССОВЫЙ запрос позиций для всех проектов
+    const allPositions = await SELECT.from(Positions)
+      .where({ project_ID: { in: projectIds } })
+      .columns("ID", "project_ID");
+
+    const positionIds = allPositions.map(p => p.ID);
+
+    if (positionIds.length > 0) {
+      // 3. Делаем МАССОВЫЕ запросы финансов и кандидатов только для найденных позиций
+      const allFinance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: { in: positionIds } });
+      const approvedCandidates = await SELECT.from(Candidates).where({ position_ID: { in: positionIds }, status: "Approved" }).columns("position_ID", "cost");
+
+      // 4. Группируем данные в памяти для быстрого доступа (О(1))
+      const positionsByProject = Object.groupBy(allPositions, p => p.project_ID);
+      const financeByPosition = Object.groupBy(allFinance, f => f.position_ID);
+      const candidatesByPosition = Object.groupBy(approvedCandidates, c => c.position_ID);
+
+      // 5. Рассчитываем тоталы в памяти, без обращений к БД
+      for (const project of projects) {
+        if (!project.ID) continue;
+
+        let calcUsedBudget = 0;
+        let calcTotalPaid = 0;
+        let calcTotalWorked = 0;
+        let calcTotalNetProfit = 0;
+
+        const projPositions = positionsByProject[project.ID] || [];
+
+        for (const pos of projPositions) {
+          // Финансы позиции
+          const posFinance = financeByPosition[pos.ID] || [];
+          calcTotalPaid += posFinance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
+          calcTotalWorked += posFinance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
+          calcTotalNetProfit += posFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
+
+          // Бюджет позиции (с учетом длительности)
+          let currentDuration = project.duration || (project.startDate && project.endDate ? calculateDurationInMonths(project.startDate, project.endDate) : 0);
+
+          if (currentDuration > 0) {
+            const posCandidates = candidatesByPosition[pos.ID] || [];
+            calcUsedBudget += posCandidates.reduce((sum, cand) => sum + (Number(cand.cost || 0) * currentDuration), 0);
+          }
+        }
+
+        // Записываем строковые значения для UI
+        project.usedBudget = calcUsedBudget.toFixed(2);
+        project.totalPaid = calcTotalPaid.toFixed(2);
+        project.totalWorked = calcTotalWorked.toFixed(2);
+        project.totalNetProfit = calcTotalNetProfit.toFixed(2);
+      }
     }
   });
 
@@ -306,160 +319,57 @@ module.exports = (srv) => {
     req.info("Проект запущен! Удачи команде.");
   });
 
-  srv.on("syncFinanceFromGoogle", [Projects, Projects.drafts], async (req) => {
-    const projectId = req.params[req.params.length - 1].ID;
+  srv.on("SAVE", "Projects", async (req, next) => {
+    const projectId = req.data.ID;
 
-    const isDraft = req.target.name.includes("drafts");
-    
-    const ProjectsTable = isDraft ? Projects.drafts : Projects;
-    const PositionsTable = isDraft ? Positions.drafts : Positions;
+    // 1. Фиксируем старые данные из АКТИВНОЙ БД (до того, как черновик перезапишет их)
+    const oldProj = await SELECT.one.from(Projects).where({ ID: projectId });
+    const oldLink = oldProj?.googleSheetLink;
+    const oldAuto = oldProj?.isAutoParser;
+    const oldPositions = await SELECT.from(Positions).where({ project_ID: projectId });
 
-    const project = await SELECT.one.from(ProjectsTable).where({ ID: projectId });
-    if (!project || !project.googleSheetLink) {
-      return req.error(400, "Ссылка на таблицу не указана. Вставьте ссылку, сохраните проект и повторите попытку.");
-    }
+    // 2. Выполняем стандартную логику CAP (сохранение/активация черновика)
+    const result = await next();
 
-    const match = project.googleSheetLink.match(/\/d\/([a-zA-Z0-9-_]+)/);
-    if (!match) {
-      return req.error(400, "Некорректный формат ссылки на Google Таблицу.");
-    }
-    const spreadsheetId = match[1];
+    // 3. Получаем новые данные ПОСЛЕ сохранения
+    const newProj = await SELECT.one.from(Projects).where({ ID: projectId });
 
-    try {
-      const auth = new google.auth.GoogleAuth({
-        keyFile: './secrets/google-credentials.json',
-        scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-      });
-      const sheets = google.sheets({ version: 'v4', auth });
+    // Если ссылки на гугл-таблицу нет, выходим (синхронизировать нечего)
+    if (!newProj || !newProj.googleSheetLink) return result;
 
-      const response = await sheets.spreadsheets.values.get({
-        spreadsheetId,
-        range: 'Sheet1!C2:P',
-      });
+    // 4. Сравниваем, изменились ли наши 3ггерные параметры
+    let needsSync = false;
 
-      const rows = response.data.values;
-      if (!rows || rows.length === 0) return req.info("Таблица пуста, нет данных для обновления.");
-
-      const parsedData = [];
-      let currentBlock = null;
-
-      for (let i = 1; i < rows.length; i++) {
-        const row = rows[i];
-        if (!row || row.length === 0) continue;
-
-        const colC = (row[0] || '').trim();
-        const colD = (row[1] || '').trim().toLowerCase();
-
-        if (colC !== '') {
-          currentBlock = { title: colC, startRow: i + 2, months: {} };
-          for (let m = 1; m <= 12; m++) {
-            currentBlock.months[m] = { paid: 0, worked: 0, netProfit: 0 };
-          }
-          parsedData.push(currentBlock);
-        }
-
-        if (!currentBlock) continue;
-
-        let metricName;
-        if (colD === 'work' || colD === 'worked') metricName = 'worked';
-        else if (colD === 'net') metricName = 'netProfit';
-        else if (colD === 'paid') metricName = 'paid';
-        else continue;
-
-        for (let m = 1; m <= 12; m++) {
-          const valIndex = m + 1;
-          const val = parseFloat(row[valIndex]) || 0;
-          currentBlock.months[m][metricName] = val;
+    // - Изменилась ссылка или чекбокс парсера
+    if (newProj.googleSheetLink !== oldLink || newProj.isAutoParser !== oldAuto) {
+      needsSync = true;
+    } else {
+      // - Изменилась ячейка хотя бы у одной позиции
+      const newPositions = await SELECT.from(Positions).where({ project_ID: projectId });
+      for (const np of newPositions) {
+        const op = oldPositions.find((p) => p.ID === np.ID);
+        // Если позиция новая с заполненной ячейкой, либо ячейка старой позиции поменялась
+        if ((!op && np.parserCell) || (op && op.parserCell !== np.parserCell)) {
+          needsSync = true;
+          break;
         }
       }
-
-      const currentYear = new Date().getFullYear();
-
-      const dbPositions = await SELECT.from(PositionsTable)
-        .where({ project_ID: projectId })
-        .orderBy("ID");
-
-      if (project.isAutoParser != false) {
-        const positionsByTitle = {};
-        for (const p of dbPositions) {
-          const key = (p.title || '').trim();
-          if (!positionsByTitle[key]) positionsByTitle[key] = [];
-          positionsByTitle[key].push(p);
-        }
-
-        const usedIndex = {};
-
-        await cds.tx(req).run(async () => {
-          for (const block of parsedData) {
-            const title = block.title;
-            const queue = positionsByTitle[title];
-
-            if (!queue || queue.length === 0) continue;
-
-            const idx = usedIndex[title] || 0;
-            if (idx >= queue.length) {
-              continue;
-            }
-            const dbPosition = queue[idx];
-            usedIndex[title] = idx + 1;
-
-            for (const [monthNum, metrics] of Object.entries(block.months)) {
-              const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
-
-              await UPDATE(PositionMonthlyFinance)
-                .set({
-                  paid: metrics.paid,
-                  worked: metrics.worked,
-                  netProfit: metrics.netProfit
-                })
-                .where({
-                  position_ID: dbPosition.ID,
-                  month: monthStr
-                });
-            }
-          }
-        });
-      } else {
-        await cds.tx(req).run(async () => {
-          for (const dbPosition of dbPositions) {
-            const targetCell = normalizeCell(dbPosition.parserCell);
-            if (!targetCell) continue;
-
-            const block = parsedData.find(b => {
-              const blockCell = 'C' + b.startRow;
-              return normalizeCell(blockCell) === targetCell || normalizeCell(b.startRow.toString()) === targetCell;
-            });
-
-            if (!block) continue;
-
-            for (const [monthNum, metrics] of Object.entries(block.months)) {
-              const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
-
-              await UPDATE(PositionMonthlyFinance)
-                .set({
-                  paid: metrics.paid,
-                  worked: metrics.worked,
-                  netProfit: metrics.netProfit
-                })
-                .where({
-                  position_ID: dbPosition.ID,
-                  month: monthStr
-                });
-            }
-          }
-        });
-      }
-
-      if (global.io) {
-        global.io.emit('data_updated');
-      }
-
-      req.info("Финансы успешно синхронизированы с Google Таблицей!");
-
-    } catch (error) {
-      console.error('Ошибка синхронизации Google Sheets:', error);
-      return req.error(500, `Ошибка доступа к таблице: ${error.message}`);
     }
+
+    // 5. Запускаем парсер, если обнаружены изменения
+    if (needsSync) {
+      try {
+        // Обязательно прокидываем req, чтобы парсер выполнился в рамках текущей транзакции SAVE
+        await executeGoogleSync(projectId, req);
+        req.info("Изменения сохранены, финансы автоматически синхронизированы с Google Sheets!");
+      } catch (e) {
+        console.error("[Auto-Sync Error]", e);
+        // Используем warn, чтобы проект сохранился, но юзер увидел, что с таблицей что-то не так
+        req.warn("Проект сохранен, но произошла ошибка парсинга Google Таблицы: " + e.message);
+      }
+    }
+
+    return result;
   });
 
   srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
@@ -754,3 +664,180 @@ function normalizeCell(val) {
   }
   return s;
 }
+
+// Добавляем параметр req со значением по умолчанию
+async function executeGoogleSync(projectId, req = null) {
+  const { Projects, Positions, PositionMonthlyFinance } = cds.entities('my.hrms');
+
+  // ИЗМЕНЕНИЕ 1: Умное управление транзакциями.
+  // Если есть req (вызов из Fiori), берем его транзакцию. Иначе - создаем новую (Webhook).
+  const tx = req ? cds.tx(req) : cds.db.tx();
+
+  try {
+    // Везде используем tx.run вместо db.run
+    const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
+    if (!project || !project.googleSheetLink) {
+      if (!req) await tx.rollback();
+      return;
+    }
+
+    const match = project.googleSheetLink.match(/\/d\/([a-zA-Z0-9-_]+)/);
+    if (!match) {
+      if (!req) await tx.rollback();
+      return;
+    }
+    const spreadsheetId = match[1];
+
+    const { google } = require('googleapis');
+
+    let auth;
+
+    // 1. Проверяем наличие ключей
+    if (!process.env.GOOGLE_CREDENTIALS) {
+      throw new Error("Переменная окружения GOOGLE_CREDENTIALS не задана. Проверьте .env файл.");
+    }
+
+    // 2. Парсим ключи
+    try {
+      const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS);
+      auth = new google.auth.GoogleAuth({
+        credentials,
+        scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
+      });
+    } catch (err) {
+      throw new Error("Ошибка парсинга GOOGLE_CREDENTIALS. Убедитесь, что переменная содержит валидный JSON (сжат в одну строку).");
+    }
+
+    const sheets = google.sheets({ version: 'v4', auth });
+
+    // 3. Безопасный запрос к API Google
+    let response;
+    try {
+      response = await sheets.spreadsheets.values.get({
+        spreadsheetId,
+        range: 'Sheet1!C2:P',
+      });
+    } catch (apiError) {
+      // Перехватываем самые частые ошибки API для понятного лога/ответа пользователю
+      if (apiError.code === 403) {
+        throw new Error(`Нет доступа к таблице. Убедитесь, что вы выдали права на чтение (Viewer) сервисному аккаунту.`);
+      }
+      if (apiError.code === 404) {
+        throw new Error(`Таблица не найдена. Проверьте правильность ID: ${spreadsheetId}`);
+      }
+
+      // Пробрасываем остальные ошибки (500, Rate Limit и т.д.)
+      throw new Error(`Ошибка API Google Sheets: ${apiError.message}`);
+    }
+
+    const rows = response.data.values;
+    if (!rows || rows.length === 0) {
+      if (!req) await tx.commit();
+      return;
+    }
+
+    const parsedData = [];
+    let currentBlock = null;
+
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row || row.length === 0) continue;
+
+      const colC = (row[0] || '').trim();
+      const colD = (row[1] || '').trim().toLowerCase();
+
+      if (colC !== '') {
+        currentBlock = { title: colC, startRow: i + 2, months: {} };
+        for (let m = 1; m <= 12; m++) {
+          currentBlock.months[m] = { paid: 0, worked: 0, netProfit: 0 };
+        }
+        parsedData.push(currentBlock);
+      }
+      if (!currentBlock) continue;
+
+      let metricName;
+      if (colD === 'work' || colD === 'worked') metricName = 'worked';
+      else if (colD === 'net') metricName = 'netProfit';
+      else if (colD === 'paid') metricName = 'paid';
+      else continue;
+
+      for (let m = 1; m <= 12; m++) {
+        currentBlock.months[m][metricName] = parseFloat(row[m + 1]) || 0;
+      }
+    }
+
+    const currentYear = new Date().getFullYear();
+    const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }).orderBy("ID"));
+
+    if (project.isAutoParser != false) {
+      const positionsByTitle = {};
+      for (const p of dbPositions) {
+        const key = (p.title || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        if (!positionsByTitle[key]) positionsByTitle[key] = [];
+        positionsByTitle[key].push(p);
+      }
+
+      const usedIndex = {};
+      for (const block of parsedData) {
+        const titleKey = (block.title || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const queue = positionsByTitle[titleKey];
+        if (!queue || queue.length === 0) continue;
+
+        const idx = usedIndex[titleKey] || 0;
+        if (idx >= queue.length) continue;
+        const dbPosition = queue[idx];
+        usedIndex[titleKey] = idx + 1;
+
+        for (const [monthNum, metrics] of Object.entries(block.months)) {
+          const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
+          await tx.run(
+            UPDATE(PositionMonthlyFinance)
+              .set({ paid: metrics.paid, worked: metrics.worked, netProfit: metrics.netProfit })
+              .where({ position_ID: dbPosition.ID, month: monthStr })
+          );
+        }
+      }
+    } else {
+      for (const dbPosition of dbPositions) {
+        // Предполагается, что normalizeCell у тебя лежит где-то рядом в этом же файле
+        const targetCell = normalizeCell(dbPosition.parserCell);
+        if (!targetCell) continue;
+
+        const block = parsedData.find(b => {
+          const blockCell = 'C' + b.startRow;
+          return normalizeCell(blockCell) === targetCell || normalizeCell(b.startRow.toString()) === targetCell;
+        });
+
+        if (!block) continue;
+
+        for (const [monthNum, metrics] of Object.entries(block.months)) {
+          const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
+          await tx.run(
+            UPDATE(PositionMonthlyFinance)
+              .set({ paid: metrics.paid, worked: metrics.worked, netProfit: metrics.netProfit })
+              .where({ position_ID: dbPosition.ID, month: monthStr })
+          );
+        }
+      }
+    }
+
+    // ИЗМЕНЕНИЕ 2: Коммитим только "свою" транзакцию (от Webhook). 
+    // Транзакция от Fiori закоммитится сама в конце запроса.
+    if (!req) {
+      await tx.commit();
+    }
+
+    if (global.io) {
+      global.io.emit('data_updated');
+    }
+
+  } catch (err) {
+    if (!req) {
+      await tx.rollback();
+    }
+    throw err;
+  }
+}
+
+hrServiceHandler.executeGoogleSync = executeGoogleSync;
+module.exports = hrServiceHandler;

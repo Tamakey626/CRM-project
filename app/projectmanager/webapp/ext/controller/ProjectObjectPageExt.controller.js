@@ -23,6 +23,7 @@ sap.ui.define([
                     new JSONModel({ busy: false }),
                     "projectFinanceModel"
                 );
+                this._initSocket();
             },
 
             routing: {
@@ -281,6 +282,68 @@ sap.ui.define([
 
                 document.head.appendChild(oScript);
             }
-        }
+        },
+        
+        // --- НОВЫЙ МЕТОД ДЛЯ WEBSOCKETS ---
+        _initSocket: function () {
+            // Если сокеты уже подключены - ничего не делаем
+            if (this._socket) return;
+
+            var fnConnect = function () {
+                // Подключаемся к текущему хосту
+                this._socket = window.io();
+
+                // --- НОВЫЕ ЛОГИ ДЛЯ ОТЛАДКИ ---
+                this._socket.on("connect", function() {
+                    console.log("[Socket.IO Frontend] Соединение с бэкендом установлено!");
+                });
+                
+                this._socket.on("connect_error", function(err) {
+                    console.error("[Socket.IO Frontend] Ошибка подключения:", err.message);
+                });
+                // ------------------------------
+
+                this._socket.on("data_updated", function () {
+                    console.log("[Socket] Получен сигнал от сервера: данные обновились!");
+                    
+                    // 1. Принудительно обновляем стандартную OData модель (обновятся поля Fiori)
+                    this.base.getView().getModel().refresh();
+
+                    // 2. Перерисовываем наш кастомный график Chart.js
+                    var oCtx = this.base.getView().getBindingContext();
+                    if (oCtx) {
+                        var sCurrentId = oCtx.getProperty("ID");
+                        if (sCurrentId) {
+                            this._loadProjectFinance(sCurrentId);
+                        }
+                    }
+                }.bind(this));
+            }.bind(this);
+
+            // Динамически подгружаем скрипт, если его еще нет
+            if (window.io) {
+                fnConnect();
+            } else {
+                // ВРЕМЕННО ПРЯЧЕМ ЗАГРУЗЧИК UI5 (Тот же трюк, что и с Chart.js)
+                var fnOriginalDefine = window.define;
+                window.define = undefined;
+
+                var oScript = document.createElement("script");
+                oScript.src = "https://cdn.socket.io/4.7.2/socket.io.min.js";
+                
+                oScript.onload = function () {
+                    // ВОЗВРАЩАЕМ ЗАГРУЗЧИК НА МЕСТО
+                    window.define = fnOriginalDefine;
+                    fnConnect();
+                };
+
+                oScript.onerror = function () {
+                    window.define = fnOriginalDefine;
+                    console.error("[Socket.IO Frontend] Failed to load socket.io");
+                };
+                
+                document.head.appendChild(oScript);
+            }
+        },
     });
 });

@@ -71,11 +71,6 @@ annotate service.Projects with @(
         },
         {
             $Type : 'UI.DataFieldForAction',
-            Action: 'HRService.syncFinanceFromGoogle',
-            Label : 'Sync Finance from Google'
-        },
-        {
-            $Type : 'UI.DataFieldForAction',
             Action: 'HRService.startProject',
             Label : 'Start Project'
         },
@@ -476,19 +471,6 @@ annotate service.Projects with actions {
         'in/criticality',
         'in/isSendRequestEnabled'
     ]});
-
-    // --- ОБНОВЛЕНИЕ ФИНАНСОВ ПОСЛЕ СИНХРОНИЗАЦИИ ---
-    syncFinanceFromGoogle @(Common.SideEffects: {
-        TargetProperties: [
-            'in/totalPaid',
-            'in/totalWorked',
-            'in/totalNetProfit'
-        ],
-        TargetEntities  : [
-            'in/projectFinance',
-            'in/positions/monthlyFinance'
-        ]
-    });
 };
 
 annotate service.Candidates with actions {
@@ -657,11 +639,21 @@ annotate service.OpenPositions with @(
 );
 
 annotate service.PositionMonthlyFinance with actions {
-    quickEditFinance @Common.SideEffects: {TargetProperties: [
-        'in/paid',
-        'in/worked',
-        'in/netProfit'
-    ]}
+    quickEditFinance @Common.SideEffects: {
+        TargetProperties: [
+            'in/paid',
+            'in/worked',
+            'in/netProfit',
+            // Указываем, что нужно обновить суммы в шапке родительской позиции
+            'in/position/totalPaid',
+            'in/position/totalWorked',
+            'in/position/totalNetProfit'
+        ],
+        // Опционально дергаем всю таблицу финансов, чтобы график точно считал свежие данные
+        TargetEntities: [
+            'in/position/monthlyFinance'
+        ]
+    }
 };
 
 annotate service.Projects with {
