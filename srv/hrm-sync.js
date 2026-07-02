@@ -157,7 +157,7 @@ async function syncEmployees() {
       
       page++;
       if (page < totalPages) {
-        await delay(1000);
+        await delay(100);
       }
     }
 
@@ -181,7 +181,16 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, 
       
       const jobTitleId = emp.employeeAdditionalInfo?.jobTitleId;
       const jobTitleName = jobTitlesMap[jobTitleId] || "";
-      const isManagerRole = jobTitleName.toLowerCase().includes("manager");
+      
+      // Нормализуем название (например, "Project Manager" превратится в "PROJECT_MANAGER")
+      const normalizedTitle = jobTitleName.toUpperCase().replace(/\s+/g, '_');
+
+      // Списки ролей в точности как в твоем auth.js
+      const pmRoles = ['PROJECT_MANAGER', 'DELIVERY_MANAGER', 'PROJECT_COORDINATOR', 'HEAD_OF_PMO'];
+      const rmRoles = ['RESOURCE_MANAGER', 'ASSISTANT_RESOURCE_MANAGER', 'HEAD_OF_RMS', 'STAFFING_COORDINATOR'];
+
+      const isPM = pmRoles.includes(normalizedTitle);
+      const isRM = rmRoles.includes(normalizedTitle);
 
       // 1. Извлекаем Грейд
       const gradeId = emp.professionalLevelId;
@@ -203,7 +212,8 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, 
         lifecycleStatus: emp.lifecycleStatus,
         location: locationName,
         cost: 0,
-        isManager: isManagerRole,
+        isProjectManager: isPM,
+        isRecourceManaer: isRM,
         grade: gradeName, // Новое поле
         department: departmentName // Новое поле
       };

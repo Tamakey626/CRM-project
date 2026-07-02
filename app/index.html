@@ -9,6 +9,7 @@
     <script>
         window["sap-ushell-config"] = {
             defaultRenderer: "fiori2",
+            // Описание самого приложения (маршрутизация)
             applications: {
                 "projectmanager-display": {
                     title: "Project Management",
@@ -33,11 +34,107 @@
         data-sap-ui-frameOptions="allow">
     </script>
 
+    <script src="https://cdn.jsdelivr.net/npm/keycloak-js@23.0.0/dist/keycloak.min.js"></script>
+
     <script>
-        sap.ui.getCore().attachInit(function() {
-            sap.ushell.Container.createRenderer().placeAt("content");
+        // 2. Инициализируем настройки из гайда
+        var keycloak = new Keycloak({
+            url: 'https://hrm-stage.inno.ws/auth',
+            realm: 'innowise-group',
+            clientId: 'innowise-group'
         });
+
+        var origFetch = window.fetch;
+        window.fetch = async function (resource, options) {
+            if (keycloak && keycloak.authenticated) {
+                try {
+                    await keycloak.updateToken(30);
+                    options = options || {};
+                    
+                    // SAP UI5 может использовать объект Headers или обычный словарь
+                    if (options.headers instanceof Headers) {
+                        options.headers.set('Authorization', 'Bearer ' + keycloak.token);
+                    } else {
+                        options.headers = options.headers || {};
+                        options.headers['Authorization'] = 'Bearer ' + keycloak.token;
+                    }
+                } catch (e) {
+                    console.error('Failed to refresh token', e);
+                }
+            }
+            return origFetch.call(this, resource, options);
+        };
+
+        // 3.1 Умный перехватчик XHR-запросов (на всякий случай)
+        var origOpen = XMLHttpRequest.prototype.open;
+        var origSend = XMLHttpRequest.prototype.send;
+
+        XMLHttpRequest.prototype.open = function(method, url) {
+            this._url = url;
+            origOpen.apply(this, arguments);
+        };
+
+        XMLHttpRequest.prototype.send = function() {
+            if (keycloak && keycloak.authenticated && keycloak.token) {
+                if (this._url && typeof this._url === 'string' && !this._url.includes('/auth/realms')) {
+                    this.setRequestHeader('Authorization', 'Bearer ' + keycloak.token);
+                }
+            }
+            origSend.apply(this, arguments);
+        };
+
+        // 4. Запускаем логин ПЕРЕД тем, как отрисовать интерфейс SAP
+        keycloak.init({ onLoad: 'check-sso' }).then(function(authenticated) {
+            if (!authenticated) {
+                keycloak.login({ redirectUri: window.location.origin });
+            } else {
+                sap.ui.getCore().attachInit(function() {
+                    
+                    sap.ushell.Container.getServiceAsync("UserInfo").then(function(UserInfoService) {
+                        var user = UserInfoService.getUser();
+                        var tokenData = keycloak.tokenParsed || keycloak.idTokenParsed || {};
+                        console.log("🔐 Найденные данные:", tokenData);
+                        
+                        var fullName = tokenData.name || tokenData.preferred_username || "Мой Профиль";
+                        var email = tokenData.email || "";
+                        
+                        var firstName = tokenData.given_name || fullName.split(' ')[0] || "Мой";
+                        var lastName = tokenData.family_name || fullName.split(' ')[1] || "Профиль";
+                        var initials = (firstName.charAt(0) + lastName.charAt(0)).toUpperCase();
+                        
+                        user.getFullName = function() { return fullName; };
+                        user.getFirstName = function() { return firstName; };
+                        user.getLastName = function() { return lastName; };
+                        user.getEmail = function() { return email; };
+                        user.getInitials = function() { return initials; };
+!                       
+                        sap.ushell.Container.createRenderer().placeAt("content");
+
+                    }).catch(function(e) {
+                        console.error("Не удалось обновить профиль Fiori:", e);
+                        sap.ushell.Container.createRenderer().placeAt("content");
+                    });
+                });
+            }
+        }).catch(function() {
+            alert('Ошибка подключения к серверу авторизации Keycloak');
+        });
+
+        // Прямой запуск Fiori для Mocked-юзеров
+        // sap.ui.getCore().attachInit(function() {
+        //     sap.ushell.Container.createRenderer().placeAt("content");
+        // });
     </script>
+
+    <style>
+        .sapUshellDashboardGroupsContainerItem:not(:first-child) {
+            display: none !important;
+        }
+        
+        .sapUshellAnchorItem:not(:first-child) {
+            display: none !important;
+        }
+    </style>
 </head>
 
 <body class="sapUiBody" id="content" style="height:100%; overflow:hidden;">

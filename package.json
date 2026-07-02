@@ -9,9 +9,12 @@
     "@sap/cds": "^8",
     "@sap/xssec": "^4.13.0",
     "express": "^4",
+    "googleapis": "^173.0.0",
+    "jsonwebtoken": "^9.0.3",
     "jwks-rsa": "^4.0.1",
     "passport": "^0.7.0",
-    "passport-jwt": "^4.0.1"
+    "passport-jwt": "^4.0.1",
+    "socket.io": "^4.8.3"
   },
   "devDependencies": {
     "@cap-js/cds-types": "^0.10.0",
@@ -29,20 +32,8 @@
     "requires": {
       "db": "sqlite",
       "auth": {
-        "kind": "mocked",
-        "users": {
-          "alice": {
-            "roles": [
-              "ProjectManager",
-              "ResourceManager"
-            ]
-          },
-          "bob": {
-            "roles": [
-              "ResourceManager"
-            ]
-          }
-        }
+        "kind": "custom",
+        "impl": "./srv/auth.js"
       },
       "HRM_API": {
         "kind": "rest",

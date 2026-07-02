@@ -12,7 +12,13 @@ entity Projects : managed {
     startDate       : Date @title : 'Start Date';
     endDate         : Date @title : 'End Date';
     status          : String enum { Draft; RequestSent; TeamFormed; Active } default 'Draft';
+    googleSheetLink : String @title : 'Google Sheet URL';
+    isAutoParser    : Boolean default true @title : 'Automatic Parser';
     positions       : Composition of  many Positions on positions.project = $self;
+    virtual usedBudget     : Decimal(15,2);
+    virtual totalPaid      : Decimal(15,2);
+    virtual totalWorked    : Decimal(15,2);
+    virtual totalNetProfit : Decimal(15,2);
 }
 
 entity Positions : managed {
@@ -24,8 +30,12 @@ entity Positions : managed {
     grade           : String @title : 'Grade';
     status          : String enum { Open; Filled } default 'Open';
     project         : Association to Projects;
+    parserCell      : String @title : 'Parser Cell';
     candidates      : Composition of many Candidates on candidates.position = $self;
     monthlyFinance  : Composition of many PositionMonthlyFinance on monthlyFinance.position = $self;
+    virtual totalPaid      : Decimal(15,2);
+    virtual totalWorked    : Decimal(15,2);
+    virtual totalNetProfit : Decimal(15,2);
 }
 
 entity PositionMonthlyFinance : managed {
@@ -56,7 +66,8 @@ entity Employees : managed {
     lifecycleStatus : String;
     cost            : Decimal(15, 2);
     location        : String;
-    isManager       : Boolean default false;
+    isProjectManager  : Boolean default false;
+    isResourceManager : Boolean default false;
     department       : String;
     grade           : String;
 }

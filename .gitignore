@@ -12,6 +12,7 @@ default-*.json
 gen/
 node_modules/
 target/
+secrets/
 
 # Web IDE, App Studio
 .che/

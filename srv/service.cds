@@ -1,11 +1,13 @@
 using { my.hrms as my } from '../db/schema';
 
-@requires: ['ProjectManager', 'ResourceManager']
+@requires: ['Admin', 'Observer', 'ProjectManager', 'ResourceManager']
 service HRService {
     
     @odata.draft.enabled
     @restrict: [
-        { grant: '*', to: 'ProjectManager', where: 'createdBy = $user' },
+        { grant: '*', to: 'Admin' },
+        { grant: 'READ', to: 'Observer' },
+        { grant: '*', to: 'ProjectManager', where: 'ownerEmail = $user' },
         { 
             grant: [ 'READ', 'UPDATE' ], 
             to: 'ResourceManager', 
@@ -21,10 +23,6 @@ service HRService {
             when status = 'Active' then 3
             else 1
         end as criticality : Integer,
-        virtual 0 as usedBudget        : Decimal(15,2),
-        virtual null as totalPaid       : Decimal(15,2),
-        virtual null as totalWorked     : Decimal(15,2),
-        virtual null as totalNetProfit  : Decimal(15,2),
         (status = 'Draft') as isSendRequestEnabled : Boolean,
         (status = 'TeamFormed') as isStartProjectEnabled : Boolean,
         projectCandidates: Association to many ProjectCandidates
@@ -49,7 +47,7 @@ service HRService {
                 Common.Text: responsible,
                 Common.ValueList: {
                     Label: 'Select RM',
-                    CollectionPath: 'Managers',
+                    CollectionPath: 'ResourceManagers',
                     Parameters: [
                         { $Type: 'Common.ValueListParameterInOut', LocalDataProperty: responsible, ValueListProperty: 'email' },
                         { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'fullName' },
@@ -58,21 +56,21 @@ service HRService {
                 }
             ),
             stack: String @title: 'Tech Stack',
-            grade: String @title: 'Grade'
+            grade: String @title: 'Grade',
+            parserCell: String @title: 'Positions Cell'
         );
     };
 
     // --- ИСПРАВЛЕННЫЕ ПРАВА ДЛЯ ПОЗИЦИЙ ---
     @cds.redirection.target
     @restrict: [
-        { grant: '*', to: 'ProjectManager', where: 'project.createdBy = $user' },
+        { grant: '*', to: 'Admin' },
+        { grant: 'READ', to: 'Observer' },
+        { grant: '*', to: 'ProjectManager', where: 'project.ownerEmail = $user' },
         { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: 'responsible = $user' }
     ]
     entity Positions as projection on my.Positions {
         *,
-        virtual null as totalPaid       : Decimal(15,2),
-        virtual null as totalWorked     : Decimal(15,2),
-        virtual null as totalNetProfit  : Decimal(15,2)
     } actions {
         @cds.odata.bindingparameter.name: 'in'
         @Core.OperationAvailable: true
@@ -97,8 +95,10 @@ service HRService {
     // --- НАША НОВАЯ СУЩНОСТЬ В СЕРВИСЕ С ПРАВИЛЬНЫМИ ПУТЯМИ ПРАВ ---
     @cds.redirection.target
     @restrict: [
-        { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
-        { grant: '*', to: 'ResourceManager', where: 'position.responsible = $user' }
+        { grant: '*', to: 'Admin' },
+        { grant: 'READ', to: 'Observer' },
+        { grant: '*', to: 'ProjectManager', where: 'position.project.ownerEmail = $user' },
+        { grant: 'READ', to: 'ResourceManager', where: 'position.responsible = $user' }
     ]
     entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance actions{
         @Core.OperationAvailable: true
@@ -112,7 +112,9 @@ service HRService {
 
     @cds.redirection.target
     @restrict: [
-        { grant: '*', to: 'ProjectManager', where: 'position.project.createdBy = $user' },
+        { grant: '*', to: 'Admin' },
+        { grant: 'READ', to: 'Observer' },
+        { grant: '*', to: 'ProjectManager', where: 'position.project.ownerEmail = $user' },
         { grant: '*', to: 'ResourceManager', where: 'position.responsible = $user' }
     ]
     entity Candidates as projection on my.Candidates{
@@ -140,15 +142,17 @@ service HRService {
         lastName || ' ' || firstName as fullName : String
     }where lifecycleStatus = 'ACTUAL';
 
-    @readonly entity Managers as projection on my.Employees{
+    @readonly entity ProjectManagers as projection on my.Employees {
         *, 
         lastName || ' ' || firstName as fullName : String
-    }where isManager = true;
+    } where isProjectManager = true;
 
+    @readonly entity ResourceManagers as projection on my.Employees {
+        *, 
+        lastName || ' ' || firstName as fullName : String
+    } where isResourceManager = true;
     @readonly entity Locations as projection on my.Locations;
 
-    // --- ДАШБОРД: ВСЕ ОТКРЫТЫЕ ПОЗИЦИИ (без кандидатов) ---
-    // Flat view of candidates with project info — for direct navigation from Projects
     @readonly entity ProjectCandidates as select from my.Candidates {
         ID,
         status,

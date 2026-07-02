@@ -16,6 +16,7 @@ sap.ui.define([
                     "financeModel"
                 );
             },
+            
             routing: {
                 onAfterBinding: function (oBindingContext) {
                     if (!oBindingContext) return;
@@ -27,6 +28,35 @@ sap.ui.define([
                     }.bind(this)).catch(function (err) {
                         console.error("[FinanceChart] context error:", err);
                     });
+
+                    // 2. ОТСЛЕЖИВАНИЕ РЕАЛЬНЫХ ОБНОВЛЕНИЙ ПОСЛЕ QUICK EDIT
+                    if (!this._oFinanceWatchBinding) {
+                        // Создаем биндинг на свойство, которое меняется при Quick Edit
+                        this._oFinanceWatchBinding = this.base.getView().getModel().bindProperty("totalPaid");
+                        
+                        this._oFinanceWatchBinding.attachChange(function () {
+                            var oCtx = this._oFinanceWatchBinding.getContext();
+                            if (!oCtx) return;
+
+                            var sCurrentPath = oCtx.getPath();
+                            
+                            // Если мы просто перешли на другую позицию, игнорируем (отработает requestObject)
+                            if (sCurrentPath !== this._sLastProcessedPath) {
+                                this._sLastProcessedPath = sCurrentPath;
+                                return; 
+                            }
+
+                            // Если путь совпадает, значит мы никуда не уходили, данные изменились прямо тут
+                            var sCurrentId = oCtx.getProperty("ID");
+                            if (sCurrentId) {
+                                console.log("[PositionPage] Суммы обновлены через Quick Edit, перерисовываем график...");
+                                this._loadFinanceData(sCurrentId);
+                            }
+                        }.bind(this));
+                    }
+
+                    // При каждом заходе скармливаем биндингу актуальный контекст
+                    this._oFinanceWatchBinding.setContext(oBindingContext);
                 }
             }
         },
