@@ -19,6 +19,8 @@ entity Projects : managed {
     virtual totalPaid      : Decimal(15,2);
     virtual totalWorked    : Decimal(15,2);
     virtual totalNetProfit : Decimal(15,2);
+    virtual profitCoefficient : Decimal(5,2);
+
 }
 
 entity Positions : managed {

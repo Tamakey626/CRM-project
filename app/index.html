@@ -16,7 +16,7 @@
                     description: "Система управления проектами",
                     additionalInformation: "SAPUI5.Component=projectmanager",
                     applicationType: "URL",
-                    url: "./projectmanager/webapp/" 
+                    url: "/projectmanager/webapp/" 
                 }
             }
         };
@@ -44,26 +44,31 @@
             clientId: 'innowise-group'
         });
 
-        var origFetch = window.fetch;
-        window.fetch = async function (resource, options) {
-            if (keycloak && keycloak.authenticated) {
-                try {
-                    await keycloak.updateToken(30);
-                    options = options || {};
-                    
-                    // SAP UI5 может использовать объект Headers или обычный словарь
-                    if (options.headers instanceof Headers) {
-                        options.headers.set('Authorization', 'Bearer ' + keycloak.token);
-                    } else {
-                        options.headers = options.headers || {};
-                        options.headers['Authorization'] = 'Bearer ' + keycloak.token;
-                    }
-                } catch (e) {
-                    console.error('Failed to refresh token', e);
-                }
+    var origFetch = window.fetch;
+    window.fetch = async function (resource, options) {
+    options = options || {};
+    options.headers = options.headers || {};
+
+    if (keycloak && keycloak.authenticated && keycloak.token) {
+        const tokenExp = keycloak.tokenParsed.exp * 1000;
+        const timeSkew = keycloak.timeSkew * 1000;
+        const minValidity = 30 * 1000; // 30 seconds
+        if (Date.now() - timeSkew + minValidity > tokenExp) {
+            try {
+                // Only blocks the network line when a real refresh is required!
+                await keycloak.updateToken(30); 
+            } catch (e) {
+                console.error('Failed to refresh token', e);
             }
-            return origFetch.call(this, resource, options);
-        };
+        }
+        if (options.headers instanceof Headers) {
+            options.headers.set('Authorization', 'Bearer ' + keycloak.token);
+        } else {
+            options.headers['Authorization'] = 'Bearer ' + keycloak.token;
+        }
+    }
+    return origFetch.call(this, resource, options);
+};
 
         // 3.1 Умный перехватчик XHR-запросов (на всякий случай)
         var origOpen = XMLHttpRequest.prototype.open;

@@ -81,10 +81,16 @@ annotate service.Projects with @(
         }
     ],
 
-    UI.HeaderFacets              : [{
+    UI.HeaderFacets              : [
+    {
         $Type : 'UI.ReferenceFacet',
         Target: '@UI.DataPoint#Status'
-    }],
+    },
+    {
+        $Type: 'UI.ReferenceFacet',
+        Target: '@UI.DataPoint#Profitability', // 🚀 Renders as a beautiful status KPI badge!
+    }
+    ],
     UI.DataPoint #Status         : {
         Value      : status,
         Title      : 'Current Status',
@@ -171,6 +177,19 @@ annotate service.Projects with @(
         }
     ]}
 );
+annotate service.Projects with @(
+    UI.DataPoint #Profitability: {
+        Value: profitCoefficient,
+        Title: 'Profitability Coefficient (ROI)',
+        TargetValue: 1.00, 
+        CriticalityCalculation: {
+            $Type: 'UI.CriticalityCalculationType',
+            ImprovementDirection: #Maximize,
+            DeviationRangeLowValue: 0.20, 
+            ToleranceRangeLowValue: 0.00  
+        }
+    }
+);
 
 // --- НАСТРОЙКИ ПОЗИЦИЙ ---
 annotate service.Positions with @(
@@ -216,7 +235,7 @@ annotate service.Positions with @(
         {
             $Type : 'UI.ReferenceFacet',
             Label : 'Financial Allocation Map',
-            Target: 'monthlyFinance/@UI.LineItem'
+            Target: 'monthlyFinance/@UI.PresentationVariant'
         },
         {
             $Type : 'UI.ReferenceFacet',
@@ -458,6 +477,21 @@ annotate service.PositionMonthlyFinance with @(UI.LineItem: [
     }
 ]);
 
+annotate service.PositionMonthlyFinance with @(
+    Capabilities.InsertRestrictions: {Insertable: false},
+    Capabilities.DeleteRestrictions: {Deletable: false},
+    UI.PresentationVariant: {
+        SortOrder : [
+            {
+                $Type : 'Common.SortOrderType',
+                Property : month,
+                Descending : false 
+            }
+        ],
+        Visualizations : ['@UI.LineItem']
+    }
+);
+
 // Блокируем ручное создание строк периодов на UI, так как они создаются бэкендом
 annotate service.PositionMonthlyFinance with @(
     Capabilities.InsertRestrictions: {Insertable: false},
@@ -561,6 +595,19 @@ annotate service.Projects with {
         }]
     })
 };
+annotate service.Projects with @(
+    UI.DataPoint #Profitability: {
+        Value: profitCoefficient,
+        Title: 'Profitability Coefficient (ROI)',
+        TargetValue: 1.00, // Benchmark target (100% return)
+        CriticalityCalculation: {
+            $Type: 'UI.CriticalityCalculationType',
+            ImprovementDirection: #Maximize,
+            DeviationRangeLowValue: 0.20, // Anything below 0.20 turns Yellow
+            ToleranceRangeLowValue: 0.00  // Anything below 0.00 turns Red (Loss)
+        }
+    }
+);
 
 annotate service.Candidates with @(Common.SideEffects #CandidateChanged: {
     SourceProperties: [

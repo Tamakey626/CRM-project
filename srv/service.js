@@ -214,18 +214,22 @@ const hrServiceHandler = (srv) => {
 
   srv.after("READ", ["Positions", "Positions.drafts"], async (data) => {
     const positions = Array.isArray(data) ? data : [data];
-    for (const pos of positions) {
-      if (!pos.ID) continue;
-      const finance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: pos.ID });
+    const posIds = positions.map(p => p.ID).filter(Boolean);
+    if (posIds.length > 0) {
+      const allFinance = await SELECT.from(PositionMonthlyFinance)
+                                     .where({ position_ID: { in: posIds } });
 
-      const calcPaid = finance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
-      const calcWorked = finance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
-      const calcNetProfit = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
-
-      // ПРЕВРАЩАЕМ В СТРОКИ
-      pos.totalPaid = calcPaid.toFixed(2);
-      pos.totalWorked = calcWorked.toFixed(2);
-      pos.totalNetProfit = calcNetProfit.toFixed(2);
+      const financeByPosition = Object.groupBy(allFinance, f => f.position_ID);
+      for (const pos of positions) {
+        if (!pos.ID) continue;
+        const finance = financeByPosition[pos.ID] || []
+        const calcPaid = finance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
+        const calcWorked = finance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
+        const calcNetProfit = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
+        pos.totalPaid = parseFloat(calcPaid.toFixed(2));
+        pos.totalWorked = parseFloat(calcWorked.toFixed(2));
+        pos.totalNetProfit = parseFloat(calcNetProfit.toFixed(2));
+      }
     }
   });
 
@@ -235,6 +239,13 @@ const hrServiceHandler = (srv) => {
   // ДОБАВЛЕН МАССИВ С .drafts:
   srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
+    for (const project of projects) {
+      project.usedBudget = 0;
+      project.totalPaid = 0;
+      project.totalWorked = 0;
+      project.totalNetProfit = 0;
+      project.profitCoefficient = 0.00;
+    }
     const projectIds = projects.map(p => p.ID).filter(Boolean);
     if (projectIds.length === 0) return;
 
@@ -297,10 +308,16 @@ const hrServiceHandler = (srv) => {
         }
 
         // Записываем строковые значения для UI
-        project.usedBudget = calcUsedBudget.toFixed(2);
-        project.totalPaid = calcTotalPaid.toFixed(2);
-        project.totalWorked = calcTotalWorked.toFixed(2);
-        project.totalNetProfit = calcTotalNetProfit.toFixed(2);
+        project.usedBudget = parseFloat(calcUsedBudget.toFixed(2));
+        project.totalPaid = parseFloat(calcTotalPaid.toFixed(2));
+        project.totalWorked = parseFloat(calcTotalWorked.toFixed(2));
+        project.totalNetProfit = parseFloat(calcTotalNetProfit.toFixed(2));
+        if (calcTotalWorked > 0) {
+          project.profitCoefficient = parseFloat((calcTotalNetProfit / calcTotalWorked).toFixed(2));
+        } else {
+          project.profitCoefficient = 0.00;
+        }
+        console.log(project);
       }
     }
   });
