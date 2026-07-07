@@ -391,17 +391,19 @@ const hrServiceHandler = (srv) => {
 
   srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
-
     const candidate = await SELECT.one
       .from(Candidates)
       .columns("position_ID")
       .where({ ID: candidateId });
     if (!candidate) return req.error(404, "Candidate not found");
-
     const pos = await SELECT.one
       .from(Positions)
-      .columns("project_ID")
+      .columns("project_ID","status")
       .where({ ID: candidate.position_ID });
+    console.log("pos",pos)
+    if(pos.status==="Filled"){
+      req.reject(400,"This position is already filled")
+    }
     const projectId = pos ? pos.project_ID : null;
 
     await UPDATE(Candidates)
@@ -410,6 +412,12 @@ const hrServiceHandler = (srv) => {
     await UPDATE(Positions)
       .set({ status: "Filled" })
       .where({ ID: candidate.position_ID });
+
+    await UPDATE(Candidates).set({ status: "Rejected" }).where({
+      position_ID: candidate.position_ID,
+      status: "Proposed",
+      ID: { "<>": candidateId },
+    });
 
     if (projectId) {
       const allPositions = await SELECT.from(Positions).where({

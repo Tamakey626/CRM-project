@@ -289,8 +289,63 @@ annotate service.Positions with @(
         }
     ]}
 );
+annotate service.Candidates with actions {
+    approve         @(Common.SideEffects: {
+        TargetProperties: [
+            'in/status',
+            'in/criticality',
+            'in/isActionEnabled'   
+        ],
+        TargetEntities: [
+            'in/position',          
+            'in/position/project',
+            'in/position/candidates'
+        ]
+    });
 
-// --- НАСТРОЙКИ КАНДИДАТОВ ---
+    rejectCandidate @(Common.SideEffects: {
+        TargetProperties: [
+            'in/status',
+            'in/criticality',
+            'in/rejectReason',
+            'in/isActionEnabled'  
+        ],
+        TargetEntities: [
+            'in/position',
+            'in/position/project',
+            'in/position/candidates'
+        ]
+    });
+};
+
+annotate service.Positions with @(
+    Common.SideEffects #RefreshCandidatesList: {
+        SourceEntities: [ candidates ],
+        TargetEntities: [ candidates, project ] 
+    }
+);
+// annotate service.Candidates with actions {
+    
+//     approve @( Core.OperationAvailable : {
+//         $edmJson: {
+//             $And: [
+//                 { $Eq: [ { $Path: 'status' }, 'Proposed' ] },
+//                 { $Ne: [ { $Path: 'position/status' }, 'Filled' ] }
+//             ]
+//         }
+//     } );
+
+//     rejectCandidate @( Core.OperationAvailable : {
+//         $edmJson: {
+//             $And: [
+//                 { $Eq: [ { $Path: 'status' }, 'Proposed' ] },
+//                 { $Ne: [ { $Path: 'position/status' }, 'Filled' ] }
+//             ]
+//         }
+//     } );
+    
+// };
+
 annotate service.Candidates with @(
     UI.CreateHidden              : true,
     UI.LineItem                  : [
@@ -387,6 +442,7 @@ annotate service.Candidates with @(
     ],
 
     UI.FieldGroup #CandidateMain : {Data: [
+        
         {
             Value: cost,
             Label: 'Cost'
@@ -507,25 +563,9 @@ annotate service.Projects with actions {
     ]});
 };
 
-annotate service.Candidates with actions {
-    approve         @(Common.SideEffects: {TargetProperties: [
-        'in/status',
-        'in/criticality',
-        'in/isActionEnabled',
-        'in/position_ID'
-    ]});
-    rejectCandidate @(Common.SideEffects: {TargetProperties: [
-        'in/status',
-        'in/criticality',
-        'in/isActionEnabled',
-        'in/rejectReason'
-    ]});
-};
 
-annotate service.Candidates actions {
-    approve         @Common.SideEffects: {TargetEntities: ['in/position/project']};
-    rejectCandidate @Common.SideEffects: {TargetEntities: ['in/position/project']};
-};
+
+
 
 annotate service.Positions with actions {
     addCandidate @(Common.SideEffects: {TargetEntities: ['in/candidates']});

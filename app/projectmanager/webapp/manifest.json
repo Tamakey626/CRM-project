@@ -182,6 +182,13 @@
                   }
                 }
               },
+              "controlConfiguration": {
+                "candidates/@com.sap.vocabularies.UI.v1.LineItem": {
+                  "tableSettings": {
+                    "selectionMode": "Single"
+                  }
+                }
+              },
               "content": {
                 "body": {
                   "sections": {

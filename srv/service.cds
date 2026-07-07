@@ -125,14 +125,18 @@ service HRService {
             else 2
         end as criticality : Integer,
 
-        (status = 'Proposed') as isActionEnabled : Boolean
-    } actions {
+        cast(case 
+            when position.status  != 'Filled' then true 
+            else false 
+        end as Boolean) as isActionEnabled : Boolean
+
+      }
+      
+        actions {
         @Core.OperationAvailable: in.isActionEnabled
-        @cds.odata.bindingparameter.name: 'in'
         action approve();
 
         @Core.OperationAvailable: in.isActionEnabled
-        @cds.odata.bindingparameter.name: 'in'
         action rejectCandidate(reason: String @title: 'Rejection reason');
     };
 
