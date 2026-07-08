@@ -1,12 +1,14 @@
 {
-  "name": "staff-app-v2",
+  "name": "outsource-staff-manager",
   "version": "1.0.0",
   "description": "A simple CAP project.",
   "repository": "<Add your repository here>",
   "license": "UNLICENSED",
   "private": true,
   "dependencies": {
+    "@cap-js/postgres": "^1.11.0",
     "@sap/cds": "^8",
+    "@sap/cds-dk": "^8",
     "@sap/xssec": "^4.13.0",
     "express": "^4",
     "googleapis": "^173.0.0",
@@ -23,14 +25,16 @@
     "@sap/xssec": "^4"
   },
   "scripts": {
-    "start": "cds-serve"
+    "start": "cds deploy && cds-serve"
   },
   "cds": {
     "fiori": {
       "lean": true
     },
     "requires": {
-      "db": "sqlite",
+      "db": {
+        "kind": "postgres"
+      },
       "auth": {
         "kind": "custom",
         "impl": "./srv/auth.js"

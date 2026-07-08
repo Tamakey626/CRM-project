@@ -1,15 +1,15 @@
-FROM node:20-slim
+FROM node:22-bookworm-slim
 
 WORKDIR /usr/src/app
 
-COPY package*.json ./
+RUN chown -R node:node /usr/src/app
+USER node
 
-RUN npm ci --omit=dev
+COPY --chown=node:node package*.json ./
+RUN npm ci --omit=dev --legacy-peer-deps
 
-COPY . .
+COPY --chown=node:node . .
 
 EXPOSE 4004
 
-USER node
-
-CMD [ "npm", "start" ]
+CMD [ "npm", "run", "start" ]
