@@ -71,9 +71,13 @@ service HRService {
     ]
     entity Positions as projection on my.Positions {
         *,
+        cast(case 
+            when status  != 'Filled' then true 
+            else false 
+        end as Boolean) as isActionEnabled : Boolean
     } actions {
         @cds.odata.bindingparameter.name: 'in'
-        @Core.OperationAvailable: true
+        @Core.OperationAvailable: isActionEnabled 
         action addCandidate(
             employee_ID: Integer @title: 'Candidate Name' @(
                 Common.ValueList: {

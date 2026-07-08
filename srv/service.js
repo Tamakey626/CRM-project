@@ -510,7 +510,17 @@ const hrServiceHandler = (srv) => {
   srv.on("addCandidate", async (req) => {
     const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost, startDate, endDate } = req.data;
-
+    //Проверка на повторное добавление 
+    const {status} = await SELECT.one.from(Positions).columns("status").where({ID:positionId})
+    //Проверка статуса
+    if(status==="Filled"){
+      req.reject(422,"Position is already filled")
+    }
+    
+    const existsInCandidates = await SELECT.one.from(Candidates).columns("ID").where({position_ID:positionId,employee_ID:employee_ID})
+    if(existsInCandidates ){
+      req.reject(422,"This employee is already assigened as a candidate")
+    }
     if (!employee_ID || !cost || cost <= 0) {
       return req.error(
         400,

@@ -177,6 +177,19 @@ annotate service.Projects with @(
         }
     ]}
 );
+annotate service.Projects with actions {
+    sendRequest           @(Common.SideEffects: {TargetProperties: [
+        'in/status',
+        'in/criticality',
+        'in/isSendRequestEnabled'
+    ]});
+
+    startProject          @(Common.SideEffects: {TargetProperties: [
+        'in/status',
+        'in/criticality',
+        'in/isStartProjectEnabled'
+    ]});
+};
 annotate service.Projects with @(
     UI.DataPoint #Profitability: {
         Value: profitCoefficient,
