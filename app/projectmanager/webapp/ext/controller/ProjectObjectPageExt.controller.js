@@ -71,7 +71,10 @@ sap.ui.define([
                     }
 
                     // При каждом onAfterBinding просто скармливаем биндингу актуальный контекст
-                    this._oFinanceWatchBinding.setContext(oContext);
+                    // Перед эти мы должны проверить, что контекст,избегая ошибки цикоической навигации 
+                    if (oContext) {
+                        this._oFinanceWatchBinding.setContext(oContext);
+                    }
                 }
             }
         },
