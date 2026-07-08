@@ -402,7 +402,7 @@ const hrServiceHandler = (srv) => {
       .where({ ID: candidate.position_ID });
     console.log("pos",pos)
     if(pos.status==="Filled"){
-      req.reject(400,"This position is already filled")
+      return req.error(400,"This position is already filled")
     }
     const projectId = pos ? pos.project_ID : null;
 
@@ -514,12 +514,12 @@ const hrServiceHandler = (srv) => {
     const {status} = await SELECT.one.from(Positions).columns("status").where({ID:positionId})
     //Проверка статуса
     if(status==="Filled"){
-      req.reject(422,"Position is already filled")
+      return req.error(422,"Position is already filled")
     }
     
     const existsInCandidates = await SELECT.one.from(Candidates).columns("ID").where({position_ID:positionId,employee_ID:employee_ID})
     if(existsInCandidates ){
-      req.reject(422,"This employee is already assigened as a candidate")
+      return req.error(422,"This employee is already assigened as a candidate")
     }
     if (!employee_ID || !cost || cost <= 0) {
       return req.error(
