@@ -213,7 +213,7 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, 
         location: locationName,
         cost: 0,
         isProjectManager: isPM,
-        isRecourceManaer: isRM,
+        isResourceManager: isRM,
         grade: gradeName, // Новое поле
         department: departmentName // Новое поле
       };

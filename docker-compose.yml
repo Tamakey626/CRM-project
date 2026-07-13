@@ -1,0 +1,75 @@
+version: '3.8'
+
+networks:
+  osm-net:
+    driver: bridge
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: outsource-staff-manager-db
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - osm-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: outsource-staff-manager-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - CDS_REQUIRES_DB_KIND=postgres
+      - CDS_REQUIRES_DB_CREDENTIALS_HOST=db
+      - CDS_REQUIRES_DB_CREDENTIALS_PORT=5432
+      - CDS_REQUIRES_DB_CREDENTIALS_DATABASE=${POSTGRES_DB}
+      - CDS_REQUIRES_DB_CREDENTIALS_USER=${POSTGRES_USER}
+      - CDS_REQUIRES_DB_CREDENTIALS_PASSWORD=${POSTGRES_PASSWORD}
+      - CDS_REQUIRES_DB_POOL_MAX=100
+    networks:
+      - osm-net
+
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: outsource-staff-manager-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443" 
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    depends_on:
+      - app
+    networks:
+      - osm-net
+
+  certbot:
+    image: certbot/certbot
+    container_name: certbot-renewer
+    restart: unless-stopped
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+    networks:
+      - osm-net
+
+volumes:
+  pgdata:

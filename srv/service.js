@@ -8,7 +8,16 @@ const hrServiceHandler = (srv) => {
     srv.entities;
 
   // Запуск фоновой синхронизации со справочниками HRM
-  syncEmployees();
+  
+
+  cds.once('served',async()=>{
+    console.log('--- Database structures are fully ready. Starting HRM Sync... ---')
+    try {
+      await syncEmployees()
+    } catch (err) {
+      console.error('Initial background sync failed:', err)
+    }
+  })
 
   // ==========================================
   // ГЛОБАЛЬНАЯ ЗАЩИТА: Наблюдателям (Observer) запрещены ЛЮБЫЕ действия (Actions)
