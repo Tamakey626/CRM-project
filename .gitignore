@@ -13,6 +13,8 @@ gen/
 node_modules/
 target/
 secrets/
+certbot/
+*-google-credentials.json
 
 # Web IDE, App Studio
 .che/
