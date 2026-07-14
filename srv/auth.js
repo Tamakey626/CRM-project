@@ -99,7 +99,15 @@ module.exports = (req, res, next) => {
         const HACK_USERS = {
             'michael.labutin@innowise.com': ['Admin'],
             'eldar.bruverys@innowise.com': ['Admin'],
-            'uladzislau.pundalau@innowise.com': ['Admin']
+            'uladzislau.pundalau@innowise.com': ['Admin'],
+            'andrei.papou@innowise.com': ['Admin'],
+            'ilya.karaleu@innowise.com': ['Admin'],
+            'ksenia.gvozdeva@innowise.com': ['Admin'],
+            'yahor.senatarau@innowise.com': ['Admin'],
+            'lizaveta.loseva@innowise.com': ['Admin'],
+            'maksim.lebedzeu@innowise.com': ['Admin'],
+            'anton.oparienko@innowise.com': ['Admin']
+
         };
 
         if (HACK_USERS[userEmail]) {
