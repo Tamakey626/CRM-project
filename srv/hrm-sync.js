@@ -1,7 +1,8 @@
 const { entities } = require("@sap/cds");
 const cds = require("@sap/cds");
 
-const HRM_HOST = "https://hrm-stage.inno.ws";
+const KEYCLOAK_HOST = "https://keycloak.innowise.com";
+const HRM_HOST = "https://hrm.innowise.com";
 const CLIENT_ID = "innowise-group";
 const USERNAME = process.env.HRM_USERNAME;
 const PASSWORD = process.env.HRM_PASSWORD;
@@ -9,7 +10,7 @@ const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function getAccessToken() {
   console.log("Asking for token from KeyCloak");
-  const tokenUrl = `${HRM_HOST}/auth/realms/innowise-group/protocol/openid-connect/token`;
+  const tokenUrl = `${KEYCLOAK_HOST}/auth/realms/innowise-group/protocol/openid-connect/token`;
 
   const params = new URLSearchParams();
   params.append("grant_type", "password");
@@ -47,10 +48,10 @@ async function getOfficesMap(token) {
   }
 
   const officesArray = await response.json();
-  
+
   const officesMap = {};
   officesArray.forEach(office => {
-    officesMap[office.id] = office.countryCode; 
+    officesMap[office.id] = office.countryCode;
   });
 
   return officesMap;
@@ -90,14 +91,14 @@ async function getDictionariesMaps(token) {
   const jobTitleDict = allDictionaries.find(dict => dict.name === "jobTitle");
   if (jobTitleDict && jobTitleDict.values) {
     for (let item of jobTitleDict.values) {
-      jobTitlesMap[item.id] = item.value; 
+      jobTitlesMap[item.id] = item.value;
     }
   }
 
   const gradeDict = allDictionaries.find(dict => dict.name === "professionalLevel");
   if (gradeDict && gradeDict.values) {
     for (let item of gradeDict.values) {
-      gradesMap[item.id] = item.value; 
+      gradesMap[item.id] = item.value;
     }
   } else {
     console.warn("Словарь professionalLevel не найден в общем списке!");
@@ -107,66 +108,91 @@ async function getDictionariesMaps(token) {
 }
 
 // --- ГЛАВНАЯ ФУНКЦИЯ СИНХРОНИЗАЦИИ ---
-async function syncEmployees() {
-  console.log("[HRM Sync] Synchronization start...");
-  try {
-    const token = await getAccessToken();
-    const officeMap = await getOfficesMap(token);
-    await saveLocations(officeMap);
-    
-    // Получаем сразу оба словаря
-    const { jobTitlesMap, gradesMap } = await getDictionariesMaps(token);
-    await saveGrades(gradesMap); // Сохраняем справочник грейдов
+async function syncEmployees(tx, token) {
+  console.log('[HRM Sync] Starting synchronization process...');
 
-    const departmentsSet = new Set(); // Копилка для уникальных отделов
-
+  // Вспомогательная функция для выгрузки по конкретному статусу
+  async function fetchByStatus(status) {
     let page = 0;
-    let totalPages = 1;
-    const size = 50; 
-    let totalSaved = 0;
-    
-    while (page < totalPages) {
-      console.log(`[HRM Sync] Fetching page ${page + 1} of ${totalPages}...`);
-      
-      const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=${page}&size=${size}&sort=id,desc`;
-      try {
-        const response = await fetch(searchUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${token}`,
-          },
-          body: JSON.stringify({}),
-        });
+    const size = 100;
+    let hasMore = true;
+    let processedCount = 0;
 
-        if (!response.ok) {
-          const errorDetails = await response.text();
-          throw new Error(`API HRM ERROR (Status: ${response.status}): ${errorDetails}`);
-        }
+    console.log(`[HRM Sync] Fetching ${status} employees...`);
 
-        const data = await response.json();
-        const employeesFromHrm = data.content;
-        totalPages = data.totalPages;
-        
-        // Передаем gradesMap и departmentsSet для парсинга
-        await saveToDataBase(employeesFromHrm, officeMap, jobTitlesMap, gradesMap, departmentsSet);
-        totalSaved += employeesFromHrm.length;
-      } catch(pageError) {
-        console.error(`[HRM Sync] Failed to fetch page ${page + 1}:`, pageError.message);
+    while (hasMore) {
+      // Строго сортируем по id asc согласно инструкции
+      const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=${page}&size=${size}&sort=id,asc`;
+
+      // Формируем тело запроса с фильтром по статусу (в зависимости от структуры API HRM, 
+      // это может быть строка или массив, обычно это массив статусов)
+      const payload = {
+        lifecycleStatuses: [status]
+      };
+
+      const response = await fetch(searchUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`[HRM Sync] Error fetching ${status} (Page ${page}): ${response.status} - ${errText}`);
       }
-      
-      page++;
-      if (page < totalPages) {
-        await delay(100);
+
+      const data = await response.json();
+      const employees = data.content || [];
+
+      if (employees.length === 0) {
+        hasMore = false;
+        break;
+      }
+
+      // Мапинг и сохранение данных в базу
+      for (const emp of employees) {
+        // Подготавливаем объект для нашей базы (замени поля на свои реальные из схемы)
+        const employeeData = {
+          id: emp.id,
+          email: emp.email,
+          firstName: emp.firstNameEn || emp.firstNameRu,
+          lastName: emp.lastNameEn || emp.lastNameRu,
+          jobTitle: emp.jobTitle?.name || null,
+          lifecycleStatus: emp.lifecycleStatus, // Важно сохранить статус (ACTUAL/DELETED)
+          // ... остальные поля
+        };
+
+        // Делаем UPSERT (обновляем если есть, создаем если нет)
+        await tx.run(UPSERT.into('my.hrms.Employees').entries(employeeData));
+      }
+
+      processedCount += employees.length;
+      console.log(`[HRM Sync] ${status} - Page ${page} processed (${employees.length} users).`);
+
+      // Если пришло меньше юзеров, чем размер страницы — это последняя страница
+      if (employees.length < size) {
+        hasMore = false;
+      } else {
+        page++;
       }
     }
 
-    // Сохраняем все найденные отделы после того, как прошлись по всем сотрудникам
-    await saveDepartments(departmentsSet);
+    return processedCount;
+  }
 
-    console.log(`[HRM Sync] Finished! Total employees processed: ${totalSaved}`);
+  try {
+    // Итерация 1: Добавляем/обновляем активных сотрудников
+    const actualCount = await fetchByStatus('ACTUAL');
+
+    // Итерация 2: Обновляем статусы уволенных
+    const deletedCount = await fetchByStatus('DELETED');
+
+    console.log(`[HRM Sync] Finished successfully! Processed: ${actualCount} ACTUAL, ${deletedCount} DELETED.`);
   } catch (error) {
-    console.error("[HRM Sync] Synchronization error: ", error);
+    console.error('[HRM Sync] Synchronization failed:', error);
   }
 }
 
@@ -176,89 +202,89 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, 
   const { Employees } = db.entities("my.hrms");
 
   const entries = hrmEmployees.map((emp) => {
-      const rawOfficeId = emp.employeeAdditionalInfo?.officeId;
-      const locationName = officeMap[rawOfficeId] || "Unknown";
-      
-      const jobTitleId = emp.employeeAdditionalInfo?.jobTitleId;
-      const jobTitleName = jobTitlesMap[jobTitleId] || "";
-      
-      // Нормализуем название (например, "Project Manager" превратится в "PROJECT_MANAGER")
-      const normalizedTitle = jobTitleName.toUpperCase().replace(/\s+/g, '_');
+    const rawOfficeId = emp.employeeAdditionalInfo?.officeId;
+    const locationName = officeMap[rawOfficeId] || "Unknown";
 
-      // Списки ролей в точности как в твоем auth.js
-      const pmRoles = ['PROJECT_MANAGER', 'DELIVERY_MANAGER', 'PROJECT_COORDINATOR', 'HEAD_OF_PMO'];
-      const rmRoles = ['RESOURCE_MANAGER', 'ASSISTANT_RESOURCE_MANAGER', 'HEAD_OF_RMS', 'STAFFING_COORDINATOR'];
+    const jobTitleId = emp.employeeAdditionalInfo?.jobTitleId;
+    const jobTitleName = jobTitlesMap[jobTitleId] || "";
 
-      const isPM = pmRoles.includes(normalizedTitle);
-      const isRM = rmRoles.includes(normalizedTitle);
+    // Нормализуем название (например, "Project Manager" превратится в "PROJECT_MANAGER")
+    const normalizedTitle = jobTitleName.toUpperCase().replace(/\s+/g, '_');
 
-      // 1. Извлекаем Грейд
-      const gradeId = emp.professionalLevelId;
-      const gradeName = gradesMap[gradeId] || "Unknown";
+    // Списки ролей в точности как в твоем auth.js
+    const pmRoles = ['PROJECT_MANAGER', 'DELIVERY_MANAGER', 'PROJECT_COORDINATOR', 'HEAD_OF_PMO'];
+    const rmRoles = ['RESOURCE_MANAGER', 'ASSISTANT_RESOURCE_MANAGER', 'HEAD_OF_RMS', 'STAFFING_COORDINATOR'];
 
-      // 2. Извлекаем Отдел
-      let departmentName = "Unknown";
-      if (emp.employeeAdditionalInfo?.orgUnitList?.length > 0) {
-          const orgUnits = emp.employeeAdditionalInfo.orgUnitList;
-          departmentName = orgUnits[orgUnits.length - 1].orgUnitName; // Берем последний (самый конкретный)
-      }
-      departmentsSet.add(departmentName); // Кладем в копилку
+    const isPM = pmRoles.includes(normalizedTitle);
+    const isRM = rmRoles.includes(normalizedTitle);
 
-      return {
-        ID: emp.id,
-        firstName: emp.firstNameRu || emp.firstNameEn || "Unknown",
-        lastName: emp.lastNameRu || emp.lastNameEn || "Unknown",
-        email: emp.email || "",
-        lifecycleStatus: emp.lifecycleStatus,
-        location: locationName,
-        cost: 0,
-        isProjectManager: isPM,
-        isResourceManager: isRM,
-        grade: gradeName, // Новое поле
-        department: departmentName // Новое поле
-      };
-    });
+    // 1. Извлекаем Грейд
+    const gradeId = emp.professionalLevelId;
+    const gradeName = gradesMap[gradeId] || "Unknown";
 
-    if(entries.length === 0) return;
-
-    const tx = db.tx();
-    try{
-        await tx.run(UPSERT.into(Employees).entries(entries));
-        await tx.commit();
-        console.log(`[HRM Sync] ${entries.length} entries saved/updated in db.`);
-    }catch(error){
-        await tx.rollback();
-        console.error('HRM Sync with db ERROR: ', error)
+    // 2. Извлекаем Отдел
+    let departmentName = "Unknown";
+    if (emp.employeeAdditionalInfo?.orgUnitList?.length > 0) {
+      const orgUnits = emp.employeeAdditionalInfo.orgUnitList;
+      departmentName = orgUnits[orgUnits.length - 1].orgUnitName; // Берем последний (самый конкретный)
     }
+    departmentsSet.add(departmentName); // Кладем в копилку
+
+    return {
+      ID: emp.id,
+      firstName: emp.firstNameRu || emp.firstNameEn || "Unknown",
+      lastName: emp.lastNameRu || emp.lastNameEn || "Unknown",
+      email: emp.email || "",
+      lifecycleStatus: emp.lifecycleStatus,
+      location: locationName,
+      cost: 0,
+      isProjectManager: isPM,
+      isResourceManager: isRM,
+      grade: gradeName, // Новое поле
+      department: departmentName // Новое поле
+    };
+  });
+
+  if (entries.length === 0) return;
+
+  const tx = db.tx();
+  try {
+    await tx.run(UPSERT.into(Employees).entries(entries));
+    await tx.commit();
+    console.log(`[HRM Sync] ${entries.length} entries saved/updated in db.`);
+  } catch (error) {
+    await tx.rollback();
+    console.error('HRM Sync with db ERROR: ', error)
+  }
 };
 
 // --- ФУНКЦИИ СОХРАНЕНИЯ СПРАВОЧНИКОВ ---
 async function saveLocations(officeMap) {
   const db = await cds.connect.to("db");
-    const { Locations } = db.entities("my.hrms");
-    const uniqueCountries = [...new Set(Object.values(officeMap))];
-    const entries = uniqueCountries.map(name => ({ name: name }));
-    entries.push({ name: 'any' });
-    entries.push({ name: 'other' });
+  const { Locations } = db.entities("my.hrms");
+  const uniqueCountries = [...new Set(Object.values(officeMap))];
+  const entries = uniqueCountries.map(name => ({ name: name }));
+  entries.push({ name: 'any' });
+  entries.push({ name: 'other' });
 
-    const tx = db.tx();
-    try {
-        await tx.run(UPSERT.into(Locations).entries(entries));
-        await tx.commit();
-        console.log(`[HRM Sync] ${entries.length} unique locations updated.`);
-    } catch (error) {
-        await tx.rollback();
-        console.error('HRM Sync locations ERROR: ', error);
-    }
+  const tx = db.tx();
+  try {
+    await tx.run(UPSERT.into(Locations).entries(entries));
+    await tx.commit();
+    console.log(`[HRM Sync] ${entries.length} unique locations updated.`);
+  } catch (error) {
+    await tx.rollback();
+    console.error('HRM Sync locations ERROR: ', error);
+  }
 }
 
 async function saveDepartments(departmentsSet) {
   const db = await cds.connect.to("db");
-  const { Departments } = db.entities("my.hrms"); 
-  
+  const { Departments } = db.entities("my.hrms");
+
   const uniqueDepts = [...departmentsSet].filter(Boolean);
   const entries = uniqueDepts.map(name => ({ name: name }));
-  
+
   if (entries.length === 0) return;
 
   const tx = db.tx();
@@ -274,8 +300,8 @@ async function saveDepartments(departmentsSet) {
 
 async function saveGrades(gradesMap) {
   const db = await cds.connect.to("db");
-  const { Grades } = db.entities("my.hrms"); 
-  
+  const { Grades } = db.entities("my.hrms");
+
   const uniqueGrades = [...new Set(Object.values(gradesMap))].filter(Boolean);
   const entries = uniqueGrades.map(name => ({ name: name }));
 

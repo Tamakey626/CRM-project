@@ -4,7 +4,7 @@ const jwksClient = require("jwks-rsa");
 
 // Подключаемся к Keycloak для проверки подписи
 const client = jwksClient({
-  jwksUri: "https://hrm-stage.inno.ws/auth/realms/innowise-group/protocol/openid-connect/certs"
+  jwksUri: "https://keycloak.innowise.com/auth/realms/innowise-group/protocol/openid-connect/certs"
 });
 
 function getKey(header, callback) {
