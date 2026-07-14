@@ -42,7 +42,7 @@
       "HRM_API": {
         "kind": "rest",
         "credentials": {
-          "url": "https://hrm-stage.inno.ws"
+          "url": "https://hrm.innowise.com"
         }
       }
     }
