@@ -121,7 +121,7 @@ async function syncEmployees() {
     const { jobTitlesMap, gradesMap } = await getDictionariesMaps(token);
     const departmentsSet = new Set();
 
-    const allEmployees = []; // Сюда соберем всех пользователей перед сохранением
+    const allEmployeesMap = new Map(); 
 
     // Вспомогательная функция для выгрузки по конкретному статусу
     async function fetchByStatus(status) {
@@ -157,7 +157,9 @@ async function syncEmployees() {
         const employees = data.content || [];
 
         if (employees.length > 0) {
-          allEmployees.push(...employees); // Добавляем скачанных юзеров в общий массив
+          for (const emp of employees) {
+            allEmployeesMap.set(emp.id, emp);
+          }
         }
 
         console.log(`[HRM Sync] ${status} - Page ${page} processed (${employees.length} users).`);
@@ -175,7 +177,9 @@ async function syncEmployees() {
     await fetchByStatus('ACTUAL');
     await fetchByStatus('DELETED');
 
-    console.log(`[HRM Sync] Total employees downloaded: ${allEmployees.length}. Saving to database...`);
+    const allEmployees = Array.from(allEmployeesMap.values());
+
+    console.log(`[HRM Sync] Total UNIQUE employees downloaded: ${allEmployees.length}. Saving to database...`);
 
     // 4. Передаем собранные данные в твои функции сохранения
     await saveLocations(officeMap);
