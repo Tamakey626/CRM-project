@@ -108,8 +108,6 @@ async function getDictionariesMaps(token) {
 }
 
 // --- ГЛАВНАЯ ФУНКЦИЯ СИНХРОНИЗАЦИИ ---
-<<<<<<< HEAD
-// --- ГЛАВНАЯ ФУНКЦИЯ СИНХРОНИЗАЦИИ ---
 async function syncEmployees() {
   console.log('[HRM Sync] Starting synchronization process...');
 
@@ -186,91 +184,6 @@ async function syncEmployees() {
     await saveDepartments(departmentsSet);
 
     console.log(`[HRM Sync] Finished successfully!`);
-=======
-async function syncEmployees(tx, token) {
-  console.log('[HRM Sync] Starting synchronization process...');
-
-  // Вспомогательная функция для выгрузки по конкретному статусу
-  async function fetchByStatus(status) {
-    let page = 0;
-    const size = 100;
-    let hasMore = true;
-    let processedCount = 0;
-
-    console.log(`[HRM Sync] Fetching ${status} employees...`);
-
-    while (hasMore) {
-      // Строго сортируем по id asc согласно инструкции
-      const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=${page}&size=${size}&sort=id,asc`;
-
-      // Формируем тело запроса с фильтром по статусу (в зависимости от структуры API HRM, 
-      // это может быть строка или массив, обычно это массив статусов)
-      const payload = {
-        lifecycleStatuses: [status]
-      };
-
-      const response = await fetch(searchUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(payload)
-      });
-
-      if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`[HRM Sync] Error fetching ${status} (Page ${page}): ${response.status} - ${errText}`);
-      }
-
-      const data = await response.json();
-      const employees = data.content || [];
-
-      if (employees.length === 0) {
-        hasMore = false;
-        break;
-      }
-
-      // Мапинг и сохранение данных в базу
-      for (const emp of employees) {
-        // Подготавливаем объект для нашей базы (замени поля на свои реальные из схемы)
-        const employeeData = {
-          id: emp.id,
-          email: emp.email,
-          firstName: emp.firstNameEn || emp.firstNameRu,
-          lastName: emp.lastNameEn || emp.lastNameRu,
-          jobTitle: emp.jobTitle?.name || null,
-          lifecycleStatus: emp.lifecycleStatus, // Важно сохранить статус (ACTUAL/DELETED)
-          // ... остальные поля
-        };
-
-        // Делаем UPSERT (обновляем если есть, создаем если нет)
-        await tx.run(UPSERT.into('my.hrms.Employees').entries(employeeData));
-      }
-
-      processedCount += employees.length;
-      console.log(`[HRM Sync] ${status} - Page ${page} processed (${employees.length} users).`);
-
-      // Если пришло меньше юзеров, чем размер страницы — это последняя страница
-      if (employees.length < size) {
-        hasMore = false;
-      } else {
-        page++;
-      }
-    }
-
-    return processedCount;
-  }
-
-  try {
-    // Итерация 1: Добавляем/обновляем активных сотрудников
-    const actualCount = await fetchByStatus('ACTUAL');
-
-    // Итерация 2: Обновляем статусы уволенных
-    const deletedCount = await fetchByStatus('DELETED');
-
-    console.log(`[HRM Sync] Finished successfully! Processed: ${actualCount} ACTUAL, ${deletedCount} DELETED.`);
->>>>>>> d0f7c9c50c25a1afe96a765145298030ff397457
   } catch (error) {
     console.error('[HRM Sync] Synchronization failed:', error);
   }
