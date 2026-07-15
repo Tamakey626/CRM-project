@@ -88,6 +88,18 @@
             origSend.apply(this, arguments);
         };
 
+        keycloak.onTokenExpired = function() {
+            console.log('Токен истек! Запрашиваем новый через нативный Event...');
+            keycloak.updateToken(30).then(function(refreshed) {
+                if (refreshed) {
+                    console.log('Токен успешно обновлен');
+                }
+            }).catch(function() {
+                console.error('Не удалось обновить токен. Требуется повторная авторизация.');
+                keycloak.login();
+            });
+        };
+
         // 4. Запускаем логин ПЕРЕД тем, как отрисовать интерфейс SAP
         keycloak.init({ onLoad: 'check-sso' }).then(function(authenticated) {
             if (!authenticated) {
