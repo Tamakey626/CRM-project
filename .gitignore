@@ -15,6 +15,7 @@ target/
 secrets/
 certbot/
 *-google-credentials.json
+docker-compose.override.yml
 
 # Web IDE, App Studio
 .che/
