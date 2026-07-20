@@ -83,7 +83,6 @@ sap.ui.define([
                 });
         },
 
-        // Оставляем вашу оригинальную стабильную функцию
         _waitForCanvas: function (sId, fnCallback) {
             var el = document.getElementById(sId);
             if (el) { fnCallback(); return; }
