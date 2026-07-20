@@ -8,16 +8,21 @@ const hrServiceHandler = (srv) => {
     srv.entities;
 
   // Запуск фоновой синхронизации со справочниками HRM
-  
 
-  cds.once('served',async()=>{
-    console.log('--- Database structures are fully ready. Starting HRM Sync... ---')
-    try {
-      await syncEmployees()
-    } catch (err) {
-      console.error('Initial background sync failed:', err)
+
+  cds.once('served', async () => {
+    // Запускаем полную синхронизацию ТОЛЬКО на проде или если явно попросили в .env
+    if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HRM_SYNC === 'true') {
+      console.log('--- Starting HRM Sync... ---');
+      try {
+        await syncEmployees();
+      } catch (err) {
+        console.error('Initial background sync failed:', err);
+      }
+    } else {
+      console.log('--- Local Dev Mode: Skipping heavy HRM Sync. Using mock Employees from CSV ---');
     }
-  })
+  });
 
   // ==========================================
   // ГЛОБАЛЬНАЯ ЗАЩИТА: Наблюдателям (Observer) запрещены ЛЮБЫЕ действия (Actions)
@@ -226,7 +231,7 @@ const hrServiceHandler = (srv) => {
     const posIds = positions.map(p => p.ID).filter(Boolean);
     if (posIds.length > 0) {
       const allFinance = await SELECT.from(PositionMonthlyFinance)
-                                     .where({ position_ID: { in: posIds } });
+        .where({ position_ID: { in: posIds } });
 
       const financeByPosition = Object.groupBy(allFinance, f => f.position_ID);
       for (const pos of positions) {
@@ -407,11 +412,11 @@ const hrServiceHandler = (srv) => {
     if (!candidate) return req.error(404, "Candidate not found");
     const pos = await SELECT.one
       .from(Positions)
-      .columns("project_ID","status")
+      .columns("project_ID", "status")
       .where({ ID: candidate.position_ID });
-    console.log("pos",pos)
-    if(pos.status==="Filled"){
-      return req.error(400,"This position is already filled")
+    console.log("pos", pos)
+    if (pos.status === "Filled") {
+      return req.error(400, "This position is already filled")
     }
     const projectId = pos ? pos.project_ID : null;
 
@@ -520,15 +525,15 @@ const hrServiceHandler = (srv) => {
     const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost, startDate, endDate } = req.data;
     //Проверка на повторное добавление 
-    const {status} = await SELECT.one.from(Positions).columns("status").where({ID:positionId})
+    const { status } = await SELECT.one.from(Positions).columns("status").where({ ID: positionId })
     //Проверка статуса
-    if(status==="Filled"){
-      return req.error(422,"Position is already filled")
+    if (status === "Filled") {
+      return req.error(422, "Position is already filled")
     }
-    
-    const existsInCandidates = await SELECT.one.from(Candidates).columns("ID").where({position_ID:positionId,employee_ID:employee_ID})
-    if(existsInCandidates ){
-      return req.error(422,"This employee is already assigened as a candidate")
+
+    const existsInCandidates = await SELECT.one.from(Candidates).columns("ID").where({ position_ID: positionId, employee_ID: employee_ID })
+    if (existsInCandidates) {
+      return req.error(422, "This employee is already assigened as a candidate")
     }
     if (!employee_ID || !cost || cost <= 0) {
       return req.error(

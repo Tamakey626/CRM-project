@@ -33,7 +33,15 @@
     },
     "requires": {
       "db": {
-        "kind": "postgres"
+        "[production]": {
+          "kind": "postgres"
+        },
+        "[development]": {
+          "kind": "sqlite",
+          "credentials": {
+            "url": "local.sqlite"
+          }
+        }
       },
       "auth": {
         "kind": "custom",
