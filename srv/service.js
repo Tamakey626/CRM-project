@@ -336,12 +336,51 @@ const hrServiceHandler = (srv) => {
     }
   });
 
+  async function autoUpdateProjectStatus(projectId, req) {
+    const { Projects, Positions } = cds.entities('my.hrms');
+    const tx = cds.tx(req);
+    
+    const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
+    // Если проект уже запущен (Active), мы не меняем его статус автоматически
+    if (!project || project.status === 'Active') return;
+
+    const allPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
+    
+    // Если позиций нет, возвращаем в Draft
+    if (allPositions.length === 0) {
+      if (project.status !== 'Draft') {
+        await tx.run(UPDATE(Projects).set({ status: 'Draft' }).where({ ID: projectId }));
+      }
+      return;
+    }
+
+    // Проверяем, есть ли хотя бы одна открытая позиция
+    const hasOpen = allPositions.some(p => p.status === 'Open');
+    const newStatus = hasOpen ? 'OpenStaffing' : 'ClosedStaffing';
+
+    if (project.status !== newStatus) {
+      await tx.run(UPDATE(Projects).set({ status: newStatus }).where({ ID: projectId }));
+    }
+  }
+  
+  // Автоматически меняет статус на OpenStaffing
+  srv.before("DELETE", "Positions", async (req) => {
+    const pos = await SELECT.one.from(Positions).where({ ID: req.data.ID });
+    if (pos) req.context._deletedProjectId = pos.project_ID;
+  });
+
+  srv.after("DELETE", "Positions", async (data, req) => {
+    if (req.context._deletedProjectId) {
+      await autoUpdateProjectStatus(req.context._deletedProjectId, req);
+    }
+  });
+
   // ==========================================
   // ЭКШЕНЫ (ACTIONS)
   // ==========================================
 
   srv.on("sendRequest", [Projects, Projects.drafts], async (req) => {
-    await UPDATE(req.subject).with({ status: "RequestSent" });
+    await UPDATE(req.subject).with({ status: "OpenStaffing" });
     req.info("Запрос на специалистов успешно отправлен руководителям отделов!");
   });
 
@@ -434,19 +473,8 @@ const hrServiceHandler = (srv) => {
     });
 
     if (projectId) {
-      const allPositions = await SELECT.from(Positions).where({
-        project_ID: projectId,
-      });
-      const allFilled = allPositions.every((p) => p.status === "Filled");
-
-      if (allFilled) {
-        await UPDATE(Projects)
-          .set({ status: "TeamFormed" })
-          .where({ ID: projectId });
-        req.info("Кандидат утвержден. Команда проекта полностью сформирована!");
-      } else {
-        req.info("Кандидат успешно утвержден в команду!");
-      }
+      await autoUpdateProjectStatus(projectId, req);
+      req.info("Кандидат успешно утвержден.");
     }
   });
 
@@ -664,6 +692,8 @@ const hrServiceHandler = (srv) => {
       parserCell: parserCell || "",
       monthlyFinance: monthlyEntries,
     });
+
+    await autoUpdateProjectStatus(proj.ID, req);
 
     req.info("Позиция успешно добавлена с финансовой картой периодов!");
   });
@@ -886,6 +916,7 @@ async function executeGoogleSync(projectId, req = null) {
     }
     throw err;
   }
+  
 }
 
 hrServiceHandler.executeGoogleSync = executeGoogleSync;
