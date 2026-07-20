@@ -5,7 +5,8 @@ sap.ui.define([
     "use strict";
 
     var CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
-    var CANVAS_ID = "positionFinanceChartCanvas";
+    var CANVAS_ID_1 = "positionFinanceChartCanvas";
+    var CANVAS_ID_2 = "positionFinanceNetChartCanvas"; // Второй ID
 
     return ControllerExtension.extend("projectmanager.ext.controller.PositionObjectPageExt", {
 
@@ -21,7 +22,6 @@ sap.ui.define([
                 onAfterBinding: function (oBindingContext) {
                     if (!oBindingContext) return;
 
-                    // OData V4: requestObject gives us the full entity once loaded
                     oBindingContext.requestObject().then(function (oData) {
                         var sId = oData && oData.ID;
                         if (sId) this._loadFinanceData(sId);
@@ -29,9 +29,7 @@ sap.ui.define([
                         console.error("[FinanceChart] context error:", err);
                     });
 
-                    // 2. ОТСЛЕЖИВАНИЕ РЕАЛЬНЫХ ОБНОВЛЕНИЙ ПОСЛЕ QUICK EDIT
                     if (!this._oFinanceWatchBinding) {
-                        // Создаем биндинг на свойство, которое меняется при Quick Edit
                         this._oFinanceWatchBinding = this.base.getView().getModel().bindProperty("totalPaid");
                         
                         this._oFinanceWatchBinding.attachChange(function () {
@@ -39,34 +37,26 @@ sap.ui.define([
                             if (!oCtx) return;
 
                             var sCurrentPath = oCtx.getPath();
-                            
-                            // Если мы просто перешли на другую позицию, игнорируем (отработает requestObject)
                             if (sCurrentPath !== this._sLastProcessedPath) {
                                 this._sLastProcessedPath = sCurrentPath;
                                 return; 
                             }
 
-                            // Если путь совпадает, значит мы никуда не уходили, данные изменились прямо тут
                             var sCurrentId = oCtx.getProperty("ID");
                             if (sCurrentId) {
-                                console.log("[PositionPage] Суммы обновлены через Quick Edit, перерисовываем график...");
                                 this._loadFinanceData(sCurrentId);
                             }
                         }.bind(this));
                     }
-
-                    // При каждом заходе скармливаем биндингу актуальный контекст
                     this._oFinanceWatchBinding.setContext(oBindingContext);
                 }
             }
         },
 
-        // ─── Fetch monthly finance via OData ─────────────────────────────────
         _loadFinanceData: function (sPositionId) {
             var oFinModel = this.base.getView().getModel("financeModel");
             oFinModel.setProperty("/busy", true);
 
-            // CAP OData V4: UUID values need single quotes in $filter
             var sUrl = "/odata/v4/hr/PositionMonthlyFinance"
                 + "?$filter=position_ID eq '" + sPositionId + "'"
                 + "&$orderby=month asc"
@@ -81,8 +71,10 @@ sap.ui.define([
                     var aRows = json.value || [];
                     oFinModel.setProperty("/months", aRows);
                     oFinModel.setProperty("/busy", false);
-                    this._waitForCanvas(CANVAS_ID, function () {
-                        this._renderChart(aRows);
+                    
+                    // Ждем появления первого графика (второй появится вместе с ним)
+                    this._waitForCanvas(CANVAS_ID_1, function () {
+                        this._renderCharts(aRows);
                     }.bind(this));
                 }.bind(this))
                 .catch(function (err) {
@@ -91,7 +83,7 @@ sap.ui.define([
                 });
         },
 
-        // ─── Wait for canvas to appear in DOM (handles async section render) ─
+        // Оставляем вашу оригинальную стабильную функцию
         _waitForCanvas: function (sId, fnCallback) {
             var el = document.getElementById(sId);
             if (el) { fnCallback(); return; }
@@ -103,26 +95,27 @@ sap.ui.define([
                 }
             });
             observer.observe(document.body, { childList: true, subtree: true });
-            // Safety: stop after 8 seconds
             setTimeout(function () { observer.disconnect(); }, 8000);
         },
 
-        // ─── Draw / redraw Chart.js bar chart ────────────────────────────────
-        _renderChart: function (aRows) {
+        _renderCharts: function (aRows) {
             var fnDraw = function () {
-                var canvas = document.getElementById(CANVAS_ID);
-                if (!canvas) return;
+                var canvas1 = document.getElementById(CANVAS_ID_1);
+                var canvas2 = document.getElementById(CANVAS_ID_2);
+                if (!canvas1 || !canvas2) return;
 
-                if (this._oChart) { this._oChart.destroy(); this._oChart = null; }
+                if (this._oChart1) { this._oChart1.destroy(); this._oChart1 = null; }
+                if (this._oChart2) { this._oChart2.destroy(); this._oChart2 = null; }
 
-                // Динамически вытягиваем название текущей позиции из основной OData-модели страницы
                 var oHeaderContext = this.base.getView().getBindingContext();
                 var sPositionTitle = oHeaderContext ? oHeaderContext.getProperty("title") : "Position";
+                var aLabels = aRows.map(function (r) { return r.month; });
 
-                this._oChart = new window.Chart(canvas, {
+                // ─── График 1: Paid & Worked ───
+                this._oChart1 = new window.Chart(canvas1, {
                     type: "line",
                     data: {
-                        labels: aRows.map(function (r) { return r.month; }),
+                        labels: aLabels,
                         datasets: [
                             {
                                 label: "Paid (Client Rate)",
@@ -130,7 +123,7 @@ sap.ui.define([
                                 borderColor: "#1F69CC",
                                 backgroundColor: "rgba(31, 105, 204, 0.1)",
                                 fill: true,
-                                tension: 0.2 // Сглаживание линий
+                                tension: 0.2
                             },
                             {
                                 label: "Worked (Internal Cost)",
@@ -139,7 +132,23 @@ sap.ui.define([
                                 backgroundColor: "rgba(240, 171, 0, 0.1)",
                                 fill: true,
                                 tension: 0.2
-                            },
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: "top" }, title: { display: true, text: "Gross Performance" } },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+
+                // ─── График 2: Net Profit ───
+                this._oChart2 = new window.Chart(canvas2, {
+                    type: "line",
+                    data: {
+                        labels: aLabels,
+                        datasets: [
                             {
                                 label: "Net Profit",
                                 data: aRows.map(function (r) { return Number(r.netProfit) || 0; }),
@@ -147,20 +156,14 @@ sap.ui.define([
                                 backgroundColor: "rgba(92, 184, 92, 0.1)",
                                 fill: true,
                                 tension: 0.2,
-                                borderWidth: 3 // Делаем акцент на чистой прибыли позиции
+                                borderWidth: 3
                             }
                         ]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        plugins: {
-                            legend: { position: "top" },
-                            title: {
-                                display: true,
-                                text: "Finance Performance Allocation for: " + sPositionTitle
-                            }
-                        },
+                        plugins: { legend: { position: "top" }, title: { display: true, text: "Net Profit: " + sPositionTitle } },
                         scales: { y: { beginAtZero: true } }
                     }
                 });
@@ -169,25 +172,19 @@ sap.ui.define([
             if (window.Chart) {
                 fnDraw();
             } else {
-                // 1. ВРЕМЕННО "ПРЯЧЕМ" загрузчик UI5
                 var fnOriginalDefine = window.define;
                 window.define = undefined;
-
                 var oScript = document.createElement("script");
                 oScript.src = CHART_JS_URL;
                 
                 oScript.onload = function () {
-                    // 2. ВОЗВРАЩАЕМ загрузчик UI5 на место сразу после загрузки
                     window.define = fnOriginalDefine;
                     fnDraw();
                 };
-
                 oScript.onerror = function () {
-                    // Возвращаем загрузчик даже при ошибке
                     window.define = fnOriginalDefine;
                     console.error("[PositionFinanceChart] Failed to load Chart.js");
                 };
-                
                 document.head.appendChild(oScript);
             }
         }
