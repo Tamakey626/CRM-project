@@ -12,10 +12,6 @@ annotate service.Projects with @(
             Label: 'Project Manager Email'
         },
         {
-            Value: location,
-            Label: 'Location'
-        },
-        {
             Value: budget,
             Label: 'Total Budget'
         },
@@ -46,11 +42,6 @@ annotate service.Projects with @(
         },
         {
             $Type : 'UI.DataFieldForAction',
-            Action: 'HRService.sendRequest',
-            Label : 'Send Request'
-        },
-        {
-            $Type : 'UI.DataFieldForAction',
             Action: 'HRService.startProject',
             Label : 'Start Project'
         }
@@ -61,35 +52,69 @@ annotate service.Projects with @(
         TypeNamePlural: 'Projects',
         Title         : {Value: name},
         Description   : {Value: description}
+        
     },
 
     UI.Identification            : [
         {
             $Type : 'UI.DataFieldForAction',
-            Action: 'HRService.sendRequest',
-            Label : 'Send Request'
-        },
-        {
-            $Type : 'UI.DataFieldForAction',
             Action: 'HRService.startProject',
-            Label : 'Start Project'
+            Label : 'Start Project',
+            // Скрываем при ЛЮБОМ редактировании или создании
+            @UI.Hidden: {$edmJson: {$Eq: [{$Path: 'IsActiveEntity'}, false]}}
         },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.addPosition',
-            Label : 'Add Position'
+            Label : 'Add Position',
+            // Скрываем ТОЛЬКО при создании нового проекта
+            @UI.Hidden: {$edmJson: {$And: [
+                {$Eq: [{$Path: 'IsActiveEntity'}, false]},
+                {$Eq: [{$Path: 'HasActiveEntity'}, false]}
+            ]}}
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.syncPnL',
+            Label : 'Sync P&L',
+            // Скрываем ТОЛЬКО при создании нового проекта
+            @UI.Hidden: {$edmJson: {$And: [
+                {$Eq: [{$Path: 'IsActiveEntity'}, false]},
+                {$Eq: [{$Path: 'HasActiveEntity'}, false]}
+            ]}}
         }
     ],
 
     UI.HeaderFacets              : [
-    {
-        $Type : 'UI.ReferenceFacet',
-        Target: '@UI.DataPoint#Status'
-    },
-    {
-        $Type: 'UI.ReferenceFacet',
-        Target: '@UI.DataPoint#Profitability', // 🚀 Renders as a beautiful status KPI badge!
-    }
+        {
+            $Type     : 'UI.ReferenceFacet',
+            Target    : '@UI.DataPoint#Status',
+            @UI.Hidden: {$edmJson: {$And: [
+                {$Eq: [
+                    {$Path: 'IsActiveEntity'},
+                    false
+                ]},
+                {$Eq: [
+                    {$Path: 'HasActiveEntity'},
+                    false
+                ]}
+            ]}}
+        },
+        {
+            $Type     : 'UI.ReferenceFacet',
+            Target    : '@UI.DataPoint#Profitability',
+            @UI.Hidden: {$edmJson: {$And: [
+                {$Eq: [
+                    {$Path: 'IsActiveEntity'},
+                    false
+                ]},
+                {$Eq: [
+                    {$Path: 'HasActiveEntity'},
+                    false
+                ]}
+            ]}}
+        // 🚀 Renders as a beautiful status KPI badge!
+        }
     ],
     UI.DataPoint #Status         : {
         Value      : status,
@@ -104,14 +129,49 @@ annotate service.Projects with @(
             Target: '@UI.FieldGroup#Main'
         },
         {
-            $Type : 'UI.ReferenceFacet',
-            Label : 'Financial Overview',
-            Target: '@UI.FieldGroup#ProjectFinance'
+            $Type     : 'UI.ReferenceFacet',
+            Label     : 'Additional Details',
+            Target    : '@UI.FieldGroup#Extra',
+            @UI.Hidden: {$edmJson: {$And: [
+                {$Eq: [
+                    {$Path: 'IsActiveEntity'},
+                    false
+                ]},
+                {$Eq: [
+                    {$Path: 'HasActiveEntity'},
+                    false
+                ]}
+            ]}}
         },
         {
-            $Type : 'UI.ReferenceFacet',
-            Label : 'Positions',
-            Target: 'positions/@UI.LineItem'
+            $Type     : 'UI.ReferenceFacet',
+            Label     : 'Financial Overview',
+            Target    : '@UI.FieldGroup#ProjectFinance',
+            @UI.Hidden: {$edmJson: {$And: [
+                {$Eq: [
+                    {$Path: 'IsActiveEntity'},
+                    false
+                ]},
+                {$Eq: [
+                    {$Path: 'HasActiveEntity'},
+                    false
+                ]}
+            ]}}
+        },
+        {
+            $Type     : 'UI.ReferenceFacet',
+            Label     : 'Positions',
+            Target    : 'positions/@UI.LineItem',
+            @UI.Hidden: {$edmJson: {$And: [
+                {$Eq: [
+                    {$Path: 'IsActiveEntity'},
+                    false
+                ]},
+                {$Eq: [
+                    {$Path: 'HasActiveEntity'},
+                    false
+                ]}
+            ]}}
         }
     ],
 
@@ -121,8 +181,27 @@ annotate service.Projects with @(
             Label: 'Project Name'
         },
         {
+            Value: googleSheetLink,
+            Label: 'Google Sheet URL'
+        },
+        {
+            Value: isAutoParser,
+            Label: 'Automatic Parser'
+        }
+    ]},
+
+    UI.FieldGroup #Extra         : {Data: [
+        {
             Value: description,
             Label: 'Description'
+        },
+        {
+            Value: startDate,
+            Label: 'Start Date'
+        },
+        {
+            Value: endDate,
+            Label: 'End Date'
         },
         {
             Value: ownerEmail,
@@ -143,22 +222,6 @@ annotate service.Projects with @(
         {
             Value: duration,
             Label: 'Duration (months)'
-        },
-        {
-            Value: startDate,
-            Label: 'Start Date'
-        },
-        {
-            Value: endDate,
-            Label: 'End Date'
-        },
-        {
-            Value: googleSheetLink,
-            Label: 'Google Sheet URL'
-        },
-        {
-            Value: isAutoParser,
-            Label: 'Automatic Parser'
         }
     ]},
 
@@ -177,32 +240,28 @@ annotate service.Projects with @(
         }
     ]}
 );
-annotate service.Projects with actions {
-    sendRequest           @(Common.SideEffects: {TargetProperties: [
-        'in/status',
-        'in/criticality',
-        'in/isSendRequestEnabled'
-    ]});
 
-    startProject          @(Common.SideEffects: {TargetProperties: [
+annotate service.Projects with actions {
+    startProject @(Common.SideEffects: {TargetProperties: [
         'in/status',
         'in/criticality',
         'in/isStartProjectEnabled'
     ]});
+
+    syncPnL      @(Common.SideEffects: {
+        TargetEntities  : [
+            'in/positions',
+            'in/projectFinance'
+        ],
+        TargetProperties: [
+            'in/usedBudget',
+            'in/totalPaid',
+            'in/totalWorked',
+            'in/totalNetProfit',
+            'in/profitCoefficient'
+        ]
+    });
 };
-annotate service.Projects with @(
-    UI.DataPoint #Profitability: {
-        Value: profitCoefficient,
-        Title: 'Profitability Coefficient (ROI)',
-        TargetValue: 1.00, 
-        CriticalityCalculation: {
-            $Type: 'UI.CriticalityCalculationType',
-            ImprovementDirection: #Maximize,
-            DeviationRangeLowValue: 0.20, 
-            ToleranceRangeLowValue: 0.00  
-        }
-    }
-);
 
 // --- НАСТРОЙКИ ПОЗИЦИЙ ---
 annotate service.Positions with @(
@@ -222,11 +281,21 @@ annotate service.Positions with @(
         },
         {
             Value: responsible,
-            Label: 'Responsible (Login)'
+            Label: 'Responsible RM'
         },
         {
             Value: parserCell,
             Label: 'Positions Cell'
+        },
+        {
+            Value: plannedCost,
+            Label: 'Planned Cost (Gross)'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.sendRequest',
+            Label : 'Send Request',
+            InvocationGrouping: #ChangeSet
         }
     ],
     UI.HeaderInfo                  : {
@@ -267,6 +336,10 @@ annotate service.Positions with @(
             Label: 'Role Title'
         },
         {
+            Value: location,
+            Label: 'Location'
+        },
+        {
             Value: stack,
             Label: 'Tech Stack'
         },
@@ -280,11 +353,15 @@ annotate service.Positions with @(
         },
         {
             Value: responsible,
-            Label: 'Responsible User ID'
+            Label: 'Responsible RM'
         },
         {
             Value: parserCell,
             Label: 'Positions Cell'
+        },
+        {
+            Value: plannedCost,
+            Label: 'Planned Cost (Gross)'
         }
     ]},
     UI.FieldGroup #FinancialSummary: {Data: [
@@ -302,15 +379,16 @@ annotate service.Positions with @(
         }
     ]}
 );
+
 annotate service.Candidates with actions {
     approve         @(Common.SideEffects: {
         TargetProperties: [
             'in/status',
             'in/criticality',
-            'in/isActionEnabled'   
+            'in/isActionEnabled'
         ],
-        TargetEntities: [
-            'in/position',          
+        TargetEntities  : [
+            'in/position',
             'in/position/project',
             'in/position/candidates'
         ]
@@ -321,9 +399,9 @@ annotate service.Candidates with actions {
             'in/status',
             'in/criticality',
             'in/rejectReason',
-            'in/isActionEnabled'  
+            'in/isActionEnabled'
         ],
-        TargetEntities: [
+        TargetEntities  : [
             'in/position',
             'in/position/project',
             'in/position/candidates'
@@ -331,14 +409,15 @@ annotate service.Candidates with actions {
     });
 };
 
-annotate service.Positions with @(
-    Common.SideEffects #RefreshCandidatesList: {
-        SourceEntities: [ candidates ],
-        TargetEntities: [ candidates, project ] 
-    }
-);
+annotate service.Positions with @(Common.SideEffects #RefreshCandidatesList: {
+    SourceEntities: [candidates],
+    TargetEntities: [
+        candidates,
+        project
+    ]
+});
 // annotate service.Candidates with actions {
-    
+
 //     approve @( Core.OperationAvailable : {
 //         $edmJson: {
 //             $And: [
@@ -356,7 +435,7 @@ annotate service.Positions with @(
 //             ]
 //         }
 //     } );
-    
+
 // };
 
 annotate service.Candidates with @(
@@ -455,7 +534,7 @@ annotate service.Candidates with @(
     ],
 
     UI.FieldGroup #CandidateMain : {Data: [
-        
+
         {
             Value: cost,
             Label: 'Cost'
@@ -474,14 +553,35 @@ annotate service.Candidates with @(
         }
     ]},
 
-    UI.FieldGroup #EmployeeInfo: { Data: [
-        { Value: employee.fullName,  Label: 'Full Name' },
-        { Value: employee.email,     Label: 'Email' },
-        { Value: employee.grade,     Label: 'Grade' },
-        { Value: employee.department,Label: 'Department' },
-        { Value: employee.location,  Label: 'Location' },
-        { Value: employee.isProjectManager,  Label: 'Is Project Manager' },
-        { Value: employee.isResourceManager, Label: 'Is Resource Manager' }
+    UI.FieldGroup #EmployeeInfo  : {Data: [
+        {
+            Value: employee.fullName,
+            Label: 'Full Name'
+        },
+        {
+            Value: employee.email,
+            Label: 'Email'
+        },
+        {
+            Value: employee.grade,
+            Label: 'Grade'
+        },
+        {
+            Value: employee.department,
+            Label: 'Department'
+        },
+        {
+            Value: employee.location,
+            Label: 'Location'
+        },
+        {
+            Value: employee.isProjectManager,
+            Label: 'Is Project Manager'
+        },
+        {
+            Value: employee.isResourceManager,
+            Label: 'Is Resource Manager'
+        }
     ]}
 );
 
@@ -491,29 +591,24 @@ annotate service.Candidates with {
         Common.Text           : employee.fullName,
         Common.TextArrangement: #TextOnly,
         Common.ValueList      : {
-            Label         : 'Choose an employee',
             CollectionPath: 'Employees',
             Parameters    : [
                 {
                     $Type            : 'Common.ValueListParameterInOut',
                     LocalDataProperty: employee_ID,
                     ValueListProperty: 'ID',
-                    Label            : 'Name'
                 },
                 {
                     $Type            : 'Common.ValueListParameterDisplayOnly',
                     ValueListProperty: 'grade',
-                    Label            : 'Grade'
                 },
                 {
                     $Type            : 'Common.ValueListParameterDisplayOnly',
                     ValueListProperty: 'department',
-                    Label            : 'Department'
                 },
                 {
                     $Type            : 'Common.ValueListParameterDisplayOnly',
                     ValueListProperty: 'location',
-                    Label            : 'Location'
                 }
             ]
         }
@@ -549,66 +644,41 @@ annotate service.PositionMonthlyFinance with @(UI.LineItem: [
 annotate service.PositionMonthlyFinance with @(
     Capabilities.InsertRestrictions: {Insertable: false},
     Capabilities.DeleteRestrictions: {Deletable: false},
-    UI.PresentationVariant: {
-        SortOrder : [
-            {
-                $Type : 'Common.SortOrderType',
-                Property : month,
-                Descending : false 
-            }
-        ],
-        Visualizations : ['@UI.LineItem']
+    UI.PresentationVariant         : {
+        SortOrder     : [{
+            $Type     : 'Common.SortOrderType',
+            Property  : month,
+            Descending: false
+        }],
+        Visualizations: ['@UI.LineItem']
     }
 );
 
-// Блокируем ручное создание строк периодов на UI, так как они создаются бэкендом
-annotate service.PositionMonthlyFinance with @(
-    Capabilities.InsertRestrictions: {Insertable: false},
-    Capabilities.DeleteRestrictions: {Deletable: false}
-);
-
 // --- ЭКШЕНЫ И ПОБОЧНЫЕ ЭФФЕКТЫ ---
-annotate service.Projects with actions {
-    sendRequest           @(Common.SideEffects: {TargetProperties: [
-        'in/status',
-        'in/criticality',
-        'in/isSendRequestEnabled'
-    ]});
-};
-
-
-
-
-
 annotate service.Positions with actions {
     addCandidate @(Common.SideEffects: {TargetEntities: ['in/candidates']});
 };
 
 annotate service.Positions with actions {
     addCandidate(employee_ID @(Common.ValueList: {
-        Label         : 'Choose an employee',
         CollectionPath: 'Employees',
         Parameters    : [
             {
                 $Type            : 'Common.ValueListParameterInOut',
                 LocalDataProperty: employee_ID,
                 ValueListProperty: 'ID',
-                Label            : 'Name'
             },
             {
                 $Type            : 'Common.ValueListParameterDisplayOnly',
                 ValueListProperty: 'grade',
-                Label            : 'Grade'
             },
             {
                 $Type            : 'Common.ValueListParameterDisplayOnly',
                 ValueListProperty: 'department',
-                Label            : 'Department'
             },
             {
                 $Type            : 'Common.ValueListParameterDisplayOnly',
                 ValueListProperty: 'location',
-                Label            : 'Location'
             }
         ]
     })
@@ -637,7 +707,7 @@ annotate service.Positions with {
     })
 };
 
-annotate service.Projects with {
+annotate service.Positions with {
     location @(Common.ValueList: {
         Label         : 'Select Location',
         CollectionPath: 'Locations',
@@ -648,19 +718,28 @@ annotate service.Projects with {
         }]
     })
 };
-annotate service.Projects with @(
-    UI.DataPoint #Profitability: {
-        Value: profitCoefficient,
-        Title: 'Profitability Coefficient (ROI)',
-        TargetValue: 1.00, // Benchmark target (100% return)
-        CriticalityCalculation: {
-            $Type: 'UI.CriticalityCalculationType',
-            ImprovementDirection: #Maximize,
-            DeviationRangeLowValue: 0.20, // Anything below 0.20 turns Yellow
-            ToleranceRangeLowValue: 0.00  // Anything below 0.00 turns Red (Loss)
-        }
+
+annotate service.Projects with actions {
+    addPosition(location @(Common.ValueList: {
+        Label: 'Select Location',
+        CollectionPath: 'Locations',
+        Parameters: [{ $Type: 'Common.ValueListParameterInOut', LocalDataProperty: location, ValueListProperty: 'name' }]
+    }));
+};
+
+annotate service.Projects with @(UI.DataPoint #Profitability: {
+    Value                 : profitCoefficient,
+    Title                 : 'Profitability Coefficient (ROI)',
+    TargetValue           : 1.00,
+    // Benchmark target (100% return)
+    CriticalityCalculation: {
+        $Type                 : 'UI.CriticalityCalculationType',
+        ImprovementDirection  : #Maximize,
+        DeviationRangeLowValue: 0.20,
+        // Anything below 0.20 turns Yellow
+        ToleranceRangeLowValue: 0.00 // Anything below 0.00 turns Red (Loss)
     }
-);
+});
 
 annotate service.Candidates with @(Common.SideEffects #CandidateChanged: {
     SourceProperties: [
@@ -708,7 +787,7 @@ annotate service.OpenPositions with @(
             Label: 'Responsible RM'
         },
         {
-            Value: projectLocation,
+            Value: location,
             Label: 'Location'
         },
         {
@@ -734,7 +813,7 @@ annotate service.OpenPositions with @(
         stack,
         grade,
         responsible,
-        projectLocation
+        location
     ]
 );
 
@@ -750,21 +829,33 @@ annotate service.PositionMonthlyFinance with actions {
             'in/position/totalNetProfit'
         ],
         // Опционально дергаем всю таблицу финансов, чтобы график точно считал свежие данные
-        TargetEntities: [
-            'in/position/monthlyFinance'
-        ]
+        TargetEntities  : ['in/position/monthlyFinance']
     }
 };
 
 annotate service.Projects with {
     ownerEmail @(Common.ValueList: {
         Label         : 'Select Project Manager',
-        CollectionPath: 'ProjectManagers', // <--- ИДЕТ В СПИСОК ПМов
+        CollectionPath: 'ProjectManagers',
+        // <--- ИДЕТ В СПИСОК ПМов
         Parameters    : [
-            { $Type : 'Common.ValueListParameterInOut', LocalDataProperty: ownerEmail, ValueListProperty: 'email' },
-            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'lastName' },
-            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'firstName' },
-            { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location' }
+            {
+                $Type            : 'Common.ValueListParameterInOut',
+                LocalDataProperty: ownerEmail,
+                ValueListProperty: 'email'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'lastName'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'firstName'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'location'
+            }
         ]
     })
 };
@@ -780,4 +871,16 @@ annotate service.Positions with {
     totalPaid      @Core.Computed;
     totalWorked    @Core.Computed;
     totalNetProfit @Core.Computed;
+};
+
+annotate service.Projects with {
+    name            @title: 'Project Name'  @Common.FieldControl: #Mandatory;
+    googleSheetLink @Common.FieldControl: #Mandatory;
+    duration        @Common.FieldControl: #ReadOnly;
+};
+
+annotate service.Positions with actions {
+    sendRequest @(Common.SideEffects: {
+        TargetEntities: ['in/project']
+    });
 };
