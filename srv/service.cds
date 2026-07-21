@@ -38,19 +38,20 @@ service HRService {
             case
                 when status = 'Draft'
                      then 0
-                when status = 'RequestSent'
+                when status = 'OpenStaffing'
                      then 2
-                when status = 'TeamFormed'
-                     then 2
+                when status = 'ClosedStaffing'
+                     then 3
                 when status = 'Active'
                      then 3
                 else 1
             end as criticality           : Integer,
             (
-                status = 'Draft'
+                   status = 'Draft'
+                or status = 'OpenStaffing'
             )   as isSendRequestEnabled  : Boolean,
             (
-                status = 'TeamFormed'
+                status = 'ClosedStaffing'
             )   as isStartProjectEnabled : Boolean,
             cast(
                 case

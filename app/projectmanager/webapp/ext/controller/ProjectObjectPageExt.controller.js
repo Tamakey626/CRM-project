@@ -9,7 +9,8 @@ sap.ui.define([
     console.log("[ProjectObjectPageExt] *** MODULE LOADED ***");
 
     var CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
-    var PROJECT_CANVAS_ID = "projectFinanceChartCanvas";
+    var PROJECT_CANVAS_ID_1 = "projectFinanceChartCanvas";
+    var PROJECT_CANVAS_ID_2 = "projectFinanceNetChartCanvas"; // Наш второй ID
 
     return ControllerExtension.extend("projectmanager.ext.controller.ProjectObjectPageExt", {
 
@@ -167,7 +168,7 @@ sap.ui.define([
                     const aAggregated = json.value || [];
                     oFinModel.setProperty("/busy", false);
 
-                    this._waitForCanvas(PROJECT_CANVAS_ID, function () {
+                    this._waitForCanvas(PROJECT_CANVAS_ID_1, function () {
                         this._renderProjectChart(aAggregated);
                     }.bind(this));
                 }.bind(this))
@@ -208,57 +209,91 @@ sap.ui.define([
 
         _renderProjectChart: function (aRows) {
             const fnDraw = function () {
-                const canvas = document.getElementById(PROJECT_CANVAS_ID);
-                if (!canvas) return;
+                var canvas1 = document.getElementById(PROJECT_CANVAS_ID_1);
+                var canvas2 = document.getElementById(PROJECT_CANVAS_ID_2);
 
-                // Удаляем старый график, если он уже был
-                if (this._oProjectChart) { 
-                    this._oProjectChart.destroy(); 
-                    this._oProjectChart = null; 
+                if (canvas1 && !canvas2) {
+                    console.log("[ProjectFinanceChart] Кэш заблокировал второй канвас. Создаем принудительно!");
+                    var oNewDiv = document.createElement("div");
+                    oNewDiv.style.height = "320px";
+                    oNewDiv.style.width = "100%";
+                    oNewDiv.style.position = "relative";
+                    oNewDiv.style.marginTop = "2rem"; 
+
+                    canvas2 = document.createElement("canvas");
+                    canvas2.id = PROJECT_CANVAS_ID_2;
+                    
+                    oNewDiv.appendChild(canvas2);
+                    canvas1.parentElement.parentElement.appendChild(oNewDiv);
                 }
 
-                // Теперь window.Chart 100% существует
-                this._oProjectChart = new window.Chart(canvas, {
-                    type: "bar",
+                if (!canvas1 || !canvas2) return;
+
+                // Удаляем старый график, если он уже был
+                if (this._oProjectChart) { this._oProjectChart.destroy(); this._oProjectChart = null; }
+                if (this._oProjectNetChart) { this._oProjectNetChart.destroy(); this._oProjectNetChart = null; }
+
+                var oHeaderContext = this.base.getView().getBindingContext();
+                var sProjectName = oHeaderContext ? oHeaderContext.getProperty("name") : "Project";
+                var aLabels = aRows.map(function (r) { return r.month; });
+
+                // ─── График 1: Paid & Worked (LINE) ───
+                this._oProjectChart = new window.Chart(canvas1, {
+                    type: "line",
                     data: {
-                        labels: aRows.map(function (r) { return r.month; }),
+                        labels: aLabels,
                         datasets: [
                             {
                                 label: "Paid (Client Rate)",
                                 data: aRows.map(function (r) { return Number(r.paid) || 0; }),
-                                backgroundColor: "rgba(31, 105, 204, 0.75)",
                                 borderColor: "#1F69CC",
-                                borderWidth: 1
+                                backgroundColor: "rgba(31, 105, 204, 0.1)",
+                                fill: true,
+                                tension: 0.2
                             },
                             {
                                 label: "Worked (Internal Cost)",
                                 data: aRows.map(function (r) { return Number(r.worked) || 0; }),
-                                backgroundColor: "rgba(240, 171, 0, 0.75)",
                                 borderColor: "#F0AB00",
-                                borderWidth: 1
-                            },
-                            {
-                                label: "Net Profit",
-                                data: aRows.map(function (r) { return Number(r.netProfit) || 0; }),
-                                backgroundColor: "rgba(92, 184, 92, 0.75)",
-                                borderColor: "#5CB85C",
-                                borderWidth: 1
+                                backgroundColor: "rgba(240, 171, 0, 0.1)",
+                                fill: true,
+                                tension: 0.2
                             }
                         ]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        plugins: {
-                            legend: { position: "top" },
-                            title: {
-                                display: true,
-                                text: "Project Finance by Month"
-                            }
-                        },
+                        plugins: { legend: { position: "top" }, title: { display: true, text: "Paid & Worked: " + sProjectName } },
                         scales: { y: { beginAtZero: true } }
                     }
                 });
+
+                // ─── График 2: Net Profit (LINE) ───
+                this._oProjectNetChart = new window.Chart(canvas2, {
+                    type: "line",
+                    data: {
+                        labels: aLabels,
+                        datasets: [
+                            {
+                                label: "Net Profit",
+                                data: aRows.map(function (r) { return Number(r.netProfit) || 0; }),
+                                borderColor: "#5CB85C",
+                                backgroundColor: "rgba(92, 184, 92, 0.1)",
+                                fill: true,
+                                tension: 0.2,
+                                borderWidth: 3
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: "top" }, title: { display: true, text: "Net Profit: " + sProjectName } },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+
             }.bind(this);
 
             if (window.Chart) {
@@ -347,6 +382,6 @@ sap.ui.define([
                 
                 document.head.appendChild(oScript);
             }
-        },
+        }
     });
 });

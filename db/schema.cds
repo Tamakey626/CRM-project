@@ -10,7 +10,7 @@ entity Projects : managed {
     duration        : Integer;
     startDate       : Date @title : 'Start Date';
     endDate         : Date @title : 'End Date';
-    status          : String enum { Draft; RequestSent; TeamFormed; Active } default 'Draft';
+    status          : String enum { Draft; OpenStaffing; ClosedStaffing; Active } default 'Draft';
     googleSheetLink : String @title : 'Google Sheet URL';
     isAutoParser    : Boolean default true @title : 'Automatic Parser';
     positions       : Composition of  many Positions on positions.project = $self;
