@@ -124,7 +124,12 @@
                         user.getLastName = function() { return lastName; };
                         user.getEmail = function() { return email; };
                         user.getInitials = function() { return initials; };
-!                       
+                        sap.ushell.Container.logout = function() {
+                            if (keycloak && keycloak.authenticated) {
+                                return keycloak.logout({ redirectUri: window.location.origin });
+                            }
+                            return Promise.resolve();
+                        };
                         sap.ushell.Container.createRenderer().placeAt("content");
 
                     }).catch(function(e) {
