@@ -196,20 +196,16 @@ annotate service.Projects with @(
             Label: 'Description'
         },
         {
+            Value: ownerEmail,
+            Label: 'Project Manager Email'
+        },
+        {
             Value: startDate,
             Label: 'Start Date'
         },
         {
             Value: endDate,
             Label: 'End Date'
-        },
-        {
-            Value: ownerEmail,
-            Label: 'Project Manager Email'
-        },
-        {
-            Value: location,
-            Label: 'Required Location'
         },
         {
             Value: budget,
@@ -284,6 +280,10 @@ annotate service.Positions with @(
             Label: 'Responsible RM'
         },
         {
+            Value: location,
+            Label: 'Location'
+        },
+        {
             Value: parserCell,
             Label: 'Positions Cell'
         },
@@ -336,10 +336,6 @@ annotate service.Positions with @(
             Label: 'Role Title'
         },
         {
-            Value: location,
-            Label: 'Location'
-        },
-        {
             Value: stack,
             Label: 'Tech Stack'
         },
@@ -354,6 +350,10 @@ annotate service.Positions with @(
         {
             Value: responsible,
             Label: 'Responsible RM'
+        },
+        {
+            Value: location,
+            Label: 'Location'
         },
         {
             Value: parserCell,

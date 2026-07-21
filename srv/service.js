@@ -648,7 +648,7 @@ const hrServiceHandler = (srv) => {
     const proj = await SELECT.one.from(req.subject);
     if (!proj) return req.error(404, "Project not found");
 
-    const { title, description, responsible, stack, grade, parserCell } = req.data;
+    const { title, description, location, responsible, stack, grade, parserCell } = req.data;
 
     if (!title || !responsible) {
       return req.error(
