@@ -101,7 +101,7 @@
         };
 
         // 4. Запускаем логин ПЕРЕД тем, как отрисовать интерфейс SAP
-        keycloak.init({ onLoad: 'check-sso' }).then(function(authenticated) {
+        keycloak.init({ onLoad: 'check-sso',idpHint:"google" }).then(function(authenticated) {
             if (!authenticated) {
                 keycloak.login({ redirectUri: window.location.origin });
             } else {
@@ -124,12 +124,29 @@
                         user.getLastName = function() { return lastName; };
                         user.getEmail = function() { return email; };
                         user.getInitials = function() { return initials; };
-                        sap.ushell.Container.logout = function() {
-                            if (keycloak && keycloak.authenticated) {
-                                return keycloak.logout({ redirectUri: window.location.origin });
-                            }
-                            return Promise.resolve();
-                        };
+                        sap.ushell.Container.logout = function () {
+                    if (keycloak) {
+                      var googleLoginUrl =
+                        keycloak.authServerUrl +
+                        "/realms/" +
+                        keycloak.realm +
+                        "/protocol/openid-connect/auth" +
+                        "?client_id=" +
+                        encodeURIComponent(keycloak.clientId) +
+                        "&redirect_uri=" +
+                        encodeURIComponent(window.location.origin) +
+                        "&response_type=code" +
+                        "&scope=openid" +
+                        "&kc_idp_hint=google" + 
+                        "&prompt=login"; 
+
+                      
+                      keycloak.logout({
+                        redirectUri: googleLoginUrl,
+                      });
+                    }
+                    return Promise.resolve();
+                  };
                         sap.ushell.Container.createRenderer().placeAt("content");
 
                     }).catch(function(e) {
