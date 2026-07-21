@@ -8,7 +8,6 @@ entity Projects : managed {
     ownerEmail      : String;
     budget          : Decimal(15,2);
     duration        : Integer;
-    location        : String;
     startDate       : Date @title : 'Start Date';
     endDate         : Date @title : 'End Date';
     status          : String enum { Draft; RequestSent; TeamFormed; Active } default 'Draft';
@@ -27,12 +26,14 @@ entity Positions : managed {
     key ID          : UUID;
     title           : String;
     description     : String;
+    location        : String @title : 'Location'; 
     responsible     : String;
     stack           : String @title : 'Tech Stack';
     grade           : String @title : 'Grade';
     status          : String enum { Open; Filled } default 'Open';
     project         : Association to Projects;
     parserCell      : String @title : 'Parser Cell';
+    plannedCost     : Decimal(15,2) @title : 'Planned Cost (Gross)';
     candidates      : Composition of many Candidates on candidates.position = $self;
     monthlyFinance  : Composition of many PositionMonthlyFinance on monthlyFinance.position = $self;
     virtual totalPaid      : Decimal(15,2);

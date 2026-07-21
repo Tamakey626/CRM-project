@@ -3,54 +3,6 @@ const cds = require('@sap/cds')
 // Extend the $fiori-preview for Projects to support 3-level navigation:
 // Projects -> Positions -> Candidates
 cds.on('bootstrap', app => {
-
-    // ==========================================
-    // 1. WEBHOOK ENDPOINT (Google Sheets -> ngrok)
-    // ==========================================
-    const express = require('express');
-    app.use('/api/webhook', express.json());
-
-    app.post('/api/webhook/google-sheets', async (req, res) => {
-        const spreadsheetId = req.body.spreadsheetId;
-        
-        if (!spreadsheetId) {
-            return res.status(400).send("No spreadsheetId provided");
-        }
-
-        try {
-            console.log(`[Webhook] Получен сигнал от таблицы: ${spreadsheetId}`);
-            
-            // Ищем все проекты с этой ссылкой
-            const projects = await cds.db.run(
-                SELECT.from('my.hrms.Projects').where(`googleSheetLink like '%${spreadsheetId}%'`)
-            );
-
-            if (projects.length === 0) {
-                console.log(`[Webhook] Проекты для таблицы ${spreadsheetId} не найдены.`);
-                return res.status(404).send("No projects found");
-            }
-
-            // ИМПОРТИРУЕМ функцию синхронизации напрямую из нашего файла сервиса
-            // (Если твой файл service.js лежит в корне, а не в srv/, поменяй путь на './service')
-            const { executeGoogleSync } = require('./srv/service'); 
-
-            // Запускаем прямую синхронизацию с БД для каждого найденного проекта
-            for (const proj of projects) {
-                console.log(`[Webhook] Запуск синхронизации базы данных для проекта: ${proj.ID}`);
-                
-                await executeGoogleSync(proj.ID);
-                
-                console.log(`[Webhook] Проект ${proj.ID} успешно обновлен новыми данными!`);
-            }
-
-            res.status(200).send("Sync completed successfully");
-        } catch (error) {
-            // Теперь если внутри парсера что-то пойдет не так, мы увидим нормальную ошибку в терминале
-            console.error("[Webhook Error]:", error);
-            res.status(500).send(error.message);
-        }
-    });
-
     const MANIFEST = {
         "_version": "1.8.0",
         "sap.app": {
@@ -141,6 +93,7 @@ cds.on('bootstrap', app => {
                         "name": "sap.fe.templates.ObjectPage",
                         "options": {
                             "settings": {
+                                "editableHeaderContent": false,
                                 "contextPath": "/Projects",
                                 "navigation": {
                                     "positions": { "detail": { "route": "positionsRoute" } }
@@ -153,11 +106,13 @@ cds.on('bootstrap', app => {
                                         "sections": {
                                             "AllCandidates": {
                                                 "template": "projectmanager.ext.fragment.CandidatesSection",
-                                                "title": "All Candidates"
+                                                "title": "All Candidates",
+                                                "visible": "{= ${IsActiveEntity} === true || ${HasActiveEntity} === true }"
                                             },
                                             "ProjectFinanceChart": {
                                                 "template": "projectmanager.ext.fragment.ProjectFinanceChart",
-                                                "title": "Finance Chart"
+                                                "title": "Finance Chart",
+                                                "visible": "{= ${IsActiveEntity} === true || ${HasActiveEntity} === true }"
                                             }
                                         }
                                     }
@@ -241,12 +196,12 @@ jQuery.sap.registerPreloadedModules({
     })
 });
 
-cds.on('listening', ({ server }) => { // <--- ДОБАВЛЕНЫ ФИГУРНЫЕ СКОБКИ
+cds.on('listening', ({ server }) => {
     const { Server } = require("socket.io");
-    
+
     // Теперь мы передаем чистый http.Server
-    global.io = new Server(server, { 
-        cors: { origin: "*" } 
+    global.io = new Server(server, {
+        cors: { origin: "*" }
     });
 
     global.io.on('connection', (socket) => {

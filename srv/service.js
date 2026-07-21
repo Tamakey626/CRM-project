@@ -2,14 +2,13 @@ const cds = require("@sap/cds");
 const { google } = require('googleapis');
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
+const { parsePnLData } = require('./pnl-parser');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
     srv.entities;
 
   // Запуск фоновой синхронизации со справочниками HRM
-
-
   cds.once('served', async () => {
     // Запускаем полную синхронизацию ТОЛЬКО на проде или если явно попросили в .env
     if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HRM_SYNC === 'true') {
@@ -27,7 +26,7 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   // ГЛОБАЛЬНАЯ ЗАЩИТА: Наблюдателям (Observer) запрещены ЛЮБЫЕ действия (Actions)
   // ==========================================
-  srv.before(["addPosition", "addCandidate", "approve", "rejectCandidate", "quickEditFinance", "sendRequest", "startProject"], async (req) => {
+  srv.before(["addPosition", "addCandidate", "approve", "rejectCandidate", "quickEditFinance", "sendRequest", "startProject", "syncPnL"], async (req) => {
     if (req.user.is("Observer") && !req.user.is("Admin") && !req.user.is("ProjectManager") && !req.user.is("ResourceManager")) {
       return req.error(403, "Наблюдателям (Observer) запрещено выполнять действия в системе.");
     }
@@ -49,7 +48,6 @@ const hrServiceHandler = (srv) => {
         "description",
         "budget",
         "duration",
-        "location",
         "ownerEmail",
       ];
       const dbProject = await SELECT.one
@@ -143,7 +141,7 @@ const hrServiceHandler = (srv) => {
       );
     }
 
-    // Проверка №2: Занятость в других проектах
+    // Проверка №2: Занятость в других проектов
     const existingCandidates = await SELECT.from(Candidates)
       .columns("employee_ID", "position_ID")
       .where({
@@ -176,7 +174,6 @@ const hrServiceHandler = (srv) => {
       }
     }
   });
-
 
   // ==========================================
   // ПРОВЕРКИ ПРАВ: ЗАЩИТА КНОПОК И ФИНАНСОВ
@@ -222,8 +219,10 @@ const hrServiceHandler = (srv) => {
     }
   });
 
-  srv.before("NEW", "Projects", async (req) => {
-    req.data.ownerEmail = req.user.id;
+  srv.before("CREATE", "Projects", async (req) => {
+    if (req.user.is("ProjectManager")) {
+      req.data.ownerEmail = req.user.id;
+    }
   });
 
   srv.after("READ", ["Positions", "Positions.drafts"], async (data) => {
@@ -250,7 +249,6 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   // РАСЧЕТЫ ДЛЯ ПРОЕКТОВ (Только чтение, OData-строки)
   // ==========================================
-  // ДОБАВЛЕН МАССИВ С .drafts:
   srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
     for (const project of projects) {
@@ -263,7 +261,6 @@ const hrServiceHandler = (srv) => {
     const projectIds = projects.map(p => p.ID).filter(Boolean);
     if (projectIds.length === 0) return;
 
-    // 1. Предзагружаем недостающие данные по длительности (если Fiori их не запросил через $select)
     const projectsMissingDuration = projects.filter(p => p.duration === undefined && !(p.startDate && p.endDate));
     if (projectsMissingDuration.length > 0) {
       const missingIds = projectsMissingDuration.map(p => p.ID);
@@ -277,7 +274,6 @@ const hrServiceHandler = (srv) => {
       }
     }
 
-    // 2. Делаем МАССОВЫЙ запрос позиций для всех проектов
     const allPositions = await SELECT.from(Positions)
       .where({ project_ID: { in: projectIds } })
       .columns("ID", "project_ID");
@@ -285,16 +281,13 @@ const hrServiceHandler = (srv) => {
     const positionIds = allPositions.map(p => p.ID);
 
     if (positionIds.length > 0) {
-      // 3. Делаем МАССОВЫЕ запросы финансов и кандидатов только для найденных позиций
       const allFinance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: { in: positionIds } });
       const approvedCandidates = await SELECT.from(Candidates).where({ position_ID: { in: positionIds }, status: "Approved" }).columns("position_ID", "cost");
 
-      // 4. Группируем данные в памяти для быстрого доступа (О(1))
       const positionsByProject = Object.groupBy(allPositions, p => p.project_ID);
       const financeByPosition = Object.groupBy(allFinance, f => f.position_ID);
       const candidatesByPosition = Object.groupBy(approvedCandidates, c => c.position_ID);
 
-      // 5. Рассчитываем тоталы в памяти, без обращений к БД
       for (const project of projects) {
         if (!project.ID) continue;
 
@@ -306,13 +299,11 @@ const hrServiceHandler = (srv) => {
         const projPositions = positionsByProject[project.ID] || [];
 
         for (const pos of projPositions) {
-          // Финансы позиции
           const posFinance = financeByPosition[pos.ID] || [];
           calcTotalPaid += posFinance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
           calcTotalWorked += posFinance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
           calcTotalNetProfit += posFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
 
-          // Бюджет позиции (с учетом длительности)
           let currentDuration = project.duration || (project.startDate && project.endDate ? calculateDurationInMonths(project.startDate, project.endDate) : 0);
 
           if (currentDuration > 0) {
@@ -321,7 +312,6 @@ const hrServiceHandler = (srv) => {
           }
         }
 
-        // Записываем строковые значения для UI
         project.usedBudget = parseFloat(calcUsedBudget.toFixed(2));
         project.totalPaid = parseFloat(calcTotalPaid.toFixed(2));
         project.totalWorked = parseFloat(calcTotalWorked.toFixed(2));
@@ -331,7 +321,6 @@ const hrServiceHandler = (srv) => {
         } else {
           project.profitCoefficient = 0.00;
         }
-        console.log(project);
       }
     }
   });
@@ -340,9 +329,15 @@ const hrServiceHandler = (srv) => {
   // ЭКШЕНЫ (ACTIONS)
   // ==========================================
 
-  srv.on("sendRequest", [Projects, Projects.drafts], async (req) => {
-    await UPDATE(req.subject).with({ status: "RequestSent" });
-    req.info("Запрос на специалистов успешно отправлен руководителям отделов!");
+  srv.on("sendRequest", [Positions, Positions.drafts], async (req) => {
+    const posId = req.params[req.params.length - 1].ID;
+    const pos = await SELECT.one.from(Positions).where({ ID: posId });
+
+    if (pos && pos.project_ID) {
+      await UPDATE(Projects).with({ status: "RequestSent" }).where({ ID: pos.project_ID });
+    }
+
+    req.info("Запрос по выбранной позиции(ям) успешно отправлен руководителям отделов!");
   });
 
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
@@ -350,36 +345,44 @@ const hrServiceHandler = (srv) => {
     req.info("Проект запущен! Удачи команде.");
   });
 
+  // --- ОБРАБОТЧИК КНОПКИ СИНХРОНИЗАЦИИ ---
+  srv.on("syncPnL", [Projects, Projects.drafts], async (req) => {
+    const projectId = req.params[req.params.length - 1].ID;
+    const proj = await SELECT.one.from(req.target).where({ ID: projectId });
+
+    if (!proj || !proj.googleSheetLink) {
+      return req.error(400, "Сначала добавьте ссылку на Google Таблицу (Google Sheet URL) и сохраните проект.");
+    }
+
+    try {
+      await executeGoogleSync(projectId, req);
+      req.info("Данные P&L успешно синхронизированы! Позиции и финансы обновлены.");
+    } catch (e) {
+      console.error("[Manual Sync Error]", e);
+      req.error(500, "Ошибка при парсинге таблицы: " + e.message);
+    }
+  });
+
   srv.on("SAVE", "Projects", async (req, next) => {
     const projectId = req.data.ID;
-
-    // 1. Фиксируем старые данные из АКТИВНОЙ БД (до того, как черновик перезапишет их)
     const oldProj = await SELECT.one.from(Projects).where({ ID: projectId });
     const oldLink = oldProj?.googleSheetLink;
     const oldAuto = oldProj?.isAutoParser;
     const oldPositions = await SELECT.from(Positions).where({ project_ID: projectId });
 
-    // 2. Выполняем стандартную логику CAP (сохранение/активация черновика)
     const result = await next();
 
-    // 3. Получаем новые данные ПОСЛЕ сохранения
     const newProj = await SELECT.one.from(Projects).where({ ID: projectId });
-
-    // Если ссылки на гугл-таблицу нет, выходим (синхронизировать нечего)
     if (!newProj || !newProj.googleSheetLink) return result;
 
-    // 4. Сравниваем, изменились ли наши 3ггерные параметры
     let needsSync = false;
 
-    // - Изменилась ссылка или чекбокс парсера
     if (newProj.googleSheetLink !== oldLink || newProj.isAutoParser !== oldAuto) {
       needsSync = true;
     } else {
-      // - Изменилась ячейка хотя бы у одной позиции
       const newPositions = await SELECT.from(Positions).where({ project_ID: projectId });
       for (const np of newPositions) {
         const op = oldPositions.find((p) => p.ID === np.ID);
-        // Если позиция новая с заполненной ячейкой, либо ячейка старой позиции поменялась
         if ((!op && np.parserCell) || (op && op.parserCell !== np.parserCell)) {
           needsSync = true;
           break;
@@ -387,15 +390,12 @@ const hrServiceHandler = (srv) => {
       }
     }
 
-    // 5. Запускаем парсер, если обнаружены изменения
     if (needsSync) {
       try {
-        // Обязательно прокидываем req, чтобы парсер выполнился в рамках текущей транзакции SAVE
         await executeGoogleSync(projectId, req);
         req.info("Изменения сохранены, финансы автоматически синхронизированы с Google Sheets!");
       } catch (e) {
         console.error("[Auto-Sync Error]", e);
-        // Используем warn, чтобы проект сохранился, но юзер увидел, что с таблицей что-то не так
         req.warn("Проект сохранен, но произошла ошибка парсинга Google Таблицы: " + e.message);
       }
     }
@@ -414,7 +414,7 @@ const hrServiceHandler = (srv) => {
       .from(Positions)
       .columns("project_ID", "status")
       .where({ ID: candidate.position_ID });
-    console.log("pos", pos)
+
     if (pos.status === "Filled") {
       return req.error(400, "This position is already filled")
     }
@@ -509,12 +509,12 @@ const hrServiceHandler = (srv) => {
 
       if (
         emp &&
-        proj.location &&
-        proj.location !== "any" &&
-        proj.location !== emp.location
+        pos.location &&
+        pos.location !== "any" &&
+        pos.location !== emp.location
       ) {
         req.warn({
-          message: `Локация сотрудника (${emp.location}) не совпадает с локацией проекта (${proj.location})`,
+          message: `Локация сотрудника (${emp.location}) не совпадает с локацией проекта (${pos.location})`,
           target: "employee_ID",
         });
       }
@@ -524,16 +524,15 @@ const hrServiceHandler = (srv) => {
   srv.on("addCandidate", async (req) => {
     const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost, startDate, endDate } = req.data;
-    //Проверка на повторное добавление 
-    const { status } = await SELECT.one.from(Positions).columns("status").where({ ID: positionId })
-    //Проверка статуса
+
+    const { status } = await SELECT.one.from(Positions).columns("status").where({ ID: positionId });
     if (status === "Filled") {
-      return req.error(422, "Position is already filled")
+      return req.error(422, "Position is already filled");
     }
 
-    const existsInCandidates = await SELECT.one.from(Candidates).columns("ID").where({ position_ID: positionId, employee_ID: employee_ID })
+    const existsInCandidates = await SELECT.one.from(Candidates).columns("ID").where({ position_ID: positionId, employee_ID: employee_ID });
     if (existsInCandidates) {
-      return req.error(422, "This employee is already assigened as a candidate")
+      return req.error(422, "This employee is already assigened as a candidate");
     }
     if (!employee_ID || !cost || cost <= 0) {
       return req.error(
@@ -593,12 +592,12 @@ const hrServiceHandler = (srv) => {
         const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
         if (
           emp &&
-          proj.location &&
-          proj.location !== "any" &&
-          proj.location !== emp.location
+          pos.location &&
+          pos.location !== "any" &&
+          pos.location !== emp.location
         ) {
           req.warn(
-            `Внимание: Локация сотрудника (${emp.location}) не совпадает с локацией проекта (${proj.location})`
+            `Внимание: Локация сотрудника (${emp.location}) не совпадает с локацией проекта (${pos.location})`
           );
         }
       }
@@ -657,6 +656,7 @@ const hrServiceHandler = (srv) => {
       project: { ID: proj.ID },
       title: title,
       description: description,
+      location: location || "any",
       responsible: responsible,
       stack: stack || "",
       grade: grade || "",
@@ -672,15 +672,15 @@ const hrServiceHandler = (srv) => {
     const rowId = req.params[req.params.length - 1].ID;
     const { paid, worked, netProfit } = req.data;
 
-    if (paid === undefined || worked === undefined || netProfit === undefined) {
-      return req.error(400, "Please provide all the values values.");
-    }
+    const safePaid = parseFloat(paid) || 0;
+    const safeWorked = parseFloat(worked) || 0;
+    const safeNetProfit = parseFloat(netProfit) || 0;
 
     await UPDATE(PositionMonthlyFinance)
       .set({
-        paid: parseFloat(paid),
-        worked: parseFloat(worked),
-        netProfit: parseFloat(netProfit)
+        paid: safePaid,
+        worked: safeWorked,
+        netProfit: safeNetProfit
       })
       .where({ ID: rowId });
 
@@ -702,19 +702,9 @@ function calculateDurationInMonths(startStr, endStr) {
   return months <= 0 ? 1 : months;
 }
 
-function normalizeCell(val) {
-  if (!val) return '';
-  let s = val.toString().trim().toUpperCase();
-  if (s.includes('!')) {
-    s = s.split('!')[1];
-  }
-  if (/^\d+$/.test(s)) {
-    return 'C' + s;
-  }
-  return s;
-}
-
-// Добавляем параметр req со значением по умолчанию
+// ==========================================
+// ОСНОВНАЯ ФУНКЦИЯ СИНХРОНИЗАЦИИ P&L (PULL-МОДЕЛЬ)
+// ==========================================
 async function executeGoogleSync(projectId, req = null) {
   const { Projects, Positions, PositionMonthlyFinance } = cds.entities('my.hrms');
 
@@ -723,7 +713,6 @@ async function executeGoogleSync(projectId, req = null) {
   const tx = req ? cds.tx(req) : cds.db.tx();
 
   try {
-    // Везде используем tx.run вместо db.run
     const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
     if (!project || !project.googleSheetLink) {
       if (!req) await tx.rollback();
@@ -737,16 +726,11 @@ async function executeGoogleSync(projectId, req = null) {
     }
     const spreadsheetId = match[1];
 
-    const { google } = require('googleapis');
-
-    let auth;
-
-    // 1. Проверяем наличие ключей
     if (!process.env.GOOGLE_CREDENTIALS) {
       throw new Error("Переменная окружения GOOGLE_CREDENTIALS не задана. Проверьте .env файл.");
     }
 
-    // 2. Парсим ключи
+    let auth;
     try {
       const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS);
       auth = new google.auth.GoogleAuth({
@@ -759,113 +743,88 @@ async function executeGoogleSync(projectId, req = null) {
 
     const sheets = google.sheets({ version: 'v4', auth });
 
-    // 3. Безопасный запрос к API Google
-    let response;
+    let valuesResp, formulasResp;
     try {
-      response = await sheets.spreadsheets.values.get({
+      valuesResp = await sheets.spreadsheets.values.get({
         spreadsheetId,
-        range: 'Sheet1!C2:P',
+        range: 'Economics [Staff]!A1:AZ',
+        valueRenderOption: 'UNFORMATTED_VALUE'
+      });
+      formulasResp = await sheets.spreadsheets.values.get({
+        spreadsheetId,
+        range: 'Economics [Staff]!A1:AZ',
+        valueRenderOption: 'FORMULA'
       });
     } catch (apiError) {
-      // Перехватываем самые частые ошибки API для понятного лога/ответа пользователю
-      if (apiError.code === 403) {
-        throw new Error(`Нет доступа к таблице. Убедитесь, что вы выдали права на чтение (Viewer) сервисному аккаунту.`);
-      }
-      if (apiError.code === 404) {
-        throw new Error(`Таблица не найдена. Проверьте правильность ID: ${spreadsheetId}`);
-      }
-
-      // Пробрасываем остальные ошибки (500, Rate Limit и т.д.)
+      if (apiError.code === 403) throw new Error(`Нет доступа к таблице. Убедитесь, что вы выдали права на чтение (Viewer) сервисному аккаунту.`);
+      if (apiError.code === 404) throw new Error(`Таблица не найдена. Проверьте правильность ID: ${spreadsheetId}`);
       throw new Error(`Ошибка API Google Sheets: ${apiError.message}`);
     }
 
-    const rows = response.data.values;
-    if (!rows || rows.length === 0) {
+    const rawValues = valuesResp.data.values || [];
+    const rawFormulas = formulasResp.data.values || [];
+
+    if (rawValues.length === 0) {
       if (!req) await tx.commit();
       return;
     }
 
-    const parsedData = [];
-    let currentBlock = null;
+    const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
+    const positionsData = parsePnLData(rawValues, rawFormulas, currentYear);
+    const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
 
-    for (let i = 1; i < rows.length; i++) {
-      const row = rows[i];
-      if (!row || row.length === 0) continue;
-
-      const colC = (row[0] || '').trim();
-      const colD = (row[1] || '').trim().toLowerCase();
-
-      if (colC !== '') {
-        currentBlock = { title: colC, startRow: i + 2, months: {} };
-        for (let m = 1; m <= 12; m++) {
-          currentBlock.months[m] = { paid: 0, worked: 0, netProfit: 0 };
-        }
-        parsedData.push(currentBlock);
-      }
-      if (!currentBlock) continue;
-
-      let metricName;
-      if (colD === 'work' || colD === 'worked') metricName = 'worked';
-      else if (colD === 'net') metricName = 'netProfit';
-      else if (colD === 'paid') metricName = 'paid';
-      else continue;
-
-      for (let m = 1; m <= 12; m++) {
-        currentBlock.months[m][metricName] = parseFloat(row[m + 1]) || 0;
-      }
-    }
-
-    const currentYear = new Date().getFullYear();
-    const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }).orderBy("ID"));
-
-    if (project.isAutoParser != false) {
-      const positionsByTitle = {};
-      for (const p of dbPositions) {
-        const key = (p.title || '').trim().toLowerCase().replace(/\s+/g, ' ');
-        if (!positionsByTitle[key]) positionsByTitle[key] = [];
-        positionsByTitle[key].push(p);
+    for (const parsed of positionsData) {
+      // Ищем существующую позицию по ячейке или по названию
+      let dbPos = dbPositions.find(p => p.parserCell === parsed.parserCell);
+      if (!dbPos) {
+        dbPos = dbPositions.find(p => (p.title || '').toLowerCase() === parsed.position.toLowerCase());
       }
 
-      const usedIndex = {};
-      for (const block of parsedData) {
-        const titleKey = (block.title || '').trim().toLowerCase().replace(/\s+/g, ' ');
-        const queue = positionsByTitle[titleKey];
-        if (!queue || queue.length === 0) continue;
-
-        const idx = usedIndex[titleKey] || 0;
-        if (idx >= queue.length) continue;
-        const dbPosition = queue[idx];
-        usedIndex[titleKey] = idx + 1;
-
-        for (const [monthNum, metrics] of Object.entries(block.months)) {
-          const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
-          await tx.run(
-            UPDATE(PositionMonthlyFinance)
-              .set({ paid: metrics.paid, worked: metrics.worked, netProfit: metrics.netProfit })
-              .where({ position_ID: dbPosition.ID, month: monthStr })
-          );
-        }
+      let posId;
+      if (dbPos) {
+        posId = dbPos.ID;
+        await tx.run(UPDATE(Positions).set({
+          grade: parsed.grade || dbPos.grade,
+          responsible: parsed.responsibleRM || dbPos.responsible,
+          parserCell: parsed.parserCell,
+          plannedCost: parsed.salaryGross || 0
+        }).where({ ID: posId }));
+      } else {
+        posId = cds.utils.uuid();
+        await tx.run(INSERT.into(Positions).entries({
+          ID: posId,
+          project_ID: projectId,
+          title: parsed.position,
+          grade: parsed.grade,
+          responsible: parsed.responsibleRM || "",
+          parserCell: parsed.parserCell,
+          plannedCost: parsed.salaryGross || 0,
+          status: 'Open',
+          IsActiveEntity: true
+        }));
       }
-    } else {
-      for (const dbPosition of dbPositions) {
-        // Предполагается, что normalizeCell у тебя лежит где-то рядом в этом же файле
-        const targetCell = normalizeCell(dbPosition.parserCell);
-        if (!targetCell) continue;
 
-        const block = parsedData.find(b => {
-          const blockCell = 'C' + b.startRow;
-          return normalizeCell(blockCell) === targetCell || normalizeCell(b.startRow.toString()) === targetCell;
-        });
+      // Обновляем финансы по месяцам
+      for (const [monthNum, metrics] of Object.entries(parsed.monthly)) {
+        const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
+        const existingFin = await tx.run(SELECT.one.from(PositionMonthlyFinance).where({ position_ID: posId, month: monthStr }));
 
-        if (!block) continue;
-
-        for (const [monthNum, metrics] of Object.entries(block.months)) {
-          const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
-          await tx.run(
-            UPDATE(PositionMonthlyFinance)
-              .set({ paid: metrics.paid, worked: metrics.worked, netProfit: metrics.netProfit })
-              .where({ position_ID: dbPosition.ID, month: monthStr })
-          );
+        if (existingFin) {
+          await tx.run(UPDATE(PositionMonthlyFinance).set({
+            paid: metrics.paid,
+            worked: metrics.worked,
+            netProfit: metrics.netProfit
+          }).where({ ID: existingFin.ID }));
+        } else {
+          await tx.run(INSERT.into(PositionMonthlyFinance).entries({
+            ID: cds.utils.uuid(),
+            position_ID: posId,
+            month: monthStr,
+            paid: metrics.paid,
+            worked: metrics.worked,
+            netProfit: metrics.netProfit,
+            IsActiveEntity: true
+          }));
         }
       }
     }
