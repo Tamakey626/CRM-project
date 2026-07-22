@@ -749,12 +749,29 @@ async function executeGoogleSync(projectId, req = null) {
       return;
     }
 
-    const match = project.googleSheetLink.match(/\/d\/([a-zA-Z0-9-_]+)/);
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(project.googleSheetLink);
+    } catch (e) {
+      throw new Error("Некорректный формат ссылки. Проверьте поле Google Sheet URL.");
+    }
+
+    const match = parsedUrl.pathname.match(/\/d\/([a-zA-Z0-9-_]+)/);
     if (!match) {
       if (!req) await tx.rollback();
-      return;
+      throw new Error("Не удалось найти ID таблицы в ссылке.");
     }
     const spreadsheetId = match[1];
+
+    let targetGid = null;
+    const searchGid = parsedUrl.searchParams.get('gid');
+    const hashMatch = parsedUrl.hash.match(/gid=([0-9]+)/);
+
+    if (hashMatch) {
+      targetGid = parseInt(hashMatch[1], 10);
+    } else if (searchGid) {
+      targetGid = parseInt(searchGid, 10);
+    }
 
     if (!process.env.GOOGLE_CREDENTIALS) {
       throw new Error("Переменная окружения GOOGLE_CREDENTIALS не задана. Проверьте .env файл.");
@@ -773,21 +790,37 @@ async function executeGoogleSync(projectId, req = null) {
 
     const sheets = google.sheets({ version: 'v4', auth });
 
+    let sheetTitle = 'Economics [Staff]';
+    if (targetGid !== null) {
+      try {
+        const meta = await sheets.spreadsheets.get({ spreadsheetId });
+        const targetSheet = (meta.data.sheets || []).find(
+          s => s.properties && s.properties.sheetId === targetGid
+        );
+        if (targetSheet && targetSheet.properties.title) {
+          sheetTitle = targetSheet.properties.title;
+        }
+      } catch (metaErr) {
+        console.warn(`[Sync] Не удалось получить метаданные таба по gid ${targetGid}, используем default '${sheetTitle}'`);
+      }
+    }
+
+    const rangeParam = `'${sheetTitle}'!A1:AZ`;
     let valuesResp, formulasResp;
     try {
       valuesResp = await sheets.spreadsheets.values.get({
         spreadsheetId,
-        range: 'Economics [Staff]!A1:AZ',
+        range: rangeParam,
         valueRenderOption: 'UNFORMATTED_VALUE'
       });
       formulasResp = await sheets.spreadsheets.values.get({
         spreadsheetId,
-        range: 'Economics [Staff]!A1:AZ',
+        range: rangeParam,
         valueRenderOption: 'FORMULA'
       });
     } catch (apiError) {
       if (apiError.code === 403) throw new Error(`Нет доступа к таблице. Убедитесь, что вы выдали права на чтение (Viewer) сервисному аккаунту.`);
-      if (apiError.code === 404) throw new Error(`Таблица не найдена. Проверьте правильность ID: ${spreadsheetId}`);
+      if (apiError.code === 404) throw new Error(`Таблица или лист '${sheetTitle}' не найдены.`);
       throw new Error(`Ошибка API Google Sheets: ${apiError.message}`);
     }
 
@@ -800,7 +833,18 @@ async function executeGoogleSync(projectId, req = null) {
     }
 
     const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
-    const positionsData = parsePnLData(rawValues, rawFormulas, currentYear);
+    
+    const { positions: positionsData, projectDates } = parsePnLData(rawValues, rawFormulas, currentYear);
+    
+    if (projectDates && projectDates.startDate && projectDates.endDate) {
+      const calcDuration = calculateDurationInMonths(projectDates.startDate, projectDates.endDate);
+      await tx.run(UPDATE(Projects).set({
+        startDate: projectDates.startDate,
+        endDate: projectDates.endDate,
+        duration: calcDuration
+      }).where({ ID: projectId }));
+    }
+
     const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
 
     for (const parsed of positionsData) {
@@ -814,6 +858,7 @@ async function executeGoogleSync(projectId, req = null) {
       if (dbPos) {
         posId = dbPos.ID;
         await tx.run(UPDATE(Positions).set({
+          title: parsed.position || dbPos.title,
           grade: parsed.grade || dbPos.grade,
           responsible: parsed.responsibleRM || dbPos.responsible,
           parserCell: parsed.parserCell,
@@ -875,7 +920,6 @@ async function executeGoogleSync(projectId, req = null) {
     }
     throw err;
   }
-  
 }
 
 hrServiceHandler.executeGoogleSync = executeGoogleSync;
