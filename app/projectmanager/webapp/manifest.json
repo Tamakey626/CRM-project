@@ -153,6 +153,16 @@
                 }
               },
               "content": {
+                "header": {
+                  "actions": {
+                    "customSyncAction": {
+                      "text": "Sync P&L",
+                      "press": "projectmanager.ext.controller.SyncPreviewDialog.onCustomSyncPnL",
+                      "visible": "{= ${IsActiveEntity} === true }",
+                      "enabled": "{= ${isSyncEnabled} === true }"
+                    }
+                  }
+                },
                 "body": {
                   "sections": {
                     "AllCandidates": {

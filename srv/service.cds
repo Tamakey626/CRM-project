@@ -1,5 +1,12 @@
 using {my.hrms as my} from '../db/schema';
 
+type PnLPreview {
+    parserCell : String;
+    title      : String;
+    grade      : String;
+    department : String;
+}
+
 @requires: [
     'Admin',
     'Observer',
@@ -104,8 +111,11 @@ service HRService {
             );
 
             @Core.OperationAvailable        : in.isSyncEnabled
+            function previewPnL() returns array of PnLPreview;
+
+            @Core.OperationAvailable        : in.isSyncEnabled
             @cds.odata.bindingparameter.name: 'in'
-            action syncPnL();
+            action syncPnL(selectedCells: array of String);
         };
 
     // --- ИСПРАВЛЕННЫЕ ПРАВА ДЛЯ ПОЗИЦИЙ ---
@@ -127,7 +137,8 @@ service HRService {
         {
             grant: [
                 'READ',
-                'UPDATE'
+                'UPDATE',
+                'addCandidate'                
             ],
             to   : 'ResourceManager',
             where: 'responsible = $user'

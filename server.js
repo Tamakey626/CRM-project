@@ -1,8 +1,29 @@
 const cds = require('@sap/cds')
+const express = require('express')
+const jwt = require('jsonwebtoken')
 
 // Extend the $fiori-preview for Projects to support 3-level navigation:
 // Projects -> Positions -> Candidates
 cds.on('bootstrap', app => {
+    app.use(express.json());
+    app.post('/api/tech-login', (req, res) => {
+        const { username, password } = req.body;
+
+        // Проверяем Project Manager
+        if (username === process.env.TECH_PM_USER && password === process.env.TECH_PM_PASS) {
+            const token = jwt.sign({ email: username, role: 'PM' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            return res.json({ token });
+        }
+        
+        // Проверяем Resource Manager
+        if (username === process.env.TECH_RM_USER && password === process.env.TECH_RM_PASS) {
+            const token = jwt.sign({ email: username, role: 'RM' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            return res.json({ token });
+        }
+
+        res.status(401).json({ error: 'Неверный логин или пароль' });
+    });
+
     const MANIFEST = {
         "_version": "1.8.0",
         "sap.app": {

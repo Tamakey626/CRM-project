@@ -72,16 +72,6 @@ annotate service.Projects with @(
                 {$Eq: [{$Path: 'IsActiveEntity'}, false]},
                 {$Eq: [{$Path: 'HasActiveEntity'}, false]}
             ]}}
-        },
-        {
-            $Type : 'UI.DataFieldForAction',
-            Action: 'HRService.syncPnL',
-            Label : 'Sync P&L',
-            // Скрываем ТОЛЬКО при создании нового проекта
-            @UI.Hidden: {$edmJson: {$And: [
-                {$Eq: [{$Path: 'IsActiveEntity'}, false]},
-                {$Eq: [{$Path: 'HasActiveEntity'}, false]}
-            ]}}
         }
     ],
 
@@ -246,8 +236,7 @@ annotate service.Projects with actions {
 
     syncPnL      @(Common.SideEffects: {
         TargetEntities  : [
-            'in/positions',
-            'in/projectFinance'
+            'in/positions'
         ],
         TargetProperties: [
             'in/usedBudget',

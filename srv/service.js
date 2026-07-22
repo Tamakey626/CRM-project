@@ -384,62 +384,143 @@ const hrServiceHandler = (srv) => {
     req.info("Проект запущен! Удачи команде.");
   });
 
-  // --- ОБРАБОТЧИК КНОПКИ СИНХРОНИЗАЦИИ ---
-  srv.on("syncPnL", [Projects, Projects.drafts], async (req) => {
+  // 1. ПРЕВЬЮ ПОЗИЦИЙ ДЛЯ МОДАЛЬНОГО ОКНА
+  srv.on("previewPnL", "Projects", async (req) => {
     const projectId = req.params[req.params.length - 1].ID;
-    const proj = await SELECT.one.from(req.target).where({ ID: projectId });
-
-    if (!proj || !proj.googleSheetLink) {
-      return req.error(400, "Сначала добавьте ссылку на Google Таблицу (Google Sheet URL) и сохраните проект.");
+    const project = await SELECT.one.from(Projects).where({ ID: projectId });
+    
+    if (!project || !project.googleSheetLink) {
+      return req.error(400, "Сначала добавьте ссылку на Google Таблицу и сохраните проект.");
     }
 
     try {
-      await executeGoogleSync(projectId, req);
-      req.info("Данные P&L успешно синхронизированы! Позиции и финансы обновлены.");
+      const parsedData = await fetchGoogleSheetData(project, cds.tx(req));
+      if (!parsedData || !parsedData.positions) return [];
+      
+      // Возвращаем облегченный список для отрисовки в UI
+      return parsedData.positions.map(p => ({
+        parserCell: p.parserCell,
+        title: p.position,
+        grade: p.grade,
+        department: p.department
+      }));
+    } catch (e) {
+      return req.error(500, "Ошибка при парсинге таблицы: " + e.message);
+    }
+  });
+
+  // 2. ВЫБОРОЧНЫЙ ИМПОРТ
+  srv.on("syncPnL", "Projects", async (req) => {
+    const projectId = req.params[req.params.length - 1].ID;
+    const { selectedCells } = req.data; // Массив ['C25', 'C36'] от фронтенда
+    
+    if (!selectedCells || selectedCells.length === 0) {
+      return req.info("Импорт отменен: не выбрано ни одной позиции.");
+    }
+
+    const tx = cds.tx(req);
+    const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
+
+    try {
+      const parsedData = await fetchGoogleSheetData(project, tx);
+      if (!parsedData) return req.error(404, "В таблице нет данных.");
+
+      // 1. ФИЛЬТРУЕМ ПОЗИЦИИ: Оставляем только те, что выбрал PM в чекбоксах!
+      const positionsToImport = parsedData.positions.filter(p => selectedCells.includes(p.parserCell));
+
+      // 2. Вычисляем границы дат: берем текущие даты проекта за основу, 
+      // чтобы новые позиции могли только "расширять" проект, а не сужать его.
+      let minStart = project.startDate || null;
+      let maxEnd = project.endDate || null;
+
+      positionsToImport.forEach(p => {
+          if (p.startDate) {
+              // Если текущей даты старта нет, ИЛИ новая дата старта раньше текущей
+              if (!minStart || p.startDate < minStart) minStart = p.startDate;
+          }
+          if (p.endDate) {
+              // Если текущей даты конца нет, ИЛИ новая дата конца позже текущей
+              if (!maxEnd || p.endDate > maxEnd) maxEnd = p.endDate;
+          }
+      });
+
+      // 3. Обновляем даты проекта динамически
+      if (minStart && maxEnd) {
+        const calcDuration = calculateDurationInMonths(minStart, maxEnd);
+        await tx.run(UPDATE(Projects).set({
+          startDate: minStart,
+          endDate: maxEnd,
+          duration: calcDuration
+        }).where({ ID: projectId }));
+      }
+
+      const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
+      const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
+
+      for (const parsed of positionsToImport) {
+        let dbPos = dbPositions.find(p => p.parserCell === parsed.parserCell);
+        if (!dbPos) {
+          dbPos = dbPositions.find(p => (p.title || '').toLowerCase() === parsed.position.toLowerCase());
+        }
+
+        let posId;
+        if (dbPos) {
+          posId = dbPos.ID;
+          await tx.run(UPDATE(Positions).set({
+            title: parsed.position,
+            grade: parsed.grade || dbPos.grade,
+            responsible: parsed.responsibleRM || dbPos.responsible,
+            parserCell: parsed.parserCell,
+            plannedCost: parsed.salaryGross || 0
+          }).where({ ID: posId }));
+        } else {
+          posId = cds.utils.uuid();
+          await tx.run(INSERT.into(Positions).entries({
+            ID: posId,
+            project_ID: projectId,
+            title: parsed.position,
+            grade: parsed.grade,
+            location: "any",
+            responsible: parsed.responsibleRM || "",
+            parserCell: parsed.parserCell,
+            plannedCost: parsed.salaryGross || 0,
+            status: 'Open',
+            IsActiveEntity: true
+          }));
+        }
+
+        for (const [monthNum, metrics] of Object.entries(parsed.monthly)) {
+          const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
+          const existingFin = await tx.run(SELECT.one.from(PositionMonthlyFinance).where({ position_ID: posId, month: monthStr }));
+
+          if (existingFin) {
+            await tx.run(UPDATE(PositionMonthlyFinance).set({
+              paid: metrics.paid, worked: metrics.worked, netProfit: metrics.netProfit
+            }).where({ ID: existingFin.ID }));
+          } else {
+            await tx.run(INSERT.into(PositionMonthlyFinance).entries({
+              ID: cds.utils.uuid(), position_ID: posId, month: monthStr,
+              paid: metrics.paid, worked: metrics.worked, netProfit: metrics.netProfit,
+              IsActiveEntity: true
+            }));
+          }
+        }
+      }
+
+      req.on('succeeded', () => {
+        if (global.io) global.io.emit('data_updated');
+      });
+      req.info(`Успешно импортировано позиций: ${positionsToImport.length}`);
+
     } catch (e) {
       console.error("[Manual Sync Error]", e);
       req.error(500, "Ошибка при парсинге таблицы: " + e.message);
     }
   });
 
+  // Отключаем старый "Auto-sync" на SAVE (он больше не нужен, PM должен всё делать осознанно через кнопку)
   srv.on("SAVE", "Projects", async (req, next) => {
-    const projectId = req.data.ID;
-    const oldProj = await SELECT.one.from(Projects).where({ ID: projectId });
-    const oldLink = oldProj?.googleSheetLink;
-    const oldAuto = oldProj?.isAutoParser;
-    const oldPositions = await SELECT.from(Positions).where({ project_ID: projectId });
-
-    const result = await next();
-
-    const newProj = await SELECT.one.from(Projects).where({ ID: projectId });
-    if (!newProj || !newProj.googleSheetLink) return result;
-
-    let needsSync = false;
-
-    if (newProj.googleSheetLink !== oldLink || newProj.isAutoParser !== oldAuto) {
-      needsSync = true;
-    } else {
-      const newPositions = await SELECT.from(Positions).where({ project_ID: projectId });
-      for (const np of newPositions) {
-        const op = oldPositions.find((p) => p.ID === np.ID);
-        if ((!op && np.parserCell) || (op && op.parserCell !== np.parserCell)) {
-          needsSync = true;
-          break;
-        }
-      }
-    }
-
-    if (needsSync) {
-      try {
-        await executeGoogleSync(projectId, req);
-        req.info("Изменения сохранены, финансы автоматически синхронизированы с Google Sheets!");
-      } catch (e) {
-        console.error("[Auto-Sync Error]", e);
-        req.warn("Проект сохранен, но произошла ошибка парсинга Google Таблицы: " + e.message);
-      }
-    }
-
-    return result;
+    return await next();
   });
 
   srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
@@ -908,10 +989,13 @@ async function executeGoogleSync(projectId, req = null) {
     // Транзакция от Fiori закоммитится сама в конце запроса.
     if (!req) {
       await tx.commit();
-    }
-
-    if (global.io) {
-      global.io.emit('data_updated');
+      if (global.io) {
+        global.io.emit('data_updated');
+      }
+    } else {
+      req.on('succeeded', () => {
+        if (global.io) global.io.emit('data_updated');
+      });
     }
 
   } catch (err) {
@@ -920,6 +1004,73 @@ async function executeGoogleSync(projectId, req = null) {
     }
     throw err;
   }
+}
+
+// ==========================================
+// ВСПОМОГАТЕЛЬНАЯ ФУНКЦИЯ ДЛЯ ЧТЕНИЯ И ПАРСИНГА GOOGLE SHEETS
+// ==========================================
+async function fetchGoogleSheetData(project, tx) {
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(project.googleSheetLink);
+  } catch (e) {
+    throw new Error("Некорректный формат ссылки. Проверьте поле Google Sheet URL.");
+  }
+
+  const match = parsedUrl.pathname.match(/\/d\/([a-zA-Z0-9-_]+)/);
+  if (!match) throw new Error("Не удалось найти ID таблицы в ссылке.");
+  const spreadsheetId = match[1];
+
+  let targetGid = null;
+  const searchGid = parsedUrl.searchParams.get('gid');
+  const hashMatch = parsedUrl.hash.match(/gid=([0-9]+)/);
+  if (hashMatch) {
+    targetGid = parseInt(hashMatch[1], 10);
+  } else if (searchGid) {
+    targetGid = parseInt(searchGid, 10);
+  }
+
+  if (!process.env.GOOGLE_CREDENTIALS) {
+    throw new Error("Переменная окружения GOOGLE_CREDENTIALS не задана.");
+  }
+
+  const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS);
+  const auth = new google.auth.GoogleAuth({
+    credentials,
+    scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
+  });
+  const sheets = google.sheets({ version: 'v4', auth });
+
+  let sheetTitle = 'Economics [Staff]';
+  if (targetGid !== null) {
+    try {
+      const meta = await sheets.spreadsheets.get({ spreadsheetId });
+      const targetSheet = (meta.data.sheets || []).find(
+        s => s.properties && s.properties.sheetId === targetGid
+      );
+      if (targetSheet && targetSheet.properties.title) {
+        sheetTitle = targetSheet.properties.title;
+      }
+    } catch (metaErr) {
+      console.warn(`[Sync] Не удалось получить метаданные таба по gid ${targetGid}, используем default '${sheetTitle}'`);
+    }
+  }
+
+  const rangeParam = `'${sheetTitle}'!A1:AZ`;
+  const valuesResp = await sheets.spreadsheets.values.get({
+    spreadsheetId, range: rangeParam, valueRenderOption: 'UNFORMATTED_VALUE'
+  });
+  const formulasResp = await sheets.spreadsheets.values.get({
+    spreadsheetId, range: rangeParam, valueRenderOption: 'FORMULA'
+  });
+
+  const rawValues = valuesResp.data.values || [];
+  const rawFormulas = formulasResp.data.values || [];
+  
+  if (rawValues.length === 0) return null;
+
+  const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
+  return parsePnLData(rawValues, rawFormulas, currentYear); // Возвращает { positions, projectDates }
 }
 
 hrServiceHandler.executeGoogleSync = executeGoogleSync;
