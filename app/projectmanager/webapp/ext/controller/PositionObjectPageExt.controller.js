@@ -54,33 +54,42 @@ sap.ui.define([
         },
 
         _loadFinanceData: function (sPositionId) {
-            var oFinModel = this.base.getView().getModel("financeModel");
-            oFinModel.setProperty("/busy", true);
+            // Защита от Race Condition (Debounce)
+            if (this._oFinanceTimeout) {
+                clearTimeout(this._oFinanceTimeout);
+            }
 
-            var sUrl = "/odata/v4/hr/PositionMonthlyFinance"
-                + "?$filter=position_ID eq '" + sPositionId + "'"
-                + "&$orderby=month asc"
-                + "&$select=ID,month,paid,worked,netProfit";
+            this._oFinanceTimeout = setTimeout(function() {
+                var oFinModel = this.base.getView().getModel("financeModel");
+                oFinModel.setProperty("/busy", true);
 
-            fetch(sUrl)
-                .then(function (r) {
-                    if (!r.ok) throw new Error("HTTP " + r.status);
-                    return r.json();
-                })
-                .then(function (json) {
-                    var aRows = json.value || [];
-                    oFinModel.setProperty("/months", aRows);
-                    oFinModel.setProperty("/busy", false);
-                    
-                    // Ждем появления первого графика (второй появится вместе с ним)
-                    this._waitForCanvas(CANVAS_ID_1, function () {
-                        this._renderCharts(aRows);
-                    }.bind(this));
-                }.bind(this))
-                .catch(function (err) {
-                    console.error("[FinanceChart] fetch error:", err);
-                    oFinModel.setProperty("/busy", false);
-                });
+                // Защита от кэширования браузером (Cache-Buster)
+                var sUrl = "/odata/v4/hr/PositionMonthlyFinance"
+                    + "?$filter=position_ID eq '" + sPositionId + "'"
+                    + "&$orderby=month asc"
+                    + "&$select=ID,month,paid,worked,netProfit"
+                    + "&_cb=" + new Date().getTime();
+
+                fetch(sUrl)
+                    .then(function (r) {
+                        if (!r.ok) throw new Error("HTTP " + r.status);
+                        return r.json();
+                    })
+                    .then(function (json) {
+                        var aRows = json.value || [];
+                        oFinModel.setProperty("/months", aRows);
+                        oFinModel.setProperty("/busy", false);
+                        
+                        // Ждем появления первого графика (второй появится вместе с ним)
+                        this._waitForCanvas(CANVAS_ID_1, function () {
+                            this._renderCharts(aRows);
+                        }.bind(this));
+                    }.bind(this))
+                    .catch(function (err) {
+                        console.error("[FinanceChart] fetch error:", err);
+                        oFinModel.setProperty("/busy", false);
+                    });
+            }.bind(this), 300);
         },
 
         _waitForCanvas: function (sId, fnCallback) {

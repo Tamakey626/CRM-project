@@ -150,32 +150,40 @@ sap.ui.define([
 
         // ─── Project finance chart ────────────────────────────────────────────
         _loadProjectFinance: function (sProjectId) {
-            const oFinModel = this.base.getView().getModel("projectFinanceModel");
-            oFinModel.setProperty("/busy", true);
+            // Защита от Race Condition
+            if (this._oFinanceTimeout) {
+                clearTimeout(this._oFinanceTimeout);
+            }
+            
+            // Задержка 600мс, чтобы Fiori успел перестроить DOM таблиц после refresh()
+            this._oFinanceTimeout = setTimeout(function() {
+                const oFinModel = this.base.getView().getModel("projectFinanceModel");
+                oFinModel.setProperty("/busy", true);
 
-            // Обращаемся напрямую к агрегированной CDS сущности ProjectMonthlyFinance
-            const sUrl = "/odata/v4/hr/ProjectMonthlyFinance"
-                + "?$filter=project_ID eq '" + sProjectId + "'"
-                + "&$orderby=month asc"
-                + "&$select=month,paid,worked,netProfit";
+                const sUrl = "/odata/v4/hr/ProjectMonthlyFinance"
+                    + "?$filter=project_ID eq '" + sProjectId + "'"
+                    + "&$orderby=month asc"
+                    + "&$select=month,paid,worked,netProfit"
+                    + "&_cb=" + new Date().getTime();
 
-            fetch(sUrl)
-                .then(function (r) {
-                    if (!r.ok) throw new Error("HTTP " + r.status);
-                    return r.json();
-                })
-                .then(function (json) {
-                    const aAggregated = json.value || [];
-                    oFinModel.setProperty("/busy", false);
+                fetch(sUrl)
+                    .then(function (r) {
+                        if (!r.ok) throw new Error("HTTP " + r.status);
+                        return r.json();
+                    })
+                    .then(function (json) {
+                        const aAggregated = json.value || [];
+                        oFinModel.setProperty("/busy", false);
 
-                    this._waitForCanvas(PROJECT_CANVAS_ID_1, function () {
-                        this._renderProjectChart(aAggregated);
-                    }.bind(this));
-                }.bind(this))
-                .catch(function (err) {
-                    console.error("[ProjectFinanceChart] error:", err);
-                    oFinModel.setProperty("/busy", false);
-                });
+                        this._waitForCanvas(PROJECT_CANVAS_ID_1, function () {
+                            this._renderProjectChart(aAggregated);
+                        }.bind(this));
+                    }.bind(this))
+                    .catch(function (err) {
+                        console.error("[ProjectFinanceChart] error:", err);
+                        oFinModel.setProperty("/busy", false);
+                    });
+            }.bind(this), 600); // <--- Изменено с 300 на 600
         },
 
         // Sum paid/worked/netProfit across all positions per month
@@ -344,16 +352,18 @@ sap.ui.define([
                 this._socket.on("data_updated", function () {
                     console.log("[Socket] Получен сигнал от сервера: данные обновились!");
                     
-                    // 1. Принудительно обновляем стандартную OData модель (обновятся поля Fiori)
-                    this.base.getView().getModel().refresh();
+                    // Обновляем стандартные таблицы и поля (Fiori Elements)
+                    this.base.getExtensionAPI().refresh();
 
-                    // 2. Перерисовываем наш кастомный график Chart.js
                     var oCtx = this.base.getView().getBindingContext();
                     if (oCtx) {
-                        var sCurrentId = oCtx.getProperty("ID");
-                        if (sCurrentId) {
-                            this._loadProjectFinance(sCurrentId);
-                        }
+                        // АСИНХРОННО ждем, пока контекст будет готов после refresh()
+                        oCtx.requestObject().then(function (oData) {
+                            if (oData && oData.ID) {
+                                console.log("[Socket] Контекст готов, рисуем графики!");
+                                this._loadProjectFinance(oData.ID);
+                            }
+                        }.bind(this));
                     }
                 }.bind(this));
             }.bind(this);
