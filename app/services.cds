@@ -162,6 +162,23 @@ annotate service.Projects with @(
                     false
                 ]}
             ]}}
+        },
+        {
+            $Type     : 'UI.ReferenceFacet',
+            Label     : 'All Candidates',
+            Target    : 'candidates/@UI.LineItem#OnProjectObjectP',
+            @UI.Hidden: {$edmJson: {$And: [
+                {$Eq: [
+                    {$Path: 'IsActiveEntity'},
+                    false
+                ]},
+                {$Eq: [
+                    {$Path: 'HasActiveEntity'},
+                    false
+                ]}
+            ]}}
+            
+
         }
     ],
 
@@ -478,7 +495,65 @@ annotate service.Candidates with @(
             Label : 'Reject'
         }
     ],
-
+    UI.LineItem #OnProjectObjectP : [
+    {
+        Value      : employee.fullName,
+        Label      : 'Candidate Name',
+        @UI.Importance: #High
+    },
+    {
+        Value      : position.title,
+        Label      : 'Position Title',
+        @UI.Importance: #High
+    },
+    {
+        Value      : employee.department,
+        Label      : 'Department',
+        @UI.Importance: #High
+    },
+    {
+        Value      : employee.location,
+        Label      : 'Location',
+        @UI.Importance: #High
+    },
+    {
+        Value      : cost,
+        Label      : 'Cost',
+        @UI.Importance: #High
+    },
+    {
+        Value      : startDate,
+        Label      : 'Start Date',
+        @UI.Importance: #High
+    },
+    {
+        Value      : endDate,
+        Label      : 'End Date',
+        @UI.Importance: #High
+    },
+    {
+        Value      : status,
+        Label      : 'Status',
+        Criticality: criticality,
+        @UI.Importance: #High
+    },
+    {
+        Value      : employee.grade,
+        Label      : 'Grade',
+        @UI.Importance: #High
+    },
+    
+    {
+        $Type : 'UI.DataFieldForAction',
+        Action: 'HRService.approve',
+        Label : 'Approve'
+    },
+    {
+        $Type : 'UI.DataFieldForAction',
+        Action: 'HRService.rejectCandidate',
+        Label : 'Reject'
+    }
+],
     UI.HeaderInfo                : {
         TypeName      : 'Candidate',
         TypeNamePlural: 'Candidates',

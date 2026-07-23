@@ -631,6 +631,7 @@ const hrServiceHandler = (srv) => {
   });
 
   srv.on("addCandidate", async (req) => {
+    const projectID= req.params[0].ID
     const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost, startDate, endDate } = req.data;
 
@@ -720,6 +721,7 @@ const hrServiceHandler = (srv) => {
       status: "Proposed",
       startDate: startDate,
       endDate: endDate,
+      project_ID:projectID
     });
 
     req.info("Кандидат успешно добавлен в позицию!");
