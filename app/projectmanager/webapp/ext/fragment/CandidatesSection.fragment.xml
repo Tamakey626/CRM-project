@@ -10,6 +10,7 @@
         growingThreshold="20">
         <columns>
             <Column><Text text="Name" /></Column>
+            <Column><Text text="Position" /></Column>
             <Column><Text text="Grade" /></Column>
             <Column><Text text="Department" /></Column>
             <Column><Text text="Location" /></Column>
@@ -22,6 +23,7 @@
             <ColumnListItem type="Navigation" press=".extension.projectmanager.ext.controller.ProjectObjectPageExt.onCandidatePress">
                 <cells>
                     <Text text="{candidatesModel>employeeName}" /> 
+                    <Text text="{candidatesModel>positionTitle}" /> 
                     <Text text="{candidatesModel>grade}" />
                     <Text text="{candidatesModel>department}" />
                     <Text text="{candidatesModel>location}" />
