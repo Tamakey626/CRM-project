@@ -212,7 +212,7 @@ function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
         if (normData && normData[0]) norm = normData[0];
     }
     
-    return parseRoleBlocks(sheet).map((b) => {
+    const parsedPositions = parseRoleBlocks(sheet).map((b) => {
         const range = activeMonthRange(b.paid);
         const dates = toStartEndDates(range, projectYear);
         
@@ -237,8 +237,8 @@ function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
             salaryGross: b.salaryGross,
             startDate: dates.startDate,
             endDate: dates.endDate,
-            parserCell: `C${b.blockStartRow}`, // Сохраняем привязку блока
-            monthly: monthlyObj // Отдаем правильную структуру для service.js
+            parserCell: `C${b.blockStartRow}`,
+            monthly: monthlyObj
         };
         
         if (includeFte && norm) {
@@ -247,6 +247,27 @@ function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
         
         return rec;
     });
+
+    let projectMinStart = null;
+    let projectMaxEnd = null;
+
+    parsedPositions.forEach(p => {
+        if (p.startDate) {
+            if (!projectMinStart || p.startDate < projectMinStart) projectMinStart = p.startDate;
+        }
+        if (p.endDate) {
+            if (!projectMaxEnd || p.endDate > projectMaxEnd) projectMaxEnd = p.endDate;
+        }
+    });
+
+    // Возвращаем объект вместо массива
+    return {
+        positions: parsedPositions,
+        projectDates: {
+            startDate: projectMinStart,
+            endDate: projectMaxEnd
+        }
+    };
 }
 
 module.exports = {

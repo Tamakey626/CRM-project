@@ -36,41 +36,99 @@
 
     <script src="https://cdn.jsdelivr.net/npm/keycloak-js@23.0.0/dist/keycloak.min.js"></script>
 
+    <style>
+    /* Стили для нашей кастомной формы входа */
+    #custom-login-overlay {
+        position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+        background: #f4f4f6; display: none; justify-content: center; align-items: center;
+        z-index: 999999; font-family: "72", "Arial", sans-serif;
+    }
+    .login-box {
+        background: white; padding: 3rem; border-radius: 8px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 100%; max-width: 400px; text-align: center;
+    }
+    .login-box input {
+        width: 100%; padding: 10px; margin-bottom: 15px;
+        border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;
+    }
+    .btn-tech {
+        width: 100%; padding: 10px; background: #0070f2; color: white;
+        border: none; border-radius: 4px; cursor: pointer; font-size: 16px; margin-bottom: 20px;
+    }
+    .btn-tech:hover { background: #0056b3; }
+    .divider { margin: 20px 0; border-bottom: 1px solid #eee; position: relative; }
+    .divider span {
+        position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+        background: white; padding: 0 10px; color: #888; font-size: 14px;
+    }
+    .btn-google {
+        width: 100%; padding: 10px; background: #fff; color: #555;
+        border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 16px; font-weight: bold;
+    }
+    .btn-google:hover { background: #f9f9f9; }
+</style>
+
+<body class="sapUiBody" style="height:100%; overflow:hidden;">
+    
+    <!-- Кастомная страница логина -->
+    <div id="custom-login-overlay">
+        <div class="login-box">
+            <h2 style="margin-top:0; color:#333;">System Login</h2>
+            
+            <input type="text" id="tech-username" placeholder="Email" />
+            <input type="password" id="tech-password" placeholder="Password" />
+            <button class="btn-tech" onclick="loginTechUser()">Login</button>
+            
+            <p id="login-error" style="color:red; display:none; font-size:14px;">Invalid credentials</p>
+
+            <div class="divider"><span>OR</span></div>
+            
+            <button class="btn-google" onclick="loginGoogleSSO()">Login with Google</button>
+        </div>
+    </div>
+
+    <!-- Контейнер для SAPUI5 -->
+    <div id="content" style="height:100%;"></div>
+
     <script>
-        // 2. Инициализируем настройки из гайда
+        // 1. ВОССТАНАВЛИВАЕМ СОСТОЯНИЕ ИЗ SESSION STORAGE (Спасает от вылетов при F5)
+        let currentAuthType = sessionStorage.getItem('authType'); 
+        let techToken = sessionStorage.getItem('techToken');
+        let techEmail = sessionStorage.getItem('techEmail');
+
         var keycloak = new Keycloak({
             url: 'https://keycloak.innowise.com/auth',
             realm: 'innowise-group',
             clientId: 'innowise-group'
         });
 
-    var origFetch = window.fetch;
-    window.fetch = async function (resource, options) {
-    options = options || {};
-    options.headers = options.headers || {};
+        // 2. ПРОАКТИВНОЕ ОБНОВЛЕНИЕ ТОКЕНА KEYCLOAK (Решает проблему вылетов при долгом простое)
+        keycloak.onTokenExpired = function() {
+            keycloak.updateToken(30).catch(function() {
+                // Если сессия совсем умерла - чистим кэш и кидаем на форму логина
+                sessionStorage.clear();
+                window.location.reload();
+            });
+        };
 
-    if (keycloak && keycloak.authenticated && keycloak.token) {
-        const tokenExp = keycloak.tokenParsed.exp * 1000;
-        const timeSkew = keycloak.timeSkew * 1000;
-        const minValidity = 30 * 1000; // 30 seconds
-        if (Date.now() - timeSkew + minValidity > tokenExp) {
-            try {
-                // Only blocks the network line when a real refresh is required!
-                await keycloak.updateToken(30); 
-            } catch (e) {
-                console.error('Failed to refresh token', e);
+        // 3. ПЕРЕХВАТЧИК FETCH
+        var origFetch = window.fetch;
+        window.fetch = async function (resource, options) {
+            options = options || {};
+            options.headers = options.headers || {};
+            let headersList = options.headers instanceof Headers ? options.headers : new Headers(options.headers);
+
+            if (currentAuthType === 'TECH' && techToken) {
+                headersList.set('Authorization', 'TechBearer ' + techToken);
+            } else if (currentAuthType === 'KEYCLOAK' && keycloak.token) {
+                headersList.set('Authorization', 'Bearer ' + keycloak.token);
             }
-        }
-        if (options.headers instanceof Headers) {
-            options.headers.set('Authorization', 'Bearer ' + keycloak.token);
-        } else {
-            options.headers['Authorization'] = 'Bearer ' + keycloak.token;
-        }
-    }
-    return origFetch.call(this, resource, options);
-};
 
-        // 3.1 Умный перехватчик XHR-запросов (на всякий случай)
+            options.headers = headersList;
+            return origFetch.call(this, resource, options);
+        };
+
+        // 4. ПЕРЕХВАТЧИК XHR (Критически важно для Fiori OData V4)
         var origOpen = XMLHttpRequest.prototype.open;
         var origSend = XMLHttpRequest.prototype.send;
 
@@ -80,90 +138,106 @@
         };
 
         XMLHttpRequest.prototype.send = function() {
-            if (keycloak && keycloak.authenticated && keycloak.token) {
-                if (this._url && typeof this._url === 'string' && !this._url.includes('/auth/realms')) {
-                    this.setRequestHeader('Authorization', 'Bearer ' + keycloak.token);
-                }
+            if (currentAuthType === 'TECH' && techToken) {
+                this.setRequestHeader('Authorization', 'TechBearer ' + techToken);
+            } else if (currentAuthType === 'KEYCLOAK' && keycloak.token) {
+                this.setRequestHeader('Authorization', 'Bearer ' + keycloak.token);
             }
             origSend.apply(this, arguments);
         };
 
-        keycloak.onTokenExpired = function() {
-            console.log('Токен истек! Запрашиваем новый через нативный Event...');
-            keycloak.updateToken(30).then(function(refreshed) {
-                if (refreshed) {
-                    console.log('Токен успешно обновлен');
+        // 5. ЗАПУСК ИНТЕРФЕЙСА FIORI
+        function launchFiori(email) {
+            document.getElementById('custom-login-overlay').style.display = 'none';
+            sap.ui.getCore().attachInit(function() {
+                sap.ushell.Container.getServiceAsync("UserInfo").then(function(UserInfoService) {
+                    var user = UserInfoService.getUser();
+                    if(email) {
+                        user.getFullName = function() { return "Tech User"; };
+                        user.getEmail = function() { return email; };
+                    } else if (keycloak.tokenParsed) {
+                        var fullName = keycloak.tokenParsed.name || "Профиль";
+                        user.getFullName = function() { return fullName; };
+                        user.getEmail = function() { return keycloak.tokenParsed.email || ""; };
+                    }
+                    
+                    // Переопределяем кнопку Logout в Fiori, чтобы она очищала наше хранилище
+                    sap.ushell.Container.logout = function () {
+                        sessionStorage.clear();
+                        if (currentAuthType === 'KEYCLOAK') {
+                            keycloak.logout();
+                        } else {
+                            window.location.reload();
+                        }
+                        return Promise.resolve();
+                    };
+
+                    sap.ushell.Container.createRenderer().placeAt("content");
+                });
+            });
+        }
+
+        // 6. ВХОД ДЛЯ ТЕХ. ПОЛЬЗОВАТЕЛЯ
+        async function loginTechUser() {
+            const u = document.getElementById('tech-username').value;
+            const p = document.getElementById('tech-password').value;
+            try {
+                const res = await origFetch('/api/tech-login', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({username: u, password: p})
+                });
+                if(res.ok) {
+                    const data = await res.json();
+                    
+                    // Сохраняем сессию
+                    sessionStorage.setItem('authType', 'TECH');
+                    sessionStorage.setItem('techToken', data.token);
+                    sessionStorage.setItem('techEmail', u);
+                    
+                    currentAuthType = 'TECH';
+                    techToken = data.token;
+                    launchFiori(u);
+                } else {
+                    document.getElementById('login-error').style.display = 'block';
+                }
+            } catch(e) {
+                alert("Ошибка сети при попытке входа");
+            }
+        }
+
+        // 7. ВХОД ДЛЯ ОБЫЧНЫХ ПОЛЬЗОВАТЕЛЕЙ (Google SSO)
+        function loginGoogleSSO() {
+            keycloak.login({ idpHint: "google" });
+        }
+
+        // Функция для показа формы, если пользователь не авторизован
+        function showLoginForm() {
+            document.getElementById('custom-login-overlay').style.display = 'flex';
+        }
+
+        // 8. АВТОМАТИЧЕСКОЕ ВОССТАНОВЛЕНИЕ СЕССИИ ПРИ ОТКРЫТИИ
+        if (currentAuthType === 'TECH' && techToken) {
+            // Если тех-пользователь уже залогинен - просто открываем интерфейс (форма остается скрытой)
+            launchFiori(techEmail);
+        } else {
+            // Проверяем жива ли сессия Keycloak (check-sso происходит тихо в фоне)
+            keycloak.init({ onLoad: 'check-sso' }).then(function(authenticated) {
+                if (authenticated) {
+                    sessionStorage.setItem('authType', 'KEYCLOAK');
+                    currentAuthType = 'KEYCLOAK';
+                    launchFiori(null);
+                } else {
+                    // ЕСЛИ ПОЛЬЗОВАТЕЛЬ НЕ АВТОРИЗОВАН — ПОКАЗЫВАЕМ ФОРМУ ВХОДА
+                    showLoginForm();
                 }
             }).catch(function() {
-                console.error('Не удалось обновить токен. Требуется повторная авторизация.');
-                keycloak.login();
+                // В случае ошибки соединения с Keycloak тоже показываем форму
+                showLoginForm();
             });
-        };
-
-        // 4. Запускаем логин ПЕРЕД тем, как отрисовать интерфейс SAP
-        keycloak.init({ onLoad: 'check-sso',idpHint:"google" }).then(function(authenticated) {
-            if (!authenticated) {
-                keycloak.login({ redirectUri: window.location.origin });
-            } else {
-                sap.ui.getCore().attachInit(function() {
-                    
-                    sap.ushell.Container.getServiceAsync("UserInfo").then(function(UserInfoService) {
-                        var user = UserInfoService.getUser();
-                        var tokenData = keycloak.tokenParsed || keycloak.idTokenParsed || {};
-                        console.log("🔐 Найденные данные:", tokenData);
-                        
-                        var fullName = tokenData.name || tokenData.preferred_username || "Мой Профиль";
-                        var email = tokenData.email || "";
-                        
-                        var firstName = tokenData.given_name || fullName.split(' ')[0] || "Мой";
-                        var lastName = tokenData.family_name || fullName.split(' ')[1] || "Профиль";
-                        var initials = (firstName.charAt(0) + lastName.charAt(0)).toUpperCase();
-                        
-                        user.getFullName = function() { return fullName; };
-                        user.getFirstName = function() { return firstName; };
-                        user.getLastName = function() { return lastName; };
-                        user.getEmail = function() { return email; };
-                        user.getInitials = function() { return initials; };
-                        sap.ushell.Container.logout = function () {
-                    if (keycloak) {
-                      var googleLoginUrl =
-                        keycloak.authServerUrl +
-                        "/realms/" +
-                        keycloak.realm +
-                        "/protocol/openid-connect/auth" +
-                        "?client_id=" +
-                        encodeURIComponent(keycloak.clientId) +
-                        "&redirect_uri=" +
-                        encodeURIComponent(window.location.origin) +
-                        "&response_type=code" +
-                        "&scope=openid" +
-                        "&kc_idp_hint=google" + 
-                        "&prompt=login"; 
-
-                      
-                      keycloak.logout({
-                        redirectUri: googleLoginUrl,
-                      });
-                    }
-                    return Promise.resolve();
-                  };
-                        sap.ushell.Container.createRenderer().placeAt("content");
-
-                    }).catch(function(e) {
-                        console.error("Не удалось обновить профиль Fiori:", e);
-                        sap.ushell.Container.createRenderer().placeAt("content");
-                    });
-                });
-            }
-        }).catch(function() {
-            alert('Ошибка подключения к серверу авторизации Keycloak');
-        });
-
-        // Прямой запуск Fiori для Mocked-юзеров
-        // sap.ui.getCore().attachInit(function() {
-        //     sap.ushell.Container.createRenderer().placeAt("content");
-        // });
+        }
     </script>
+</body>
 
     <style>
         .sapUshellDashboardGroupsContainerItem:not(:first-child) {
