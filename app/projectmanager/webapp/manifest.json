@@ -158,7 +158,7 @@
                     "customSyncAction": {
                       "text": "Sync P&L",
                       "press": "projectmanager.ext.controller.SyncPreviewDialog.onCustomSyncPnL",
-                      "visible": "{= ${IsActiveEntity} === true }",
+                      "visible": "{= ${IsActiveEntity} === true && ${isRM} !== true }",
                       "enabled": "{= ${isSyncEnabled} === true }"
                     }
                   }
@@ -173,7 +173,7 @@
                     "ProjectFinanceChart": {
                       "template": "projectmanager.ext.fragment.ProjectFinanceChart",
                       "title": "Finance Chart",
-                      "visible": "{= ${IsActiveEntity} === true || ${HasActiveEntity} === true }"
+                      "visible": "{= (${IsActiveEntity} === true || ${HasActiveEntity} === true) && ${isRM} !== true }"
                     }
                   }
                 }
