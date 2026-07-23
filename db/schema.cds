@@ -30,7 +30,7 @@ entity Positions : managed {
     responsible     : String;
     stack           : String @title : 'Tech Stack';
     grade           : String @title : 'Grade';
-    status          : String enum { Open; Filled } default 'Open';
+    status          : String enum { Draft; Open; Filled } default 'Draft';
     project         : Association to Projects;
     parserCell      : String @title : 'Parser Cell';
     plannedCost     : Decimal(15,2) @title : 'Planned Cost (Gross)';

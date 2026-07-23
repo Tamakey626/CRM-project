@@ -281,7 +281,10 @@ annotate service.Positions with @(
             Action: 'HRService.sendRequest',
             Label : 'Send Request',
             InvocationGrouping: #ChangeSet,
-            @UI.Hidden: project.isRM
+            @UI.Hidden: {$edmJson: {$Or: [
+                {$Eq: [{$Path: 'isRM'}, true]},
+                {$Ne: [{$Path: 'status'}, 'Draft']} // <--- Скрываем, если статус уже не Draft
+            ]}}
         }
     ],
     UI.HeaderInfo                  : {
@@ -878,20 +881,20 @@ annotate service.Positions with actions {
 };
 
 annotate service.Projects with @(   
-    UI.DeleteHidden : isRM
+    UI.DeleteHidden : isRM,
+    UI.UpdateHidden : isRM
 );
 
 annotate service.Positions with @(
-    UI.DeleteHidden : isRM
+    UI.DeleteHidden : isRM,
+    UI.UpdateHidden : isRM
 );
 annotate service.Projects with {
-    name            @(Common.FieldControl: editControl);
     description     @(Common.FieldControl: editControl);
     ownerEmail      @(Common.FieldControl: editControl);
     budget          @(Common.FieldControl: editControl);
     startDate       @(Common.FieldControl: editControl);
     endDate         @(Common.FieldControl: editControl);
-    googleSheetLink @(Common.FieldControl: editControl);
 };
 
 annotate service.Positions with {
