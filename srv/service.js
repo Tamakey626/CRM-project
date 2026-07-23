@@ -42,6 +42,20 @@ const hrServiceHandler = (srv) => {
   // ==========================================
 
   // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
+  srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
+    // Убеждаемся, что запрос существует, и пользователь строго RM
+    if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+      req.query.where({ responsible: req.user.id });
+    }
+  });
+
+  // 2. Мгновенная блокировка удаления в UI (Draft режим)
+  srv.before("DELETE", ["Positions", "Positions.drafts"], (req) => {
+    if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+      return req.error(403, "Forbidden.");
+    }
+  });
+
   srv.before("UPDATE", "Projects", async (req) => {
     // Админы и PM могут менять всё, пропускаем их
     if (req.user.is("Admin") || req.user.is("ProjectManager")) return;
@@ -288,6 +302,8 @@ const hrServiceHandler = (srv) => {
     const isRMOnly = checkIsRMOnly(req);
     const projects = Array.isArray(data) ? data : [data];
     for (const project of projects) {
+      project.isRM = isRMOnly;
+      project.editControl = isRMOnly ? 1 : 3;
       project.usedBudget = 0;
       project.totalPaid = 0;
       project.totalWorked = 0;
@@ -332,8 +348,6 @@ const hrServiceHandler = (srv) => {
       for (const project of projects) {
         if (!project.ID) continue;
 
-        project.isRM = isRMOnly;
-        project.editControl = isRMOnly ? 1 : 3;
         let calcUsedBudget = 0;
         let calcTotalPaid = 0;
         let calcTotalWorked = 0;
@@ -395,7 +409,6 @@ const hrServiceHandler = (srv) => {
       return;
     }
 
-    // 👇 УМНАЯ ПРОВЕРКА ДЛЯ ПРОЕКТА 👇
     const posIds = allPositions.map(p => p.ID);
     
     // Ищем ВСЕХ утвержденных кандидатов для ВСЕХ позиций проекта
