@@ -8,6 +8,11 @@ const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
     srv.entities;
 
+  const checkIsRMOnly = (req) => {
+    if (!req || !req.user) return false;
+    return req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin");
+  };
+
   // Запуск фоновой синхронизации со справочниками HRM
   cds.once('served', async () => {
     // Запускаем полную синхронизацию ТОЛЬКО на проде или если явно попросили в .env
@@ -225,16 +230,46 @@ const hrServiceHandler = (srv) => {
     }
   });
 
-  srv.after("READ", ["Positions", "Positions.drafts"], async (data) => {
+  srv.after("READ", ["Positions", "Positions.drafts"], async (data, req) => {
+    const isRMOnly = checkIsRMOnly(req);
     const positions = Array.isArray(data) ? data : [data];
     const posIds = positions.map(p => p.ID).filter(Boolean);
+    
     if (posIds.length > 0) {
+      // 1. Читаем финансы
       const allFinance = await SELECT.from(PositionMonthlyFinance)
         .where({ position_ID: { in: posIds } });
-
       const financeByPosition = Object.groupBy(allFinance, f => f.position_ID);
+
+      // 2. УМНАЯ ПРОВЕРКА КАНДИДАТОВ
+      // Читаем из правильной таблицы (черновики или активные)
+      const CandEntity = req.target.name === "HRService.Positions.drafts" ? Candidates.drafts : Candidates;
+      const allCandidates = await SELECT.from(CandEntity)
+        .columns('position_ID', 'status')
+        .where({ position_ID: { in: posIds } });
+      const candsByPos = Object.groupBy(allCandidates, c => c.position_ID);
+
       for (const pos of positions) {
         if (!pos.ID) continue;
+        
+        pos.isRM = isRMOnly;
+        pos.editControl = isRMOnly ? 1 : 3;
+        
+        // Достаем всех кандидатов текущей позиции
+        const posCandidates = candsByPos[pos.ID] || [];
+        
+        // ЛОГИКА: Если есть хотя бы один "Approved", позиция занята.
+        // (Если хочешь блокировать кнопку, если добавлен вообще ЛЮБОЙ кандидат, 
+        // просто поменяй условие на: const isOccupied = posCandidates.length > 0;)
+        const isOccupied = posCandidates.some(c => c.status === 'Approved');
+
+        // Включаем/выключаем кнопку Add Candidate
+        pos.isActionEnabled = !isOccupied;
+
+        // Авто-корректировка статуса (чтобы слово "Filled" исчезало)
+        pos.status = isOccupied ? 'Filled' : 'Open';
+
+        // 3. Считаем финансы (старый код)
         const finance = financeByPosition[pos.ID] || []
         const calcPaid = finance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
         const calcWorked = finance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
@@ -250,6 +285,7 @@ const hrServiceHandler = (srv) => {
   // РАСЧЕТЫ ДЛЯ ПРОЕКТОВ (Только чтение, OData-строки)
   // ==========================================
   srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
+    const isRMOnly = checkIsRMOnly(req);
     const projects = Array.isArray(data) ? data : [data];
     for (const project of projects) {
       project.usedBudget = 0;
@@ -257,6 +293,11 @@ const hrServiceHandler = (srv) => {
       project.totalWorked = 0;
       project.totalNetProfit = 0;
       project.profitCoefficient = 0.00;
+
+      if (isRMOnly) {
+        project.isSyncEnabled = false;
+        project.isStartProjectEnabled = false;
+      }
     }
     const projectIds = projects.map(p => p.ID).filter(Boolean);
     if (projectIds.length === 0) return;
@@ -291,6 +332,8 @@ const hrServiceHandler = (srv) => {
       for (const project of projects) {
         if (!project.ID) continue;
 
+        project.isRM = isRMOnly;
+        project.editControl = isRMOnly ? 1 : 3;
         let calcUsedBudget = 0;
         let calcTotalPaid = 0;
         let calcTotalWorked = 0;
@@ -325,8 +368,17 @@ const hrServiceHandler = (srv) => {
     }
   });
 
+  srv.after("READ", ["Candidates", "Candidates.drafts"], async (data, req) => {
+    const isRMOnly = checkIsRMOnly(req);
+    const cands = Array.isArray(data) ? data : [data];
+    
+    for (const c of cands) {
+      c.isRM = isRMOnly; // Заполняем флаг
+    }
+  });
+
   async function autoUpdateProjectStatus(projectId, req) {
-    const { Projects, Positions } = cds.entities('my.hrms');
+    const { Projects, Positions, Candidates } = cds.entities('my.hrms');
     const tx = cds.tx(req);
     
     const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
@@ -343,8 +395,21 @@ const hrServiceHandler = (srv) => {
       return;
     }
 
-    // Проверяем, есть ли хотя бы одна открытая позиция
-    const hasOpen = allPositions.some(p => p.status === 'Open');
+    // 👇 УМНАЯ ПРОВЕРКА ДЛЯ ПРОЕКТА 👇
+    const posIds = allPositions.map(p => p.ID);
+    
+    // Ищем ВСЕХ утвержденных кандидатов для ВСЕХ позиций проекта
+    const approvedCandidates = await tx.run(
+      SELECT.from(Candidates)
+            .columns('position_ID')
+            .where({ position_ID: { in: posIds }, status: 'Approved' })
+    );
+
+    // Позиция считается "открытой" (Open), если для неё НЕТ заапрувленного кандидата
+    const hasOpen = allPositions.some(pos => 
+      !approvedCandidates.some(cand => cand.position_ID === pos.ID)
+    );
+
     const newStatus = hasOpen ? 'OpenStaffing' : 'ClosedStaffing';
 
     if (project.status !== newStatus) {
@@ -364,6 +429,7 @@ const hrServiceHandler = (srv) => {
     }
   });
 
+  
   // ==========================================
   // ЭКШЕНЫ (ACTIONS)
   // ==========================================
@@ -530,28 +596,22 @@ const hrServiceHandler = (srv) => {
       .columns("position_ID")
       .where({ ID: candidateId });
     if (!candidate) return req.error(404, "Candidate not found");
+    
     const pos = await SELECT.one
       .from(Positions)
-      .columns("project_ID", "status")
+      .columns("project_ID") // Статус из БД больше не читаем
       .where({ ID: candidate.position_ID });
 
-    if (pos.status === "Filled") {
-      return req.error(400, "This position is already filled")
+    const approvedInPos = await SELECT.from(Candidates).where({ position_ID: candidate.position_ID, status: "Approved" });
+    if (approvedInPos.length >= 2) {
+      return req.error(400, "This position is already filled with 2 candidates.");
     }
+
     const projectId = pos ? pos.project_ID : null;
 
     await UPDATE(Candidates)
       .set({ status: "Approved" })
       .where({ ID: candidateId });
-    await UPDATE(Positions)
-      .set({ status: "Filled" })
-      .where({ ID: candidate.position_ID });
-
-    await UPDATE(Candidates).set({ status: "Rejected" }).where({
-      position_ID: candidate.position_ID,
-      status: "Proposed",
-      ID: { "<>": candidateId },
-    });
 
     if (projectId) {
       await autoUpdateProjectStatus(projectId, req);
@@ -634,9 +694,10 @@ const hrServiceHandler = (srv) => {
     const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost, startDate, endDate } = req.data;
 
-    const { status } = await SELECT.one.from(Positions).columns("status").where({ ID: positionId });
-    if (status === "Filled") {
-      return req.error(422, "Position is already filled");
+    //УМНАЯ ПРОВЕРКА ВМЕСТО ТЕКСТОВОГО СТАТУСА
+    const approvedCands = await SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" });
+    if (approvedCands.length > 0) {
+      return req.error(422, "Position is already filled (has an approved candidate).");
     }
 
     const existsInCandidates = await SELECT.one.from(Candidates).columns("ID").where({ position_ID: positionId, employee_ID: employee_ID });

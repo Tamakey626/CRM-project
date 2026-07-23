@@ -60,52 +60,47 @@ annotate service.Projects with @(
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.startProject',
             Label : 'Start Project',
-            // Скрываем при ЛЮБОМ редактировании или создании
-            @UI.Hidden: {$edmJson: {$Eq: [{$Path: 'IsActiveEntity'}, false]}}
+            @UI.Hidden: {$edmJson: {$Or: [
+                {$Eq: [{$Path: 'isRM'}, true]}, // Исправлено
+                {$Eq: [{$Path: 'IsActiveEntity'}, false]}
+            ]}}
         },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.addPosition',
             Label : 'Add Position',
-            // Скрываем ТОЛЬКО при создании нового проекта
-            @UI.Hidden: {$edmJson: {$And: [
-                {$Eq: [{$Path: 'IsActiveEntity'}, false]},
-                {$Eq: [{$Path: 'HasActiveEntity'}, false]}
+            @UI.Hidden: {$edmJson: {$Or: [
+                {$Eq: [{$Path: 'isRM'}, true]}, // Исправлено
+                {$And: [
+                    {$Eq: [{$Path: 'IsActiveEntity'}, false]},
+                    {$Eq: [{$Path: 'HasActiveEntity'}, false]}
+                ]}
             ]}}
         }
     ],
 
-    UI.HeaderFacets              : [
+    UI.HeaderFacets : [
         {
             $Type     : 'UI.ReferenceFacet',
             Target    : '@UI.DataPoint#Status',
             @UI.Hidden: {$edmJson: {$And: [
-                {$Eq: [
-                    {$Path: 'IsActiveEntity'},
-                    false
-                ]},
-                {$Eq: [
-                    {$Path: 'HasActiveEntity'},
-                    false
-                ]}
+                {$Eq: [{$Path: 'IsActiveEntity'}, false]},
+                {$Eq: [{$Path: 'HasActiveEntity'}, false]}
             ]}}
         },
         {
             $Type     : 'UI.ReferenceFacet',
             Target    : '@UI.DataPoint#Profitability',
-            @UI.Hidden: {$edmJson: {$And: [
-                {$Eq: [
-                    {$Path: 'IsActiveEntity'},
-                    false
-                ]},
-                {$Eq: [
-                    {$Path: 'HasActiveEntity'},
-                    false
+            @UI.Hidden: {$edmJson: {$Or: [
+                {$Eq: [{$Path: 'isRM'}, true]},
+                {$And: [
+                    {$Eq: [{$Path: 'IsActiveEntity'}, false]},
+                    {$Eq: [{$Path: 'HasActiveEntity'}, false]}
                 ]}
             ]}}
-        // 🚀 Renders as a beautiful status KPI badge!
         }
     ],
+
     UI.DataPoint #Status         : {
         Value      : status,
         Title      : 'Current Status',
@@ -137,14 +132,11 @@ annotate service.Projects with @(
             $Type     : 'UI.ReferenceFacet',
             Label     : 'Financial Overview',
             Target    : '@UI.FieldGroup#ProjectFinance',
-            @UI.Hidden: {$edmJson: {$And: [
-                {$Eq: [
-                    {$Path: 'IsActiveEntity'},
-                    false
-                ]},
-                {$Eq: [
-                    {$Path: 'HasActiveEntity'},
-                    false
+            @UI.Hidden: {$edmJson: {$Or: [
+                {$Eq: [{$Path: 'isRM'}, true]}, // Исправлено (прячет секцию финансов)
+                {$And: [
+                    {$Eq: [{$Path: 'IsActiveEntity'}, false]},
+                    {$Eq: [{$Path: 'HasActiveEntity'}, false]}
                 ]}
             ]}}
         },
@@ -172,11 +164,13 @@ annotate service.Projects with @(
         },
         {
             Value: googleSheetLink,
-            Label: 'Google Sheet URL'
+            Label: 'Google Sheet URL',
+            @UI.Hidden : isRM
         },
         {
             Value: isAutoParser,
-            Label: 'Automatic Parser'
+            Label: 'Automatic Parser',
+            @UI.Hidden : isRM
         }
     ]},
 
@@ -199,11 +193,13 @@ annotate service.Projects with @(
         },
         {
             Value: budget,
-            Label: 'Total Budget'
+            Label: 'Total Budget',
+            @UI.Hidden : isRM
         },
         {
             Value: usedBudget,
-            Label: 'Currently Used Budget'
+            Label: 'Currently Used Budget',
+            @UI.Hidden : isRM
         },
         {
             Value: duration,
@@ -284,7 +280,8 @@ annotate service.Positions with @(
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.sendRequest',
             Label : 'Send Request',
-            InvocationGrouping: #ChangeSet
+            InvocationGrouping: #ChangeSet,
+            @UI.Hidden: project.isRM
         }
     ],
     UI.HeaderInfo                  : {
@@ -346,11 +343,13 @@ annotate service.Positions with @(
         },
         {
             Value: parserCell,
-            Label: 'Positions Cell'
+            Label: 'Positions Cell',
+            @UI.Hidden : isRM
         },
         {
             Value: plannedCost,
-            Label: 'Planned Cost (Gross)'
+            Label: 'Planned Cost (Gross)',
+            @UI.Hidden : isRM
         }
     ]},
     UI.FieldGroup #FinancialSummary: {Data: [
@@ -470,12 +469,14 @@ annotate service.Candidates with @(
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.approve',
-            Label : 'Approve'
+            Label : 'Approve',
+            @UI.Hidden : position.isRM
         },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.rejectCandidate',
-            Label : 'Reject'
+            Label : 'Reject',
+            @UI.Hidden : position.isRM
         }
     ],
 
@@ -500,12 +501,14 @@ annotate service.Candidates with @(
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.approve',
-            Label : 'Approve'
+            Label : 'Approve',
+            @UI.Hidden : isRM
         },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.rejectCandidate',
-            Label : 'Reject'
+            Label : 'Reject',
+            @UI.Hidden : isRM
         }
     ],
 
@@ -872,4 +875,36 @@ annotate service.Positions with actions {
     sendRequest @(Common.SideEffects: {
         TargetEntities: ['in/project']
     });
+};
+
+annotate service.Projects with @(   
+    UI.DeleteHidden : isRM
+);
+
+annotate service.Positions with @(
+    UI.DeleteHidden : isRM
+);
+annotate service.Projects with {
+    name            @(Common.FieldControl: editControl);
+    description     @(Common.FieldControl: editControl);
+    ownerEmail      @(Common.FieldControl: editControl);
+    budget          @(Common.FieldControl: editControl);
+    startDate       @(Common.FieldControl: editControl);
+    endDate         @(Common.FieldControl: editControl);
+    googleSheetLink @(Common.FieldControl: editControl);
+};
+
+annotate service.Positions with {
+    title           @(Common.FieldControl: editControl);
+    stack           @(Common.FieldControl: editControl);
+    grade           @(Common.FieldControl: editControl);
+    description     @(Common.FieldControl: editControl);
+    responsible     @(Common.FieldControl: editControl);
+    location        @(Common.FieldControl: editControl);
+    parserCell      @(Common.FieldControl: editControl);
+    plannedCost     @(Common.FieldControl: editControl);
+};
+
+annotate service.Candidates with {
+    status @(Common.FieldControl: #ReadOnly);
 };

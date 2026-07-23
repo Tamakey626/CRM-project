@@ -68,10 +68,13 @@ service HRService {
                     else false
                 end as Boolean
             )   as isSyncEnabled         : Boolean,
+
             projectCandidates            : Association to many ProjectCandidates
                                                on projectCandidates.projectId = $self.ID,
             projectFinance               : Association to many ProjectMonthlyFinance
-                                               on projectFinance.project_ID = $self.ID
+                                               on projectFinance.project_ID = $self.ID,
+            virtual null as isRM : Boolean,
+            virtual 1 as editControl : Integer
         }
         actions {
             @Core.OperationAvailable        : in.isStartProjectEnabled
@@ -144,16 +147,11 @@ service HRService {
             where: 'responsible = $user'
         }
     ]
-    entity Positions              as
-        projection on my.Positions {
-            *,
-            cast(
-                case
-                    when status != 'Filled'
-                         then true
-                    else false
-                end as Boolean
-            ) as isActionEnabled : Boolean
+    entity Positions as projection on my.Positions {
+        *,
+        virtual true as isActionEnabled : Boolean, // <-- Теперь вычисляется динамически
+        virtual null as isRM : Boolean,
+        virtual 1 as editControl : Integer
         }
         actions {
             @cds.odata.bindingparameter.name: 'in'
@@ -255,7 +253,8 @@ service HRService {
                          then true
                     else false
                 end as Boolean
-            )   as isActionEnabled : Boolean
+            )   as isActionEnabled : Boolean,
+            virtual null as isRM : Boolean
 
         }
 
