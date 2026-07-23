@@ -959,14 +959,13 @@ annotate service.Projects with @(
 annotate service.Positions with @(
     UI.DeleteHidden : isRM
 );
+
 annotate service.Projects with {
-    name            @(Common.FieldControl: editControl);
     description     @(Common.FieldControl: editControl);
     ownerEmail      @(Common.FieldControl: editControl);
     budget          @(Common.FieldControl: editControl);
     startDate       @(Common.FieldControl: editControl);
     endDate         @(Common.FieldControl: editControl);
-    googleSheetLink @(Common.FieldControl: editControl);
 };
 
 annotate service.Positions with {
