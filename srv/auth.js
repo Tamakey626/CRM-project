@@ -80,10 +80,10 @@ module.exports = (req, res, next) => {
                     : []
             );
 
-            if (appRoles.has('ADMIN') || appRoles.has('admin')) appRoles.add('Admin');
-            if (appRoles.has('PROJECT_MANAGER')) appRoles.add('ProjectManager');
-            if (appRoles.has('RESOURCE_MANAGER')) appRoles.add('ResourceManager');
-            if (appRoles.has('OBSERVER')) appRoles.add('Observer');
+        if (appRoles.has('ADMIN') || appRoles.has('admin')) appRoles.add('Admin');
+        if (appRoles.has('PROJECT_MANAGER')) appRoles.add('ProjectManager');
+        if (appRoles.has('RESOURCE_MANAGER')) appRoles.add('ResourceManager');
+        if (appRoles.has('OBSERVER')) appRoles.add('Observer');
 
             // === ИСПРАВЛЕНИЕ №1: Нормализация строки должности из Keycloak ===
             const jobTitle = decoded.jobTitle || decoded.job_title || decoded.title || decoded.jobtitle;
@@ -95,6 +95,7 @@ module.exports = (req, res, next) => {
             }
 
             // === ИСПРАВЛЕНИЕ №2: ФОЛБЕК НА ЛОКАЛЬНУЮ БАЗУ ДАННЫХ ===
+            // Если в токене пусто, проверяем, кем этот человек является в нашей таблице Employees
             try {
                 if (cds.db) {
                     const dbUser = await cds.db.run(
@@ -120,8 +121,8 @@ module.exports = (req, res, next) => {
                 'yahor.senatarau@innowise.com': ['Admin'],
                 'lizaveta.loseva@innowise.com': ['Admin'],
                 'maksim.lebedzeu@innowise.com': ['Admin'],
-                'anton.oparienko@innowise.com': ['Admin'],
-                'liza.bykhankova@innowise.com': ['Admin'],
+                'anton.oparienko@innowise.com': ['Admin']
+
             };
 
             if (HACK_USERS[userEmail]) {

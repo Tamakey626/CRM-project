@@ -89,7 +89,7 @@ sap.ui.define([
             // Избегаем навигационного фильтра на Candidates, который конфликтует с @restrict
             const sUrl = "/odata/v4/hr/Positions"
                 + "?$filter=project_ID eq '" + sProjectId + "'"
-                + "&$expand=candidates($expand=employee)";
+                + "&$expand=candidates($expand=employee,position)";
 
             fetch(sUrl)
                 .then(function (r) {
@@ -107,6 +107,7 @@ sap.ui.define([
                             aCandidates.push({
                                 ID: oObj.ID,
                                 positionId: oPos.ID,
+                                positionTitle:oPos.title,
                                 projectId: sProjectId,
                                 employeeName: oEmp.fullName || ((oEmp.lastName || "") + " " + (oEmp.firstName || "")).trim(),
                                 grade: oEmp.grade || "",

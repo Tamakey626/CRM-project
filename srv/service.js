@@ -313,6 +313,8 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     const isRMOnly = checkIsRMOnly(req);
     const projects = Array.isArray(data) ? data : [data];
     for (const project of projects) {
+      project.isRM = isRMOnly;
+      project.editControl = isRMOnly ? 1 : 3;
       project.usedBudget = 0;
       project.totalPaid = 0;
       project.totalWorked = 0;
@@ -357,8 +359,6 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
       for (const project of projects) {
         if (!project.ID) continue;
 
-        project.isRM = isRMOnly;
-        project.editControl = isRMOnly ? 1 : 3;
         let calcUsedBudget = 0;
         let calcTotalPaid = 0;
         let calcTotalWorked = 0;
@@ -420,7 +420,6 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
       return;
     }
 
-    // 👇 УМНАЯ ПРОВЕРКА ДЛЯ ПРОЕКТА 👇
     const posIds = allPositions.map(p => p.ID);
     
     // Ищем ВСЕХ утвержденных кандидатов для ВСЕХ позиций проекта
@@ -725,7 +724,6 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
   });
 
   srv.on("addCandidate", async (req) => {
-    const projectID= req.params[0].ID
     const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost, startDate, endDate } = req.data;
 
@@ -816,7 +814,6 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
       status: "Proposed",
       startDate: startDate,
       endDate: endDate,
-      project_ID:projectID
     });
 
     req.info("Кандидат успешно добавлен в позицию!");
