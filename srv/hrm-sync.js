@@ -175,7 +175,7 @@ async function syncEmployees() {
 
     // 3. Выгружаем данные в 2 итерации, как того требуют правила ИТ-отдела
     await fetchByStatus('ACTUAL');
-    //await fetchByStatus('DELETED');
+    await fetchByStatus('DELETED');
 
     const allEmployees = Array.from(allEmployeesMap.values());
 

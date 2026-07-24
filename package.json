@@ -39,7 +39,7 @@
         "[development]": {
           "kind": "sqlite",
           "credentials": {
-            "url": "local.sqlite"
+            "url": "db.sqlite"
           }
         }
       },

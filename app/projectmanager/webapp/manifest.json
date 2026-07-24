@@ -102,11 +102,6 @@
           "pattern": "Projects({key})/positions({key2})/candidates({key3}):?query:",
           "name": "CandidatesObjectPage",
           "target": "CandidatesObjectPage"
-        },
-        {
-          "pattern": "Projects({key})/candidates({key3}):?query:",
-          "name": "DirectCandidatesObjectPage",
-          "target": "CandidatesObjectPage"
         }
       ],
       "targets": {
@@ -155,11 +150,6 @@
                   "detail": {
                     "route": "PositionsObjectPage"
                   }
-                },
-                "candidates": {
-                  "detail": {
-                    "route": "DirectCandidatesObjectPage"
-                  }
                 }
               },
               "content": {
@@ -175,7 +165,11 @@
                 },
                 "body": {
                   "sections": {
-                    
+                    "AllCandidates": {
+                      "template": "projectmanager.ext.fragment.CandidatesSection",
+                      "title": "All Candidates",
+                      "visible": "{= ${IsActiveEntity} === true || ${HasActiveEntity} === true }"
+                    },
                     "ProjectFinanceChart": {
                       "template": "projectmanager.ext.fragment.ProjectFinanceChart",
                       "title": "Finance Chart",
@@ -227,7 +221,7 @@
           "name": "sap.fe.templates.ObjectPage",
           "options": {
             "settings": {
-              "contextPath": "/Projects/candidates"
+              "contextPath": "/Projects/positions/candidates"
             }
           }
         }

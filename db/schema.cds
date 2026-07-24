@@ -14,7 +14,6 @@ entity Projects : managed {
     googleSheetLink : String @title : 'Google Sheet URL' @assert.format: '^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9-_]+.*$';
     isAutoParser    : Boolean default true @title : 'Automatic Parser';
     positions       : Composition of  many Positions on positions.project = $self;
-    candidates:Composition of many Candidates on candidates.project=$self;
     virtual usedBudget     : Decimal(15,2);
     virtual totalPaid      : Decimal(15,2);
     virtual totalWorked    : Decimal(15,2);
@@ -55,7 +54,6 @@ entity Candidates : managed {
     key ID          : UUID;
     status          : String enum { Proposed; Approved; Rejected } default 'Proposed';
     rejectReason    : String;
-    project : Association to one Projects;
     position        : Association to Positions;
     employee        : Association to Employees;
     cost            : Decimal(15,2);
