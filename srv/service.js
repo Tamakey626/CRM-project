@@ -583,7 +583,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
             responsible: parsed.responsibleRM || "",
             parserCell: parsed.parserCell,
             plannedCost: parsed.salaryGross || 0,
-            status: 'Open',
+            status: 'Draft',
             IsActiveEntity: true
           }));
         }
@@ -1049,7 +1049,7 @@ async function executeGoogleSync(projectId, req = null) {
           responsible: parsed.responsibleRM || "",
           parserCell: parsed.parserCell,
           plannedCost: parsed.salaryGross || 0,
-          status: 'Open',
+          status: 'Draft',
           IsActiveEntity: true
         }));
       }
