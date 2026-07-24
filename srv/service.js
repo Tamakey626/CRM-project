@@ -42,6 +42,20 @@ const hrServiceHandler = (srv) => {
   // ==========================================
 
   // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
+srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
+    // Убеждаемся, что запрос существует, и пользователь строго RM
+    if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+      req.query.where({ responsible: req.user.id, status: { '!=': 'Draft' } }); // <--- Вернули фильтр статуса!
+    }
+  });
+
+  // 2. Мгновенная блокировка удаления в UI (Draft режим)
+  srv.before("DELETE", ["Positions", "Positions.drafts"], (req) => {
+    if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+      return req.error(403, "Forbidden.");
+    }
+  });
+
   srv.before("UPDATE", "Projects", async (req) => {
     // Админы и PM могут менять всё, пропускаем их
     if (req.user.is("Admin") || req.user.is("ProjectManager")) return;
@@ -241,13 +255,20 @@ const hrServiceHandler = (srv) => {
         .where({ position_ID: { in: posIds } });
       const financeByPosition = Object.groupBy(allFinance, f => f.position_ID);
 
-      // 2. УМНАЯ ПРОВЕРКА КАНДИДАТОВ
-      // Читаем из правильной таблицы (черновики или активные)
+      // 2. УМНАЯ ПРОВЕРКА КАНДИДАТОВ И СТАТУСОВ
       const CandEntity = req.target.name === "HRService.Positions.drafts" ? Candidates.drafts : Candidates;
       const allCandidates = await SELECT.from(CandEntity)
         .columns('position_ID', 'status')
         .where({ position_ID: { in: posIds } });
       const candsByPos = Object.groupBy(allCandidates, c => c.position_ID);
+
+      // --- ДОБАВЛЯЕМ ЗАПРОС РЕАЛЬНЫХ СТАТУСОВ ИЗ БД ---
+      const PosEntity = req.target.name === "HRService.Positions.drafts" ? Positions.drafts : Positions;
+      const dbPositions = await SELECT.from(PosEntity)
+        .columns('ID', 'status')
+        .where({ ID: { in: posIds } });
+      const statusMap = new Map(dbPositions.map(p => [p.ID, p.status]));
+      // ------------------------------------------------
 
       for (const pos of positions) {
         if (!pos.ID) continue;
@@ -257,19 +278,23 @@ const hrServiceHandler = (srv) => {
         
         // Достаем всех кандидатов текущей позиции
         const posCandidates = candsByPos[pos.ID] || [];
-        
-        // ЛОГИКА: Если есть хотя бы один "Approved", позиция занята.
-        // (Если хочешь блокировать кнопку, если добавлен вообще ЛЮБОЙ кандидат, 
-        // просто поменяй условие на: const isOccupied = posCandidates.length > 0;)
         const isOccupied = posCandidates.some(c => c.status === 'Approved');
 
-        // Включаем/выключаем кнопку Add Candidate
-        pos.isActionEnabled = !isOccupied;
+        // Получаем 100% точный статус прямо из базы данных (на случай если Fiori его не запросил)
+        const realStatus = statusMap.get(pos.ID) || 'Draft';
 
-        // Авто-корректировка статуса (чтобы слово "Filled" исчезало)
-        pos.status = isOccupied ? 'Filled' : 'Open';
+        if (isOccupied) {
+            pos.status = 'Filled';
+            pos.isActionEnabled = false;
+        } else {
+            // Теперь мы опираемся на реальный статус из БД, а не на урезанный кэш фронтенда
+            pos.status = realStatus === 'Draft' ? 'Draft' : 'Open';
+            
+            // Добавлять кандидатов можно ТОЛЬКО в открытые позиции
+            pos.isActionEnabled = (pos.status === 'Open' || pos.status === 'Draft'); 
+        }
 
-        // 3. Считаем финансы (старый код)
+        // 3. Считаем финансы
         const finance = financeByPosition[pos.ID] || []
         const calcPaid = finance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
         const calcWorked = finance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
@@ -435,14 +460,23 @@ const hrServiceHandler = (srv) => {
   // ==========================================
 
   srv.on("sendRequest", [Positions, Positions.drafts], async (req) => {
-    const posId = req.params[req.params.length - 1].ID;
-    const pos = await SELECT.one.from(Positions).where({ ID: posId });
+    // Надежно извлекаем ID именно той позиции, которая была выбрана в таблице
+    const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
+    if (!posId) return req.error(400, "Position ID is missing");
 
+    // 1. Меняем статус строго одной конкретной выбранной позиции
+    await UPDATE(Positions).with({ status: "Open" }).where({ ID: posId });
+
+    // 2. Обновляем статус проекта (если он был в Draft)
+    const pos = await SELECT.one.from(Positions).where({ ID: posId });
     if (pos && pos.project_ID) {
-      await UPDATE(Projects).with({ status: "OpenStaffing" }).where({ ID: pos.project_ID });
+      const proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
+      if (proj && proj.status === 'Draft') {
+          await UPDATE(Projects).with({ status: "OpenStaffing" }).where({ ID: pos.project_ID });
+      }
     }
 
-    req.info("Запрос по выбранной позиции(ям) успешно отправлен руководителям отделов!");
+    req.info("Заявка по выбранной позиции отправлена в стаффинг!");
   });
 
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
