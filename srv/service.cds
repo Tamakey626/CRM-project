@@ -144,7 +144,7 @@ service HRService {
                 'addCandidate'                
             ],
             to   : 'ResourceManager',
-            where: 'responsible = $user'
+            where: 'responsible = $user and project.status <> ''Draft'''
         }
     ]
     entity Positions as projection on my.Positions {
@@ -335,8 +335,34 @@ service HRService {
         group by
             position.project.ID,
             month;
-
+            
     @readonly
+    @restrict:[
+        {
+            grant: '*',
+            to   : 'Admin'
+        },
+        {
+            grant: 'READ',
+            to   : 'Observer'
+        },
+        {
+            grant: '*',
+            to   : 'ProjectManager',
+            where: 'project.ownerEmail = $user'
+        },
+        {
+            grant: [
+                'READ',
+                'UPDATE',
+                'addCandidate'                
+            ],
+            to   : 'ResourceManager',
+            where: 'responsible = $user'
+        }
+    ]
+
+
     entity OpenPositions          as
         select from my.Positions {
             ID,
