@@ -36,7 +36,7 @@ service HRService {
                 'UPDATE'
             ],
             to   : 'ResourceManager',
-            where: 'exists positions[responsible = $user] and status <> ''Draft'''
+            where: 'exists positions[responsible = $user and status <> ''Draft''] and status <> ''Draft'''
         }
     ]
     entity Projects               as
@@ -144,7 +144,7 @@ service HRService {
                 'addCandidate'                
             ],
             to   : 'ResourceManager',
-            where: 'responsible = $user'
+            where: 'responsible = $user and status <> ''Draft'''
         }
     ]
     entity Positions as projection on my.Positions {
@@ -156,6 +156,9 @@ service HRService {
         actions {
             @cds.odata.bindingparameter.name: 'in'
             action sendRequest();
+
+            @cds.odata.bindingparameter.name: 'in'
+            action cancelRequest();
 
             @cds.odata.bindingparameter.name: 'in'
             @Core.OperationAvailable        : isActionEnabled
@@ -233,7 +236,7 @@ service HRService {
         {
             grant: '*',
             to   : 'ResourceManager',
-            where: 'position.responsible = $user'
+            where: 'position.responsible = $user and position.status <> ''Draft'''
         }
     ]
     entity Candidates             as
@@ -264,6 +267,18 @@ service HRService {
 
             @Core.OperationAvailable: in.isActionEnabled
             action rejectCandidate(reason: String @title: 'Rejection reason' );
+
+            @Core.OperationAvailable: true
+            @cds.odata.bindingparameter.name: 'in'
+            action quickEditCandidate(
+                cost: Decimal(15, 2) @title: 'Cost',
+                startDate: Date      @title: 'Start Date',
+                endDate: Date        @title: 'End Date'
+            ) returns Candidates;
+
+            @Core.OperationAvailable: in.isRM
+            @cds.odata.bindingparameter.name: 'in'
+            action removeCandidate();
         };
 
     @cds.redirection.target

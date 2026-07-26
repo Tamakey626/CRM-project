@@ -31,7 +31,7 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   // ГЛОБАЛЬНАЯ ЗАЩИТА: Наблюдателям (Observer) запрещены ЛЮБЫЕ действия (Actions)
   // ==========================================
-  srv.before(["addPosition", "addCandidate", "approve", "rejectCandidate", "quickEditFinance", "sendRequest", "startProject", "syncPnL"], async (req) => {
+  srv.before(["addPosition", "addCandidate", "approve", "rejectCandidate", "quickEditFinance", "sendRequest", "cancelRequest", "quickEditCandidate", "removeCandidate", "startProject", "syncPnL"], async (req) => {
     if (req.user.is("Observer") && !req.user.is("Admin") && !req.user.is("ProjectManager") && !req.user.is("ResourceManager")) {
       return req.error(403, "Наблюдателям (Observer) запрещено выполнять действия в системе.");
     }
@@ -458,6 +458,18 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
   // ЭКШЕНЫ (ACTIONS)
   // ==========================================
 
+  srv.on("cancelRequest", [Positions, Positions.drafts], async (req) => {
+    const posId = req.params[req.params.length - 1].ID;
+    const pos = await SELECT.one.from(Positions).where({ ID: posId });
+
+    if (!pos) return req.error(404, "Позиция не найдена.");
+
+    await UPDATE(Positions).set({ status: "Draft" }).where({ ID: posId });
+
+    req.info("Запрос отозван. Статус позиции изменен на Draft.");
+  });
+  
+  
   srv.on("sendRequest", [Positions, Positions.drafts], async (req) => {
     // Надежно извлекаем ID именно той позиции, которая была выбрана в таблице
     const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
@@ -871,6 +883,56 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     await autoUpdateProjectStatus(proj.ID, req);
 
     req.info("Позиция успешно добавлена с финансовой картой периодов!");
+  });
+
+  srv.on("quickEditCandidate", [Candidates, Candidates.drafts], async (req) => {
+    // Получаем ID кандидата из параметров запроса
+    const rowId = req.params[req.params.length - 1].ID;
+    const { cost, startDate, endDate } = req.data;
+
+    // Обезопасим себя от null/undefined, если нужно
+    const safeCost = parseFloat(cost) || 0;
+
+    // Обновляем запись в базе данных
+    await UPDATE(Candidates)
+        .set({
+            cost: safeCost,
+            startDate: startDate,
+            endDate: endDate
+        })
+        .where({ ID: rowId });
+
+    req.info("Candidate details updated successfully!");
+
+    // Обязательно возвращаем обновленную строку, чтобы UI применил SideEffects
+    const updatedRow = await SELECT.one.from(Candidates).where({ ID: rowId });
+    return updatedRow;
+  });
+
+  srv.before("removeCandidate", "Candidates", async (req) => {
+    if (!req.user.is("ResourceManager")) {
+        return req.error(403, "Только Resource Manager может удалять кандидатов.");
+    }
+  });
+
+  srv.on("removeCandidate", [Candidates, Candidates.drafts], async (req) => {
+    const candidateId = req.params[req.params.length - 1].ID;
+    
+    const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
+    if (!candidate) return req.error(404, "Кандидат не найден.");
+    
+    const posId = candidate.position_ID;
+
+    await DELETE.from(Candidates).where({ ID: candidateId });
+
+    if (posId) {
+        const pos = await SELECT.one.from(Positions).where({ ID: posId });
+        if (pos && pos.project_ID) {
+            await autoUpdateProjectStatus(pos.project_ID, req);
+        }
+    }
+
+    req.info("Кандидат удален с позиции.");
   });
 
   srv.on("quickEditFinance", "PositionMonthlyFinance", async (req) => {
