@@ -285,6 +285,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
         if (isOccupied) {
             pos.status = 'Filled';
+            pos.criticality = 3;
             pos.isActionEnabled = false;
         } else {
             // Теперь мы опираемся на реальный статус из БД, а не на урезанный кэш фронтенда
@@ -624,34 +625,34 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
   srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
-    const candidate = await SELECT.one
-      .from(Candidates)
-      .columns("position_ID")
-      .where({ ID: candidateId });
+    const tx = cds.tx(req); // Создаем единый контекст транзакции
+
+    const candidate = await tx.run(SELECT.one.from(req.target).columns("position_ID").where({ ID: candidateId }));
     if (!candidate) return req.error(404, "Candidate not found");
     
-    const pos = await SELECT.one
-      .from(Positions)
-      .columns("project_ID") // Статус из БД больше не читаем
-      .where({ ID: candidate.position_ID });
+    // Ищем ID проекта
+    let projectId = null;
+    if (candidate.position_ID) {
+        const PosEntity = req.target.name.includes('drafts') ? Positions.drafts : Positions;
+        const pos = await tx.run(SELECT.one.from(PosEntity).columns("project_ID").where({ ID: candidate.position_ID }));
+        if (pos) projectId = pos.project_ID;
+    }
 
-    const approvedInPos = await SELECT.from(Candidates).where({ position_ID: candidate.position_ID, status: "Approved" });
+    const approvedInPos = await tx.run(SELECT.from(Candidates).where({ position_ID: candidate.position_ID, status: "Approved" }));
     if (approvedInPos.length >= 2) {
       return req.error(400, "This position is already filled with 2 candidates.");
     }
 
-    const projectId = pos ? pos.project_ID : null;
-
-    await UPDATE(Candidates)
-      .set({ status: "Approved" })
-      .where({ ID: candidateId });
+    // Обновляем статус кандидата строго через tx.run
+    await tx.run(UPDATE(req.target).set({ status: "Approved" }).where({ ID: candidateId }));
 
     if (projectId) {
-      await autoUpdateProjectStatus(projectId, req);
+      await autoUpdateProjectStatus(projectId, req); // Функция теперь прочитает свежие данные!
       req.info("Кандидат успешно утвержден.");
     }
   });
 
+  // --- ИСПРАВЛЕННЫЙ ЭКШЕН ОТКЛОНЕНИЯ ---
   srv.on("rejectCandidate", [Candidates, Candidates.drafts], async (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
     const { reason } = req.data;
@@ -660,9 +661,26 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
       return req.error(400, "Необходимо указать причину отклонения.");
     }
 
-    await UPDATE(Candidates)
+    const tx = cds.tx(req); // Создаем единый контекст транзакции
+
+    const candidate = await tx.run(SELECT.one.from(req.target).columns("position_ID").where({ ID: candidateId }));
+    let projectId = null;
+    if (candidate && candidate.position_ID) {
+      const PosEntity = req.target.name.includes('drafts') ? Positions.drafts : Positions;
+      const pos = await tx.run(SELECT.one.from(PosEntity).columns("project_ID").where({ ID: candidate.position_ID }));
+      if (pos) projectId = pos.project_ID;
+    }
+
+    // Обновляем статус кандидата строго через tx.run
+    await tx.run(UPDATE(req.target)
       .set({ status: "Rejected", rejectReason: reason })
-      .where({ ID: candidateId });
+      .where({ ID: candidateId }));
+
+    // Запускаем пересчет проекта (вернут в OpenStaffing, если нет других кандидатов)
+    if (projectId) {
+      await autoUpdateProjectStatus(projectId, req);
+    }
+
     req.info("Кандидат отклонен. Причина сохранена.");
   });
 
