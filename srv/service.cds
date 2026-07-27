@@ -74,7 +74,7 @@ service HRService {
             projectFinance               : Association to many ProjectMonthlyFinance
                                                on projectFinance.project_ID = $self.ID,
             virtual null as isRM : Boolean,
-            virtual 1 as editControl : Integer
+            virtual 1 as editControl : Integer,
         }
         actions {
             @Core.OperationAvailable        : in.isStartProjectEnabled
@@ -149,14 +149,18 @@ service HRService {
     ]
     entity Positions as projection on my.Positions {
         *,
+        (status = 'Draft') as isSendRequestEnabled : Boolean,
+        (status = 'Open')  as isCancelRequestEnabled : Boolean,
         virtual true as isActionEnabled : Boolean, // <-- Теперь вычисляется динамически
         virtual null as isRM : Boolean,
         virtual 1 as editControl : Integer
         }
         actions {
+            @Core.OperationAvailable: in.isSendRequestEnabled
             @cds.odata.bindingparameter.name: 'in'
             action sendRequest();
 
+            @Core.OperationAvailable: in.isCancelRequestEnabled
             @cds.odata.bindingparameter.name: 'in'
             action cancelRequest();
 
