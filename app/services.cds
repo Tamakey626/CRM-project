@@ -277,6 +277,11 @@ annotate service.Positions with @(
             Label: 'Planned Cost (Gross)'
         },
         {
+            Value      : status,
+            Label      : 'Status',
+            Criticality: criticality
+        },
+        {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.sendRequest',
             Label : 'Send Request',
@@ -381,7 +386,8 @@ annotate service.Candidates with actions {
         TargetEntities  : [
             'in/position',
             'in/position/project',
-            'in/position/candidates'
+            'in/position/candidates',
+            'in/position/project/projectCandidates'
         ]
     });
 
@@ -395,7 +401,8 @@ annotate service.Candidates with actions {
         TargetEntities  : [
             'in/position',
             'in/position/project',
-            'in/position/candidates'
+            'in/position/candidates',
+            'in/position/project/projectCandidates'
         ]
     });
 };
@@ -651,7 +658,7 @@ annotate service.PositionMonthlyFinance with @(
 
 // --- ЭКШЕНЫ И ПОБОЧНЫЕ ЭФФЕКТЫ ---
 annotate service.Positions with actions {
-    addCandidate @(Common.SideEffects: {TargetEntities: ['in/candidates']});
+    addCandidate @(Common.SideEffects: {TargetEntities: ['in/candidates', 'in/project/projectCandidates']});
 };
 
 annotate service.Positions with actions {

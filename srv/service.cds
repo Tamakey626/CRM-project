@@ -149,6 +149,14 @@ service HRService {
     ]
     entity Positions as projection on my.Positions {
         *,
+
+        case
+            when status = 'Draft'  then 0 
+            when status = 'Open'   then 2 
+            when status = 'Filled' then 3 
+            else 1                        
+        end as criticality : Integer,
+        // colours statuses 
         virtual true as isActionEnabled : Boolean, // <-- Теперь вычисляется динамически
         virtual null as isRM : Boolean,
         virtual 1 as editControl : Integer
