@@ -222,7 +222,11 @@ annotate HRService.Projects with @(
         Text:'All Projects'
     }
 );
-
+annotate HRService.Positions with @(
+    UI.SelectionVariant #AllOpenPositions : {
+        Text : 'Open Positions'
+    }
+);
 
 annotate service.Projects with actions {
     startProject @(Common.SideEffects: {TargetProperties: [
@@ -556,8 +560,7 @@ annotate service.Candidates with @(
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.removeCandidate',
             Label : 'Delete',
-            InvocationGrouping: #ChangeSet,
-            @UI.Hidden: { $edmJson: { $Ne: [{ $Path: 'isRM' }, true] } }
+            InvocationGrouping: #ChangeSet
         }
     ],
 
