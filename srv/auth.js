@@ -118,7 +118,7 @@ module.exports = (req, res, next) => {
                 'andrei.papou@innowise.com': ['Admin'],
                 'ilya.karaleu@innowise.com': ['Admin'],
                 'ksenia.gvozdeva@innowise.com': ['Admin'],
-                'yahor.senatarau@innowise.com': ['Admin'],
+                'yahor.senatarau@innowise.com': ['ResourceManager'],
                 'lizaveta.loseva@innowise.com': ['Admin'],
                 'maksim.lebedzeu@innowise.com': ['Admin'],
                 'anton.oparienko@innowise.com': ['Admin']

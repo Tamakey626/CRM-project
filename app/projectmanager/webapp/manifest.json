@@ -133,7 +133,8 @@
                   {
                     "key": "OpenPositionsTab",
                     "entitySet": "Positions",
-                    "annotationPath": "com.sap.vocabularies.UI.v1.SelectionVariant#AllOpenPositions"
+                    "annotationPath": "com.sap.vocabularies.UI.v1.SelectionVariant#AllOpenPositions",
+                    "lineItem": "@UI.LineItem"
                   }
                 ]
               },
