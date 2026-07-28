@@ -240,7 +240,6 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
       for (const pos of positions) {
         if (!pos.ID) continue;
-        
         pos.isRM = isRMOnly;
         pos.editControl = isRMOnly ? 1 : 3;
         
@@ -257,6 +256,10 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
         pos.totalNetProfit = parseFloat(calcNetProfit.toFixed(2));
       }
     }
+  });
+  srv.on("getUserInfo", async (req) => {
+    const isRM = checkIsRMOnly(req);
+    return { isRM: isRM, canCreate: !isRM };
   });
 
   // ==========================================

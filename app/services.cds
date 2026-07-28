@@ -143,7 +143,7 @@ annotate service.Projects with @(
         {
             $Type     : 'UI.ReferenceFacet',
             Label     : 'Positions',
-            Target    : 'positions/@UI.LineItem',
+            Target    : 'positions/@UI.LineItem#PosObjPage', 
             @UI.Hidden: {$edmJson: {$And: [
                 {$Eq: [
                     {$Path: 'IsActiveEntity'},
@@ -251,8 +251,17 @@ annotate service.Projects with actions {
 
 // --- НАСТРОЙКИ ПОЗИЦИЙ ---
 annotate service.Positions with @(
+    Capabilities.DeleteRestrictions : {
+        Deletable : true
+    }
+);
+
+annotate service.Positions with @(
+    UI.SelectionVariant #AllOpenPositions : {
+        Text : 'Open Positions'
+    },
     UI.CreateHidden                : true,
-    UI.LineItem                    : [
+    UI.LineItem  #PosObjPage                  : [
         {
             Value: title,
             Label: 'Role Title'
@@ -281,6 +290,58 @@ annotate service.Positions with @(
             Value: plannedCost,
             Label: 'Planned Cost (Gross)'
         },
+        { Value: status, ![@UI.Hidden] : true },
+        { Value: isRM, ![@UI.Hidden] : true },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.sendRequest',
+            Label : 'Send Request',
+            InvocationGrouping: #ChangeSet,
+            @UI.Hidden: project.isRM
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.cancelRequest',
+            Label : 'Cancel Request',
+            InvocationGrouping: #ChangeSet,
+            @UI.Hidden: project.isRM
+        }
+    ],
+    UI.LineItem                    : [
+        {
+            Value: title,
+            Label: 'Role Title'
+        },
+        {
+            Value:project.name,
+            Label:'Project Name'
+        },
+        {
+            Value: stack,
+            Label: 'Tech Stack'
+        },
+        {
+            Value: grade,
+            Label: 'Grade'
+        },
+        {
+            Value: responsible,
+            Label: 'Responsible RM'
+        },
+        {
+            Value: location,
+            Label: 'Location'
+        },
+        {
+            Value: parserCell,
+            Label: 'Positions Cell'
+        },
+        {
+            Value: plannedCost,
+            Label: 'Planned Cost (Gross)'
+        },
+        { Value: status, ![@UI.Hidden] : true },
+        { Value: isRM, ![@UI.Hidden] : true },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.sendRequest',
@@ -432,27 +493,7 @@ annotate service.Positions with @(Common.SideEffects #RefreshCandidatesList: {
         project
     ]
 });
-// annotate service.Candidates with actions {
 
-//     approve @( Core.OperationAvailable : {
-//         $edmJson: {
-//             $And: [
-//                 { $Eq: [ { $Path: 'status' }, 'Proposed' ] },
-//                 { $Ne: [ { $Path: 'position/status' }, 'Filled' ] }
-//             ]
-//         }
-//     } );
-
-//     rejectCandidate @( Core.OperationAvailable : {
-//         $edmJson: {
-//             $And: [
-//                 { $Eq: [ { $Path: 'status' }, 'Proposed' ] },
-//                 { $Ne: [ { $Path: 'position/status' }, 'Filled' ] }
-//             ]
-//         }
-//     } );
-
-// };
 
 annotate service.Candidates with @(
     UI.CreateHidden              : true,
