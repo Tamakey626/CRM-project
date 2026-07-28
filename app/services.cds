@@ -509,8 +509,7 @@ annotate service.Candidates with @(
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.removeCandidate',
             Label : 'Delete',
-            InvocationGrouping: #ChangeSet,
-            @UI.Hidden: { $edmJson: { $Ne: [{ $Path: 'isRM' }, true] } }
+            InvocationGrouping: #ChangeSet
         }
     ],
 

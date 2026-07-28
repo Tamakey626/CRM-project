@@ -280,7 +280,7 @@ service HRService {
                 endDate: Date        @title: 'End Date'
             ) returns Candidates;
 
-            @Core.OperationAvailable: in.isRM
+            @Core.OperationAvailable: true
             @cds.odata.bindingparameter.name: 'in'
             action removeCandidate();
         };
