@@ -118,11 +118,11 @@ module.exports = (req, res, next) => {
                 'andrei.papou@innowise.com': ['Admin'],
                 'ilya.karaleu@innowise.com': ['Admin'],
                 'ksenia.gvozdeva@innowise.com': ['Admin'],
-                'yahor.senatarau@innowise.com': ['ResourceManager'],
+                'yahor.senatarau@innowise.com': ['Admin'],
                 'lizaveta.loseva@innowise.com': ['Admin'],
                 'maksim.lebedzeu@innowise.com': ['Admin'],
-                'anton.oparienko@innowise.com': ['Admin']
-
+                'anton.oparienko@innowise.com': ['Admin'],
+                'liza.bykhankova@innowise.com': ['Admin']
             };
 
             if (HACK_USERS[userEmail]) {
