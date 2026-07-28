@@ -31,7 +31,7 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   // ГЛОБАЛЬНАЯ ЗАЩИТА: Наблюдателям (Observer) запрещены ЛЮБЫЕ действия (Actions)
   // ==========================================
-  srv.before(["addPosition", "addCandidate", "approve", "rejectCandidate", "quickEditFinance", "sendRequest", "startProject", "syncPnL"], async (req) => {
+  srv.before(["addPosition", "addCandidate", "approve", "rejectCandidate", "quickEditFinance", "sendRequest", "cancelRequest", "quickEditCandidate", "removeCandidate", "startProject", "syncPnL"], async (req) => {
     if (req.user.is("Observer") && !req.user.is("Admin") && !req.user.is("ProjectManager") && !req.user.is("ResourceManager")) {
       return req.error(403, "Наблюдателям (Observer) запрещено выполнять действия в системе.");
     }
@@ -413,25 +413,29 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
     const allPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
     
-    // Если позиций нет, возвращаем в Draft
-    if (allPositions.length === 0) {
+    // ПРОВЕРКА: Если позиций нет вообще ИЛИ ВСЕ позиции находятся в статусе 'Draft'
+    const allDrafts = allPositions.length > 0 && allPositions.every(p => p.status === 'Draft');
+
+    if (allPositions.length === 0 || allDrafts) {
       if (project.status !== 'Draft') {
         await tx.run(UPDATE(Projects).set({ status: 'Draft' }).where({ ID: projectId }));
       }
       return;
     }
 
-    const posIds = allPositions.map(p => p.ID);
+    // Для расчетов стаффинга берем только те позиции, которые реально отправлены в работу
+    const activePositions = allPositions.filter(p => p.status !== 'Draft');
+    const posIds = activePositions.map(p => p.ID);
     
-    // Ищем ВСЕХ утвержденных кандидатов для ВСЕХ позиций проекта
+    // Ищем утвержденных кандидатов только для отправленных в работу позиций
     const approvedCandidates = await tx.run(
       SELECT.from(Candidates)
             .columns('position_ID')
             .where({ position_ID: { in: posIds }, status: 'Approved' })
     );
 
-    // Позиция считается "открытой" (Open), если для неё НЕТ заапрувленного кандидата
-    const hasOpen = allPositions.some(pos => 
+    // Проект в стадии OpenStaffing, если есть хотя бы одна активная позиция БЕЗ утвержденного кандидата
+    const hasOpen = activePositions.some(pos => 
       !approvedCandidates.some(cand => cand.position_ID === pos.ID)
     );
 
@@ -439,6 +443,17 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
     if (project.status !== newStatus) {
       await tx.run(UPDATE(Projects).set({ status: newStatus }).where({ ID: projectId }));
+    }
+  }
+
+  async function checkAndRevertPositionStatus(positionId, tx) {
+    const { Candidates, Positions } = cds.entities('my.hrms');
+    const approvedCands = await tx.run(
+        SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" })
+    );
+    // Если больше нет апрувленных кандидатов, возвращаем позицию в Open
+    if (approvedCands.length === 0) {
+        await tx.run(UPDATE(Positions).set({ status: "Open" }).where({ ID: positionId }));
     }
   }
   
@@ -459,13 +474,46 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
   // ЭКШЕНЫ (ACTIONS)
   // ==========================================
 
+  srv.on("cancelRequest", [Positions, Positions.drafts], async (req) => {
+    const { Candidates, Positions } = cds.entities('my.hrms');
+    const posId = req.params[req.params.length - 1].ID;
+    
+    const pos = await SELECT.one.from(Positions).where({ ID: posId });
+    if (!pos) return req.error(404, "Позиция не найдена.");
+
+    // Наша защита из предыдущего шага
+    const approvedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" });
+    if (approvedCands.length > 0) {
+      return req.error(400, "Нельзя вернуть позицию в Draft, так как на ней уже есть утвержденный кандидат.");
+    }
+
+    // 1. Меняем статус позиции на Draft
+    await UPDATE(Positions).set({ status: "Draft" }).where({ ID: posId });
+
+    // 2. ЗАПУСКАЕМ АВТООБНОВЛЕНИЕ СТАТУСА ПРОЕКТА
+    if (pos.project_ID) {
+      await autoUpdateProjectStatus(pos.project_ID, req);
+    }
+
+    req.info("Запрос отозван. Статус позиции изменен на Draft.");
+  });
+  
+  
   srv.on("sendRequest", [Positions, Positions.drafts], async (req) => {
-    // Надежно извлекаем ID именно той позиции, которая была выбрана в таблице
+    // Надежно извлекаем ID позиции
     const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
     if (!posId) return req.error(400, "Position ID is missing");
 
-    // 1. Меняем статус строго одной конкретной выбранной позиции
-    await UPDATE(Positions).with({ status: "Open" }).where({ ID: posId });
+    const { Candidates, Positions, Projects } = cds.entities('my.hrms');
+
+    // ПРОВЕРКА: Есть ли уже заапрувленный кандидат?
+    const approvedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" });
+    
+    // Если кандидат есть — статус Filled, иначе — Open
+    const targetStatus = approvedCands.length > 0 ? "Filled" : "Open";
+
+    // 1. Меняем статус
+    await UPDATE(Positions).with({ status: targetStatus }).where({ ID: posId });
 
     // 2. Обновляем статус проекта (если он был в Draft)
     const pos = await SELECT.one.from(Positions).where({ ID: posId });
@@ -476,7 +524,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
       }
     }
 
-    req.info("Заявка по выбранной позиции отправлена в стаффинг!");
+    req.info(`Заявка отправлена! Статус позиции обновлен на ${targetStatus}.`);
   });
 
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
@@ -646,6 +694,10 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     // Обновляем статус кандидата строго через tx.run
     await tx.run(UPDATE(req.target).set({ status: "Approved" }).where({ ID: candidateId }));
 
+    await UPDATE(Positions)
+      .set({ status: "Filled" })
+      .where({ ID: candidate.position_ID });
+
     if (projectId) {
       await autoUpdateProjectStatus(projectId, req); // Функция теперь прочитает свежие данные!
       req.info("Кандидат успешно утвержден.");
@@ -663,8 +715,10 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
     const tx = cds.tx(req); // Создаем единый контекст транзакции
 
+    // Ищем кандидата с учетом черновиков (drafts)
     const candidate = await tx.run(SELECT.one.from(req.target).columns("position_ID").where({ ID: candidateId }));
     let projectId = null;
+
     if (candidate && candidate.position_ID) {
       const PosEntity = req.target.name.includes('drafts') ? Positions.drafts : Positions;
       const pos = await tx.run(SELECT.one.from(PosEntity).columns("project_ID").where({ ID: candidate.position_ID }));
@@ -674,9 +728,15 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     // Обновляем статус кандидата строго через tx.run
     await tx.run(UPDATE(req.target)
       .set({ status: "Rejected", rejectReason: reason })
-      .where({ ID: candidateId }));
+      .where({ ID: candidateId })
+    );
 
-    // Запускаем пересчет проекта (вернут в OpenStaffing, если нет других кандидатов)
+    // Проверяем и откатываем статус позиции (из ветки main)
+    if (candidate && candidate.position_ID) {
+        await checkAndRevertPositionStatus(candidate.position_ID, tx);
+    }
+
+    // Запускаем пересчет проекта (из ветки feature)
     if (projectId) {
       await autoUpdateProjectStatus(projectId, req);
     }
@@ -881,7 +941,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
       responsible: responsible,
       stack: stack || "",
       grade: grade || "",
-      status: "Open",
+      status: "Draft",
       parserCell: parserCell || "",
       monthlyFinance: monthlyEntries,
     });
@@ -889,6 +949,72 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     await autoUpdateProjectStatus(proj.ID, req);
 
     req.info("Позиция успешно добавлена с финансовой картой периодов!");
+  });
+
+  srv.on("quickEditCandidate", [Candidates, Candidates.drafts], async (req) => {
+    // Получаем ID кандидата из параметров запроса
+    const rowId = req.params[req.params.length - 1].ID;
+    const { cost, startDate, endDate } = req.data;
+
+    // Обезопасим себя от null/undefined, если нужно
+    const safeCost = parseFloat(cost) || 0;
+
+    // Обновляем запись в базе данных
+    await UPDATE(Candidates)
+        .set({
+            cost: safeCost,
+            startDate: startDate,
+            endDate: endDate
+        })
+        .where({ ID: rowId });
+
+    req.info("Candidate details updated successfully!");
+
+    // Обязательно возвращаем обновленную строку, чтобы UI применил SideEffects
+    const updatedRow = await SELECT.one.from(Candidates).where({ ID: rowId });
+    return updatedRow;
+  });
+
+  srv.on("removeCandidate", [Candidates, Candidates.drafts], async (req) => {
+    const candidateId = req.params[req.params.length - 1].ID;
+    
+    const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
+    if (!candidate) return req.error(404, "Кандидат не найден.");
+    
+    const posId = candidate.position_ID;
+
+    await DELETE.from(Candidates).where({ ID: candidateId });
+
+    if (posId) {
+        await checkAndRevertPositionStatus(posId, cds.tx(req));
+        
+        const pos = await SELECT.one.from(Positions).where({ ID: posId });
+        if (pos && pos.project_ID) {
+            await autoUpdateProjectStatus(pos.project_ID, req);
+        }
+    }
+
+    req.info("Кандидат удален с позиции.");
+  });
+
+  srv.on("removeCandidate", [Candidates, Candidates.drafts], async (req) => {
+    const candidateId = req.params[req.params.length - 1].ID;
+    
+    const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
+    if (!candidate) return req.error(404, "Кандидат не найден.");
+    
+    const posId = candidate.position_ID;
+
+    await DELETE.from(Candidates).where({ ID: candidateId });
+
+    if (posId) {
+        const pos = await SELECT.one.from(Positions).where({ ID: posId });
+        if (pos && pos.project_ID) {
+            await autoUpdateProjectStatus(pos.project_ID, req);
+        }
+    }
+
+    req.info("Кандидат удален с позиции.");
   });
 
   srv.on("quickEditFinance", "PositionMonthlyFinance", async (req) => {

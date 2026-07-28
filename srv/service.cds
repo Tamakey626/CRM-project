@@ -36,7 +36,7 @@ service HRService {
                 'UPDATE'
             ],
             to   : 'ResourceManager',
-            where: 'exists positions[responsible = $user] and status <> ''Draft'''
+            where: 'exists positions[responsible = $user and status <> ''Draft''] and status <> ''Draft'''
         }
     ]
     entity Projects               as
@@ -74,7 +74,7 @@ service HRService {
             projectFinance               : Association to many ProjectMonthlyFinance
                                                on projectFinance.project_ID = $self.ID,
             virtual null as isRM : Boolean,
-            virtual 1 as editControl : Integer
+            virtual 1 as editControl : Integer,
         }
         actions {
             @Core.OperationAvailable        : in.isStartProjectEnabled
@@ -144,7 +144,7 @@ service HRService {
                 'addCandidate'                
             ],
             to   : 'ResourceManager',
-            where: 'responsible = $user'
+            where: 'responsible = $user and status <> ''Draft'''
         }
     ]
     entity Positions as projection on my.Positions {
@@ -157,13 +157,20 @@ service HRService {
             else 1                        
         end as criticality : Integer,
         // colours statuses 
+        (status = 'Draft') as isSendRequestEnabled : Boolean,
+        (status = 'Open')  as isCancelRequestEnabled : Boolean,
         virtual true as isActionEnabled : Boolean, // <-- Теперь вычисляется динамически
         virtual null as isRM : Boolean,
         virtual 1 as editControl : Integer
         }
         actions {
+            @Core.OperationAvailable: in.isSendRequestEnabled
             @cds.odata.bindingparameter.name: 'in'
             action sendRequest();
+
+            @Core.OperationAvailable: in.isCancelRequestEnabled
+            @cds.odata.bindingparameter.name: 'in'
+            action cancelRequest();
 
             @cds.odata.bindingparameter.name: 'in'
             @Core.OperationAvailable        : isActionEnabled
@@ -241,7 +248,7 @@ service HRService {
         {
             grant: '*',
             to   : 'ResourceManager',
-            where: 'position.responsible = $user'
+            where: 'position.responsible = $user and position.status <> ''Draft'''
         }
     ]
     entity Candidates             as
@@ -272,6 +279,18 @@ service HRService {
 
             @Core.OperationAvailable: in.isActionEnabled
             action rejectCandidate(reason: String @title: 'Rejection reason' );
+
+            @Core.OperationAvailable: true
+            @cds.odata.bindingparameter.name: 'in'
+            action quickEditCandidate(
+                cost: Decimal(15, 2) @title: 'Cost',
+                startDate: Date      @title: 'Start Date',
+                endDate: Date        @title: 'End Date'
+            ) returns Candidates;
+
+            @Core.OperationAvailable: true
+            @cds.odata.bindingparameter.name: 'in'
+            action removeCandidate();
         };
 
     @cds.redirection.target
@@ -343,8 +362,34 @@ service HRService {
         group by
             position.project.ID,
             month;
-
+            
     @readonly
+    @restrict:[
+        {
+            grant: '*',
+            to   : 'Admin'
+        },
+        {
+            grant: 'READ',
+            to   : 'Observer'
+        },
+        {
+            grant: '*',
+            to   : 'ProjectManager',
+            where: 'project.ownerEmail = $user'
+        },
+        {
+            grant: [
+                'READ',
+                'UPDATE',
+                'addCandidate'                
+            ],
+            to   : 'ResourceManager',
+            where: 'responsible = $user'
+        }
+    ]
+
+
     entity OpenPositions          as
         select from my.Positions {
             ID,
