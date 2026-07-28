@@ -126,7 +126,7 @@ sap.ui.define([
                         labels: aLabels,
                         datasets: [
                             {
-                                label: "Paid (Client Rate)",
+                                label: "Paid (Hours)",
                                 data: aRows.map(function (r) { return Number(r.paid) || 0; }),
                                 borderColor: "#1F69CC",
                                 backgroundColor: "rgba(31, 105, 204, 0.1)",
@@ -134,7 +134,7 @@ sap.ui.define([
                                 tension: 0.2
                             },
                             {
-                                label: "Worked (Internal Cost)",
+                                label: "Worked (Hours)",
                                 data: aRows.map(function (r) { return Number(r.worked) || 0; }),
                                 borderColor: "#F0AB00",
                                 backgroundColor: "rgba(240, 171, 0, 0.1)",
@@ -158,7 +158,7 @@ sap.ui.define([
                         labels: aLabels,
                         datasets: [
                             {
-                                label: "Net Profit",
+                                label: "Net Profit (USD)",
                                 data: aRows.map(function (r) { return Number(r.netProfit) || 0; }),
                                 borderColor: "#5CB85C",
                                 backgroundColor: "rgba(92, 184, 92, 0.1)",

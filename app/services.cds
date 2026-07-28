@@ -166,11 +166,6 @@ annotate service.Projects with @(
             Value: googleSheetLink,
             Label: 'Google Sheet URL',
             @UI.Hidden : isRM
-        },
-        {
-            Value: isAutoParser,
-            Label: 'Automatic Parser',
-            @UI.Hidden : isRM
         }
     ]},
 
@@ -291,10 +286,14 @@ annotate service.Positions with @(
             Action: 'HRService.sendRequest',
             Label : 'Send Request',
             InvocationGrouping: #ChangeSet,
-            @UI.Hidden: {$edmJson: {$Or: [
-                {$Eq: [{$Path: 'isRM'}, true]},
-                {$Ne: [{$Path: 'status'}, 'Draft']} // <--- Скрываем, если статус уже не Draft
-            ]}}
+            @UI.Hidden: project.isRM
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.cancelRequest',
+            Label : 'Cancel Request',
+            InvocationGrouping: #ChangeSet,
+            @UI.Hidden: project.isRM
         }
     ],
     UI.HeaderInfo                  : {
@@ -361,8 +360,7 @@ annotate service.Positions with @(
         },
         {
             Value: plannedCost,
-            Label: 'Planned Cost (Gross)',
-            @UI.Hidden : isRM
+            Label: 'Planned Cost (Gross)'
         }
     ]},
     UI.FieldGroup #FinancialSummary: {Data: [
@@ -408,6 +406,23 @@ annotate service.Candidates with actions {
             'in/position/candidates'
         ]
     });
+
+    quickEditCandidate @Common.SideEffects: {
+        TargetProperties: [
+            'in/cost',
+            'in/startDate',
+            'in/endDate',
+            'in/position/project/usedBudget'
+        ]
+    };
+
+    removeCandidate @Common.SideEffects: {
+        TargetEntities: [
+            'in/position/candidates',
+            'in/position/project',
+            'in/position'
+        ]
+    };
 };
 
 annotate service.Positions with @(Common.SideEffects #RefreshCandidatesList: {
@@ -483,13 +498,28 @@ annotate service.Candidates with @(
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.approve',
             Label : 'Approve',
-            @UI.Hidden : position.isRM
+            @UI.Hidden: position.isRM
         },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.rejectCandidate',
             Label : 'Reject',
-            @UI.Hidden : position.isRM
+            @UI.Hidden: position.isRM
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.quickEditCandidate',
+            Label : 'Edit',
+            Inline: true,
+            ![@UI.Importance] : #High,
+            @UI.Hidden: { $edmJson: { $Ne: [{ $Path: 'isRM' }, true] } }
+        },
+
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.removeCandidate',
+            Label : 'Delete',
+            InvocationGrouping: #ChangeSet
         }
     ],
 
@@ -642,7 +672,8 @@ annotate service.PositionMonthlyFinance with @(UI.LineItem: [
         $Type : 'UI.DataFieldForAction',
         Action: 'HRService.quickEditFinance',
         Label : 'Quick Edit',
-        Inline: true
+        Inline: true,
+        @UI.Hidden: position.isRM
     }
 ]);
 
@@ -893,6 +924,9 @@ annotate service.Positions with actions {
     sendRequest @(Common.SideEffects: {
         TargetEntities: ['in/project']
     });
+    cancelRequest @(Common.SideEffects: {
+        TargetEntities: ['in/project']
+    });
 };
 
 annotate service.Projects with @(   
@@ -900,10 +934,6 @@ annotate service.Projects with @(
     UI.UpdateHidden : isRM
 );
 
-annotate service.Positions with @(
-    UI.DeleteHidden : isRM,
-    UI.UpdateHidden : isRM
-);
 annotate service.Projects with {
     description     @(Common.FieldControl: editControl);
     ownerEmail      @(Common.FieldControl: editControl);
