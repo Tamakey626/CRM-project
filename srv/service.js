@@ -3,6 +3,7 @@ const { google } = require('googleapis');
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
 const { parsePnLData } = require('./pnl-parser');
+const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
@@ -42,7 +43,7 @@ const hrServiceHandler = (srv) => {
   // ==========================================
 
   // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
-srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
+  srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     // Убеждаемся, что запрос существует, и пользователь строго RM
     if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
       req.query.where({ responsible: req.user.id, status: { '!=': 'Draft' } }); // <--- Вернули фильтр статуса!
@@ -216,7 +217,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     const isRMOnly = checkIsRMOnly(req);
     const positions = Array.isArray(data) ? data : [data];
     const posIds = positions.map(p => p.ID).filter(Boolean);
-    
+
     if (posIds.length > 0) {
       // 1. Читаем финансы
       const allFinance = await SELECT.from(PositionMonthlyFinance)
@@ -368,7 +369,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
   srv.after("READ", ["Candidates", "Candidates.drafts"], async (data, req) => {
     const isRMOnly = checkIsRMOnly(req);
     const cands = Array.isArray(data) ? data : [data];
-    
+
     for (const c of cands) {
       c.isRM = isRMOnly; // Заполняем флаг
     }
@@ -377,27 +378,31 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
   async function autoUpdateProjectStatus(projectId, req) {
     const { Projects, Positions, Candidates } = cds.entities('my.hrms');
     const tx = cds.tx(req);
-    
+
     const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
     if (!project) return;
 
     const allPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
-    
-    // Если позиций нет вообще, статус проекта — Draft
-    if (allPositions.length === 0) {
+
+    // ПРОВЕРКА: Если позиций нет вообще ИЛИ ВСЕ позиции находятся в статусе 'Draft'
+    const allDrafts = allPositions.length > 0 && allPositions.every(p => p.status === 'Draft');
+
+    if (allPositions.length === 0 || allDrafts) {
       if (project.status !== 'Draft') {
         await tx.run(UPDATE(Projects).set({ status: 'Draft' }).where({ ID: projectId }));
       }
       return;
     }
 
-    const posIds = allPositions.map(p => p.ID);
-    
-    // Ищем всех утвержденных кандидатов
+    // Для расчетов стаффинга берем только те позиции, которые реально отправлены в работу
+    const activePositions = allPositions.filter(p => p.status !== 'Draft');
+    const posIds = activePositions.map(p => p.ID);
+
+    // Ищем утвержденных кандидатов только для отправленных в работу позиций
     const approvedCandidates = await tx.run(
       SELECT.from(Candidates)
-            .columns('position_ID')
-            .where({ position_ID: { in: posIds }, status: 'Approved' })
+        .columns('position_ID')
+        .where({ position_ID: { in: posIds }, status: 'Approved' })
     );
 
     const approvedPosIds = new Set(approvedCandidates.map(c => c.position_ID));
@@ -449,14 +454,14 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
   async function checkAndRevertPositionStatus(positionId, tx) {
     const { Candidates, Positions } = cds.entities('my.hrms');
     const approvedCands = await tx.run(
-        SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" })
+      SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" })
     );
     // Если больше нет апрувленных кандидатов, возвращаем позицию в Open
     if (approvedCands.length === 0) {
-        await tx.run(UPDATE(Positions).set({ status: "Open" }).where({ ID: positionId }));
+      await tx.run(UPDATE(Positions).set({ status: "Open" }).where({ ID: positionId }));
     }
   }
-  
+
   // Автоматически меняет статус на OpenStaffing
   srv.before("DELETE", "Positions", async (req) => {
     const pos = await SELECT.one.from(Positions).where({ ID: req.data.ID });
@@ -469,7 +474,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     }
   });
 
-  
+
   // ==========================================
   // ЭКШЕНЫ (ACTIONS)
   // ==========================================
@@ -477,7 +482,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
   srv.on("cancelRequest", [Positions, Positions.drafts], async (req) => {
     const { Candidates, Positions } = cds.entities('my.hrms');
     const posId = req.params[req.params.length - 1].ID;
-    
+
     const pos = await SELECT.one.from(Positions).where({ ID: posId });
     if (!pos) return req.error(404, "Позиция не найдена.");
 
@@ -497,28 +502,83 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
     req.info("Запрос отозван. Статус позиции изменен на Draft.");
   });
-  
-  
+
   srv.on("sendRequest", [Positions, Positions.drafts], async (req) => {
-    // Надежно извлекаем ID позиции
     const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
     if (!posId) return req.error(400, "Position ID is missing");
 
     const { Candidates, Positions, Projects } = cds.entities('my.hrms');
 
-    // ПРОВЕРКА: Есть ли уже заапрувленный кандидат?
     const approvedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" });
-    
-    // Если кандидат есть — статус Filled, иначе — Open
     const targetStatus = approvedCands.length > 0 ? "Filled" : "Open";
 
     // 1. Меняем статус позиции
     await UPDATE(Positions).with({ status: targetStatus }).where({ ID: posId });
 
-    // 2. ЗАПУСКАЕМ АВТООБНОВЛЕНИЕ СТАТУСА ПРОЕКТА
+    // 2. ЗАПУСКАЕМ АВТООБНОВЛЕНИЕ СТАТУСА ПРОЕКТА (из ветки main)
     const pos = await SELECT.one.from(Positions).where({ ID: posId });
     if (pos && pos.project_ID) {
       await autoUpdateProjectStatus(pos.project_ID, req);
+
+      // 3. НОТИФИКАЦИИ (из твоей ветки feature/notifications)
+      // Нам нужен объект проекта, чтобы передать его в письмо/чат
+      const proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
+
+      if (proj && pos.responsible) {
+        // --- ГРУППИРОВКА ПИСЕМ В ОДНО (ЧЕРЕЗ ГЛОБАЛЬНЫЙ КОНТЕКСТ) ---
+        // 1. Создаем Map (корзину) в рамках единого Batch-запроса от Fiori
+        req.context._emailQueue = req.context._emailQueue || new Map();
+
+        // 2. Ключ группировки: email RM + ID проекта
+        const key = `${pos.responsible}|${proj.ID}`;
+
+        if (!req.context._emailQueue.has(key)) {
+          // Если для этого RM еще нет корзины, создаем её
+          req.context._emailQueue.set(key, {
+            rmEmail: pos.responsible,
+            project: proj,
+            positions: []
+          });
+        }
+
+        // 3. Кладем позицию в корзину нужного RM
+        req.context._emailQueue.get(key).positions.push(pos);
+
+        // 4. Ставим таймер на полсекунды
+        if (!req.context._emailTimeout) {
+          req.context._emailTimeout = setTimeout(() => {
+            const groups = Array.from(req.context._emailQueue.values());
+            req.context._emailQueue.clear(); // очищаем корзину
+            
+            // Специальная корзина для чата (группируем по проектам)
+            const chatProjects = new Map();
+
+            for (const group of groups) {
+              // Отправляем письма каждому RM
+              sendGroupedEmailNotification(group.rmEmail, group.positions, group.project)
+                .catch(err => console.error("Ошибка при отправке письма:", err));
+              
+              // Собираем данные для Google Chat в новую структуру
+              if (!chatProjects.has(group.project.ID)) {
+                  chatProjects.set(group.project.ID, {
+                      project: group.project,
+                      rmGroups: [] // Сюда сложим всех RM этого проекта
+                  });
+              }
+              chatProjects.get(group.project.ID).rmGroups.push({
+                  rmEmail: group.rmEmail,
+                  positions: group.positions
+              });
+            }
+
+            // Отправляем единое уведомление в чат (один заголовок + ответы)
+            for (const chatData of chatProjects.values()) {
+                sendProjectChatNotification(chatData.project, chatData.rmGroups)
+                    .catch(err => console.error("Ошибка при отправке в Chat:", err));
+            }
+          }, 500);
+        }
+      }
     }
 
     req.info(`Заявка отправлена! Статус позиции обновлен на ${targetStatus}.`);
@@ -533,7 +593,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
   srv.on("previewPnL", "Projects", async (req) => {
     const projectId = req.params[req.params.length - 1].ID;
     const project = await SELECT.one.from(Projects).where({ ID: projectId });
-    
+
     if (!project || !project.googleSheetLink) {
       return req.error(400, "Сначала добавьте ссылку на Google Таблицу и сохраните проект.");
     }
@@ -541,7 +601,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     try {
       const parsedData = await fetchGoogleSheetData(project, cds.tx(req));
       if (!parsedData || !parsedData.positions) return [];
-      
+
       // Возвращаем облегченный список для отрисовки в UI
       return parsedData.positions.map(p => ({
         parserCell: p.parserCell,
@@ -558,7 +618,7 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
   srv.on("syncPnL", "Projects", async (req) => {
     const projectId = req.params[req.params.length - 1].ID;
     const { selectedCells } = req.data; // Массив ['C25', 'C36'] от фронтенда
-    
+
     if (!selectedCells || selectedCells.length === 0) {
       return req.info("Импорт отменен: не выбрано ни одной позиции.");
     }
@@ -579,14 +639,14 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
       let maxEnd = project.endDate || null;
 
       positionsToImport.forEach(p => {
-          if (p.startDate) {
-              // Если текущей даты старта нет, ИЛИ новая дата старта раньше текущей
-              if (!minStart || p.startDate < minStart) minStart = p.startDate;
-          }
-          if (p.endDate) {
-              // Если текущей даты конца нет, ИЛИ новая дата конца позже текущей
-              if (!maxEnd || p.endDate > maxEnd) maxEnd = p.endDate;
-          }
+        if (p.startDate) {
+          // Если текущей даты старта нет, ИЛИ новая дата старта раньше текущей
+          if (!minStart || p.startDate < minStart) minStart = p.startDate;
+        }
+        if (p.endDate) {
+          // Если текущей даты конца нет, ИЛИ новая дата конца позже текущей
+          if (!maxEnd || p.endDate > maxEnd) maxEnd = p.endDate;
+        }
       });
 
       // 3. Обновляем даты проекта динамически
@@ -962,12 +1022,12 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
     // Обновляем запись в базе данных
     await UPDATE(Candidates)
-        .set({
-            cost: safeCost,
-            startDate: startDate,
-            endDate: endDate
-        })
-        .where({ ID: rowId });
+      .set({
+        cost: safeCost,
+        startDate: startDate,
+        endDate: endDate
+      })
+      .where({ ID: rowId });
 
     req.info("Candidate details updated successfully!");
 
@@ -978,21 +1038,21 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
   srv.on("removeCandidate", [Candidates, Candidates.drafts], async (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
-    
+
     const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
     if (!candidate) return req.error(404, "Кандидат не найден.");
-    
+
     const posId = candidate.position_ID;
 
     await DELETE.from(Candidates).where({ ID: candidateId });
 
     if (posId) {
-        await checkAndRevertPositionStatus(posId, cds.tx(req));
-        
-        const pos = await SELECT.one.from(Positions).where({ ID: posId });
-        if (pos && pos.project_ID) {
-            await autoUpdateProjectStatus(pos.project_ID, req);
-        }
+      await checkAndRevertPositionStatus(posId, cds.tx(req));
+
+      const pos = await SELECT.one.from(Positions).where({ ID: posId });
+      if (pos && pos.project_ID) {
+        await autoUpdateProjectStatus(pos.project_ID, req);
+      }
     }
 
     req.info("Кандидат удален с позиции.");
@@ -1000,19 +1060,19 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
   srv.on("removeCandidate", [Candidates, Candidates.drafts], async (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
-    
+
     const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
     if (!candidate) return req.error(404, "Кандидат не найден.");
-    
+
     const posId = candidate.position_ID;
 
     await DELETE.from(Candidates).where({ ID: candidateId });
 
     if (posId) {
-        const pos = await SELECT.one.from(Positions).where({ ID: posId });
-        if (pos && pos.project_ID) {
-            await autoUpdateProjectStatus(pos.project_ID, req);
-        }
+      const pos = await SELECT.one.from(Positions).where({ ID: posId });
+      if (pos && pos.project_ID) {
+        await autoUpdateProjectStatus(pos.project_ID, req);
+      }
     }
 
     req.info("Кандидат удален с позиции.");
@@ -1153,9 +1213,9 @@ async function executeGoogleSync(projectId, req = null) {
     }
 
     const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
-    
+
     const { positions: positionsData, projectDates } = parsePnLData(rawValues, rawFormulas, currentYear);
-    
+
     if (projectDates && projectDates.startDate && projectDates.endDate) {
       const calcDuration = calculateDurationInMonths(projectDates.startDate, projectDates.endDate);
       await tx.run(UPDATE(Projects).set({
@@ -1305,7 +1365,7 @@ async function fetchGoogleSheetData(project, tx) {
 
   const rawValues = valuesResp.data.values || [];
   const rawFormulas = formulasResp.data.values || [];
-  
+
   if (rawValues.length === 0) return null;
 
   const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
