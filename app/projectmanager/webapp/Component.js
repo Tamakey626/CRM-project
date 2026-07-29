@@ -2,7 +2,7 @@
  * Standalone-mode fix for SAP Fiori Elements 1.120.
  *
  * FE's AppComponent requests ShellUIService and UserInfo via SAPUI5's
- * ServiceFactoryRegistry (NOT via sap.ushell.Container).  In standalone mode
+ * ServiceFactoryRegistry (NOT via sap.ushell.Container). In standalone mode
  * those factories don't exist → FE returns a stub that lacks
  * storeInnerAppStateAsync → crash.
  *
@@ -14,8 +14,9 @@
 sap.ui.define([
     "sap/fe/core/AppComponent",
     "sap/ui/core/service/ServiceFactoryRegistry",
-    "sap/ui/core/service/ServiceFactory"
-], function (AppComponent, ServiceFactoryRegistry, ServiceFactory) {
+    "sap/ui/core/service/ServiceFactory",
+    "sap/ui/model/json/JSONModel"
+], function (AppComponent, ServiceFactoryRegistry, ServiceFactory, JSONModel) {
     "use strict";
 
     function registerMock(sName, oMethods) {
@@ -56,6 +57,32 @@ sap.ui.define([
     });
 
     return AppComponent.extend("projectmanager.Component", {
-        metadata : { manifest : "json" }
+        metadata : { manifest : "json" },
+
+        init: function () {
+
+            AppComponent.prototype.init.apply(this, arguments);
+            var oUserModel = new JSONModel({
+                isRM:true,
+                canCreate: true,
+                isLoaded: false
+            });
+
+            // 2. Set model on the component level (accessible app-wide)
+            this.setModel(oUserModel, "userInfo");
+
+            fetch("/odata/v4/hr/getUserInfo()")
+                .then(response => response.json())
+                .then(data => {
+                    console.log("getUserInfo data:", data);
+                    oUserModel.setProperty("/canCreate", !!data.canCreate);
+                    oUserModel.setProperty("/isRM",data.isRM)
+                    oUserModel.setProperty("/isLoaded", true);
+                })
+                .catch(err => {
+                    console.error("Failed to fetch user permissions:", err);
+                    oUserModel.setProperty("/isLoaded", true);
+                });
+        }
     });
 });

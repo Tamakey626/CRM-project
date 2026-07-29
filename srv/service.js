@@ -151,38 +151,6 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
     if (candidateEmployeeIds.length === 0) return;
 
-    // Проверка №1: Один человек на две позиции
-    const uniqueIds = new Set(candidateEmployeeIds);
-    if (uniqueIds.size < candidateEmployeeIds.length) {
-      return req.error(
-        400,
-        "Один сотрудник не может занимать две позиции в рамках одного проекта."
-      );
-    }
-
-    // Проверка №2: Занятость в других проектов
-    const existingCandidates = await SELECT.from(Candidates)
-      .columns("employee_ID", "position_ID")
-      .where({
-        employee_ID: { in: Array.from(uniqueIds) },
-        status: "Approved",
-      });
-
-    for (const existing of existingCandidates) {
-      if (existing.position_ID) {
-        const pos = await SELECT.one
-          .from(Positions)
-          .columns("project_ID")
-          .where({ ID: existing.position_ID });
-        if (pos && pos.project_ID !== projectId) {
-          return req.error(
-            400,
-            "Ошибка: Вы пытаетесь добавить сотрудника, который уже работает на другом проекте!"
-          );
-        }
-      }
-    }
-
     // Проверка №3: Обязательный Cost
     for (const candidate of activeCandidates) {
       if (!candidate.cost || candidate.cost <= 0) {
@@ -272,7 +240,6 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
 
       for (const pos of positions) {
         if (!pos.ID) continue;
-        
         pos.isRM = isRMOnly;
         pos.editControl = isRMOnly ? 1 : 3;
         
@@ -305,6 +272,10 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
         pos.totalNetProfit = parseFloat(calcNetProfit.toFixed(2));
       }
     }
+  });
+  srv.on("getUserInfo", async (req) => {
+    const isRM = checkIsRMOnly(req);
+    return { isRM: isRM, canCreate: !isRM };
   });
 
   // ==========================================

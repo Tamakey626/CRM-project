@@ -144,7 +144,7 @@ service HRService {
                 'addCandidate'                
             ],
             to   : 'ResourceManager',
-            where: 'responsible = $user and status <> ''Draft'''
+            where: 'responsible = $user and project.status <> ''Draft'''
         }
     ]
     entity Positions as projection on my.Positions {
@@ -157,6 +157,7 @@ service HRService {
             else 1                        
         end as criticality : Integer,
         // colours statuses 
+        project,
         (status = 'Draft') as isSendRequestEnabled : Boolean,
         (status = 'Open')  as isCancelRequestEnabled : Boolean,
         virtual true as isActionEnabled : Boolean, // <-- Теперь вычисляется динамически
@@ -198,6 +199,10 @@ service HRService {
             );
         };
 
+    function getUserInfo() returns {
+        isRM: Boolean;
+        canCreate: Boolean;
+    };
     // --- НАША НОВАЯ СУЩНОСТЬ В СЕРВИСЕ С ПРАВИЛЬНЫМИ ПУТЯМИ ПРАВ ---
     @cds.redirection.target
     @restrict: [

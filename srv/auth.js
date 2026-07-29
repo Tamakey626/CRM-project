@@ -121,8 +121,8 @@ module.exports = (req, res, next) => {
                 'yahor.senatarau@innowise.com': ['Admin'],
                 'lizaveta.loseva@innowise.com': ['Admin'],
                 'maksim.lebedzeu@innowise.com': ['Admin'],
-                'anton.oparienko@innowise.com': ['Admin']
-
+                'anton.oparienko@innowise.com': ['Admin'],
+                'liza.bykhankova@innowise.com': ['Admin']
             };
 
             if (HACK_USERS[userEmail]) {

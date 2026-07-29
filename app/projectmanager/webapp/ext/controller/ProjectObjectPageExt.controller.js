@@ -16,11 +16,13 @@ sap.ui.define([
 
         override: {
             onInit: function () {
-                this.base.getView().setModel(
+                var oView = this.base.getView();
+
+                oView.setModel(
                     new JSONModel({ candidates: [], busy: false }),
                     "candidatesModel"
                 );
-                this.base.getView().setModel(
+                oView.setModel(
                     new JSONModel({ busy: false }),
                     "projectFinanceModel"
                 );
@@ -30,6 +32,28 @@ sap.ui.define([
             routing: {
                 onAfterBinding: function (oContext) {
                     console.log("[ProjectPage] onAfterBinding fired, context:", oContext);
+                    var oView = this.base.getView();
+
+                    // Safely check userInfo model
+                    var oUserModel = oView.getModel("userInfo");
+                    if (oUserModel) {
+                        var isRM = oUserModel.getProperty("/isRM");
+                        console.log("[ProjectPage] isRM status:", isRM);
+                    }
+                    if(isRM){
+                    var aControls = oView.findAggregatedObjects(true, function (oControl) {
+                        var sId = oControl.getId ? oControl.getId() : "";
+                        return sId.includes("DataFieldForAction::HRService.sendRequest") 
+                    });
+
+                    aControls.forEach(function (oBtn) {
+                        if (oBtn && typeof oBtn.setVisible === "function") {
+                            oBtn.setVisible(false);
+                        }
+                    });
+                    }
+                    
+
                     if (!oContext) return;
                     oContext.requestObject().then(function (oData) {
                         console.log("[ProjectPage] requestObject resolved:", oData);
@@ -43,26 +67,22 @@ sap.ui.define([
                     });
 
                     // 2. ОТСЛЕЖИВАНИЕ РЕАЛЬНЫХ ОБНОВЛЕНИЙ (Action)
-                    if (!this._oFinanceWatchBinding) {
-                        // Создаем биндинг только один раз, без начального контекста
-                        this._oFinanceWatchBinding = this.base.getView().getModel().bindProperty("totalPaid");
+                    var oMainModel = oView.getModel();
+                    if (!this._oFinanceWatchBinding && oMainModel) {
+                        this._oFinanceWatchBinding = oMainModel.bindProperty("totalPaid");
                         
                         this._oFinanceWatchBinding.attachChange(function () {
                             const oCtx = this._oFinanceWatchBinding.getContext();
                             if (!oCtx) return;
 
                             const sCurrentPath = oCtx.getPath();
-                            
-                            // Если путь изменился (переход Active <-> Draft или на другой проект),
-                            // мы просто запоминаем новый путь и игнорируем это событие.
-                            // График уже отрисуется блоком requestObject() выше.
                             if (sCurrentPath !== this._sLastProcessedPath) {
                                 this._sLastProcessedPath = sCurrentPath;
                                 return; 
                             }
 
                             // Если путь совпадает, значит мы никуда не переходили, 
-                            // а данные внутри модели обновились (например, после кнопки Sync)
+                            // а данные внутри модели обновились (например, после кнопки Sync)                            
                             const sCurrentId = oCtx.getProperty("ID");
                             if (sCurrentId) {
                                 console.log("[ProjectPage] Суммы реально обновились, перерисовываем график...");
@@ -72,8 +92,8 @@ sap.ui.define([
                     }
 
                     // При каждом onAfterBinding просто скармливаем биндингу актуальный контекст
-                    // Перед эти мы должны проверить, что контекст существует,чтобы избежать ошибки циклической навигации 
-                    if (oContext) {
+                    // Перед эти мы должны проверить, что контекст существует,чтобы избежать ошибки циклической навигации
+                    if (this._oFinanceWatchBinding && oContext) {
                         this._oFinanceWatchBinding.setContext(oContext);
                     }
                 }
