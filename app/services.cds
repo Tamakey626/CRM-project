@@ -38,7 +38,8 @@ annotate service.Projects with @(
         {
             Value      : status,
             Label      : 'Status',
-            Criticality: criticality
+            Criticality: criticality,
+            ![@UI.Importance] : #High
         },
         {
             $Type : 'UI.DataFieldForAction',
@@ -104,7 +105,7 @@ annotate service.Projects with @(
     UI.DataPoint #Status         : {
         Value      : status,
         Title      : 'Current Status',
-        Criticality: criticality
+        Criticality: criticality,
     },
 
     UI.Facets                    : [
@@ -222,11 +223,6 @@ annotate HRService.Projects with @(
         Text:'All Projects'
     }
 );
-annotate HRService.Positions with @(
-    UI.SelectionVariant #AllOpenPositions : {
-        Text : 'Open Positions'
-    }
-);
 
 annotate service.Projects with actions {
     startProject @(Common.SideEffects: {TargetProperties: [
@@ -290,7 +286,12 @@ annotate service.Positions with @(
             Value: plannedCost,
             Label: 'Planned Cost (Gross)'
         },
-        { Value: status, ![@UI.Hidden] : true },
+        {
+            Value      : status,
+            Label      : 'Status',
+            Criticality: criticality,
+            ![@UI.Importance] : #High
+        },
         { Value: isRM, ![@UI.Hidden] : true },
         {
             $Type : 'UI.DataFieldForAction',
@@ -343,6 +344,12 @@ annotate service.Positions with @(
         { Value: status, ![@UI.Hidden] : true },
         { Value: isRM, ![@UI.Hidden] : true },
         {
+            Value      : status,
+            Label      : 'Status',
+            Criticality: criticality,
+            ![@UI.Importance] : #High
+        },
+        {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.sendRequest',
             Label : 'Send Request',
@@ -360,7 +367,16 @@ annotate service.Positions with @(
     UI.HeaderInfo                  : {
         TypeName      : 'Position',
         TypeNamePlural: 'Positions',
-        Title         : {Value: title}
+        Title         : {Value: title},
+    },
+    UI.HeaderFacets                : [{
+        $Type : 'UI.ReferenceFacet',
+        Target: '@UI.DataPoint#PositionStatus'
+    }],
+    UI.DataPoint #PositionStatus   : {
+        Value      : status,
+        Title      : 'Status',
+        Criticality: criticality
     },
     UI.Facets                      : [
         {
@@ -442,29 +458,31 @@ annotate service.Positions with @(
 
 annotate service.Candidates with actions {
     approve         @(Common.SideEffects: {
+        TargetEntities  : [
+            'in/position',                           // Обновляет Позицию
+            'in/position/project',                   // Обновляет Проект
+            'in/position/project/projectCandidates'  // Обновляет таблицу "All Candidates"
+        ],
+        // Добавляем обновление самого кандидата!
         TargetProperties: [
             'in/status',
             'in/criticality',
             'in/isActionEnabled'
-        ],
-        TargetEntities  : [
-            'in/position',
-            'in/position/project',
-            'in/position/candidates'
         ]
     });
 
     rejectCandidate @(Common.SideEffects: {
+        TargetEntities  : [
+            'in/position',
+            'in/position/project',
+            'in/position/project/projectCandidates'
+        ],
+        // Добавляем обновление самого кандидата!
         TargetProperties: [
             'in/status',
             'in/criticality',
             'in/rejectReason',
             'in/isActionEnabled'
-        ],
-        TargetEntities  : [
-            'in/position',
-            'in/position/project',
-            'in/position/candidates'
         ]
     });
 
@@ -521,7 +539,7 @@ annotate service.Candidates with @(
         {
             Value      : status,
             Label      : 'Status',
-            Criticality: criticality
+            Criticality: criticality,
         },
         {
             Value: employee.grade,
@@ -733,7 +751,7 @@ annotate service.PositionMonthlyFinance with @(
 
 // --- ЭКШЕНЫ И ПОБОЧНЫЕ ЭФФЕКТЫ ---
 annotate service.Positions with actions {
-    addCandidate @(Common.SideEffects: {TargetEntities: ['in/candidates']});
+    addCandidate @(Common.SideEffects: {TargetEntities: ['in/candidates', 'in/project/projectCandidates']});
 };
 
 annotate service.Positions with actions {
@@ -834,7 +852,15 @@ annotate service.Employees with {
 };
 
 annotate service.Projects with actions {
-    addPosition @(Common.SideEffects: {TargetEntities: ['in/positions']});
+    addPosition @(Common.SideEffects: {
+        TargetEntities: ['in/positions'],
+        TargetProperties: [
+            'in/status', 
+            'in/criticality', 
+            'in/isStartProjectEnabled', 
+            'in/isSendRequestEnabled'
+        ]
+    });
 };
 
 // --- ДАШБОРД ОТКРЫТЫХ ПОЗИЦИЙ ---

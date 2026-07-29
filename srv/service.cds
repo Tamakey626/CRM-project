@@ -69,7 +69,7 @@ service HRService {
                 end as Boolean
             )   as isSyncEnabled         : Boolean,
 
-            projectCandidates            : Association to many ProjectCandidates
+            projectCandidates            : Composition of many ProjectCandidates
                                                on projectCandidates.projectId = $self.ID,
             projectFinance               : Association to many ProjectMonthlyFinance
                                                on projectFinance.project_ID = $self.ID,
@@ -149,6 +149,14 @@ service HRService {
     ]
     entity Positions as projection on my.Positions {
         *,
+
+        case
+            when status = 'Draft'  then 0 
+            when status = 'Open'   then 2 
+            when status = 'Filled' then 3 
+            else 0                     
+        end as criticality : Integer,
+        // colours statuses 
         project,
         (status = 'Draft') as isSendRequestEnabled : Boolean,
         (status = 'Open')  as isCancelRequestEnabled : Boolean,
@@ -271,11 +279,13 @@ service HRService {
         }
 
         actions {
+            @cds.odata.bindingparameter.name: 'in'
             @Core.OperationAvailable: in.isActionEnabled
-            action approve();
+            action approve() returns Candidates;
 
+            @cds.odata.bindingparameter.name: 'in'
             @Core.OperationAvailable: in.isActionEnabled
-            action rejectCandidate(reason: String @title: 'Rejection reason' );
+            action rejectCandidate(reason: String @title: 'Rejection reason' ) returns Candidates;
 
             @Core.OperationAvailable: true
             @cds.odata.bindingparameter.name: 'in'
@@ -289,7 +299,6 @@ service HRService {
             @cds.odata.bindingparameter.name: 'in'
             action removeCandidate();
         };
-
     @cds.redirection.target
     @readonly
     entity Employees              as
