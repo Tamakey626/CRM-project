@@ -78,4 +78,55 @@ async function sendGroupedEmailNotification(rmEmail, positions, project) {
     }
 }
 
-module.exports = { sendGroupedEmailNotification };
+// --- ЛОГИКА GOOGLE CHAT WEBHOOK ---
+const REPLY_OPTION = "&messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD";
+const RATE_LIMIT_MS = 600; 
+const delay = ms => new Promise(res => setTimeout(res, ms));
+
+async function postWebhook(url, text, threadKey) {
+    try {
+        await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: text, thread: { threadKey: threadKey } })
+        });
+    } catch (e) {
+        console.error("[Chat Error] Ошибка вебхука:", e);
+    }
+}
+
+async function sendProjectChatNotification(project, rmGroups) {
+    const webhookUrl = process.env.GLOBAL_CHAT_WEBHOOK;
+    if (!webhookUrl) {
+        console.log(`[Chat Mock] Webhook не настроен.`);
+        return;
+    }
+
+    const threadKey = `PROJECT_${project.ID}`; 
+    const urlBase = webhookUrl + REPLY_OPTION;
+    const appUrl = process.env.APP_URL || 'https://outsource-staff-manager.inno.ws';
+    const projectLink = `${appUrl}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)`;
+
+    // 1. Отправляем ОДИН заголовок на весь проект и тегаем всех через <users/all>
+    const header = `<users/all> 🚀 *${project.name}* - Staffing updates`;
+    await postWebhook(urlBase, header, threadKey);
+
+    // 2. Проходимся по каждому RM и кидаем его позиции отдельным ответом в тред
+    for (const group of rmGroups) {
+        await delay(RATE_LIMIT_MS);
+
+        const rolesList = group.positions.map(pos => 
+            `• *${pos.title}* (${pos.grade || 'N/A'}) | Stack: ${pos.stack || 'N/A'}`
+        ).join('\n');
+
+        const details = `*Assigned to:* ${group.rmEmail}\n\n${rolesList}\n\n<${projectLink}|Открыть проект в Staff Manager>`;
+
+        await postWebhook(urlBase, details, threadKey);
+    }
+    console.log(`[Chat] Уведомление отправлено в тред проекта ${project.name}`);
+}
+
+module.exports = { 
+    sendGroupedEmailNotification, 
+    sendProjectChatNotification 
+};

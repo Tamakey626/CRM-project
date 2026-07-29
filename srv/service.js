@@ -3,7 +3,7 @@ const { google } = require('googleapis');
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
 const { parsePnLData } = require('./pnl-parser');
-const { sendGroupedEmailNotification } = require('./notifications');
+const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
@@ -492,17 +492,39 @@ const hrServiceHandler = (srv) => {
         // 3. Кладем позицию в корзину нужного RM
         req.context._emailQueue.get(key).positions.push(pos);
 
-        // 4. Ставим таймер на полсекунды. Он сработает один раз, когда все 
-        // параллельные запросы из батча закончат складывать позиции в корзину.
+        // 4. Ставим таймер на полсекунды
         if (!req.context._emailTimeout) {
           req.context._emailTimeout = setTimeout(() => {
             const groups = Array.from(req.context._emailQueue.values());
-            req.context._emailQueue.clear(); // очищаем корзину после отправки
-            
+            req.context._emailQueue.clear(); // очищаем корзину
+
+            // Специальная корзина для чата (группируем по проектам)
+            const chatProjects = new Map();
+
             for (const group of groups) {
+              // 1. Отправляем письма каждому RM (остается как было)
               sendGroupedEmailNotification(group.rmEmail, group.positions, group.project)
-                .catch(err => console.error("Ошибка при отправке сгруппированного письма:", err));
+                .catch(err => console.error("Ошибка при отправке письма:", err));
+
+              // 2. Собираем данные для Google Chat в новую структуру
+              if (!chatProjects.has(group.project.ID)) {
+                chatProjects.set(group.project.ID, {
+                  project: group.project,
+                  rmGroups: [] // Сюда сложим всех RM этого проекта
+                });
+              }
+              chatProjects.get(group.project.ID).rmGroups.push({
+                rmEmail: group.rmEmail,
+                positions: group.positions
+              });
             }
+
+            // 3. Отправляем единое уведомление в чат (один заголовок + ответы)
+            for (const chatData of chatProjects.values()) {
+              sendProjectChatNotification(chatData.project, chatData.rmGroups)
+                .catch(err => console.error("Ошибка при отправке в Chat:", err));
+            }
+
           }, 500);
         }
       }
