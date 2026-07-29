@@ -104,7 +104,7 @@ async function sendProjectChatNotification(project, rmGroups) {
 
     const threadKey = `PROJECT_${project.ID}`; 
     const urlBase = webhookUrl + REPLY_OPTION;
-    const appUrl = process.env.APP_URL || 'https://outsource-staff-manager.inno.ws';
+    const appUrl = process.env.APP_URL;
     const projectLink = `${appUrl}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)`;
 
     // 1. Отправляем ОДИН заголовок на весь проект и тегаем всех через <users/all>
