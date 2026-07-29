@@ -223,11 +223,6 @@ annotate HRService.Projects with @(
         Text:'All Projects'
     }
 );
-annotate HRService.Positions with @(
-    UI.SelectionVariant #AllOpenPositions : {
-        Text : 'Open Positions'
-    }
-);
 
 annotate service.Projects with actions {
     startProject @(Common.SideEffects: {TargetProperties: [
@@ -291,7 +286,12 @@ annotate service.Positions with @(
             Value: plannedCost,
             Label: 'Planned Cost (Gross)'
         },
-        { Value: status, ![@UI.Hidden] : true },
+        {
+            Value      : status,
+            Label      : 'Status',
+            Criticality: criticality,
+            ![@UI.Importance] : #High
+        },
         { Value: isRM, ![@UI.Hidden] : true },
         {
             $Type : 'UI.DataFieldForAction',
