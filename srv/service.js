@@ -245,8 +245,10 @@ const hrServiceHandler = (srv) => {
         pos.editControl = isRMOnly ? 1 : 3;
         
         // Достаем всех кандидатов текущей позиции
+        // Достаем всех кандидатов текущей позиции
         const posCandidates = candsByPos[pos.ID] || [];
         const isOccupied = posCandidates.some(c => c.status === 'Approved');
+        const hasProposed = posCandidates.some(c => c.status === 'Proposed');
 
         // Получаем 100% точный статус прямо из базы данных (на случай если Fiori его не запросил)
         const realStatus = statusMap.get(pos.ID) || 'Draft';
@@ -255,12 +257,14 @@ const hrServiceHandler = (srv) => {
             pos.status = 'Filled';
             pos.criticality = 3;
             pos.isActionEnabled = false;
+        } else if (hasProposed) {
+            // Если есть предложенные кандидаты, статус In review
+            pos.status = realStatus === 'Draft' ? 'Draft' : 'In review';
+            pos.isActionEnabled = (pos.status !== 'Draft');
         } else {
-            // Теперь мы опираемся на реальный статус из БД, а не на урезанный кэш фронтенда
+            // Иначе возвращаем в Open
             pos.status = realStatus === 'Draft' ? 'Draft' : 'Open';
-            
-            // Добавлять кандидатов можно ТОЛЬКО в открытые позиции
-            pos.isActionEnabled = (pos.status === 'Open' || pos.status === 'Draft'); 
+            pos.isActionEnabled = (pos.status !== 'Draft'); 
         }
 
         // 3. Считаем финансы
@@ -421,7 +425,7 @@ const hrServiceHandler = (srv) => {
         effectiveStatus = 'Filled';
       }
 
-      if (effectiveStatus === 'Open') {
+      if (effectiveStatus === 'Open' || effectiveStatus === 'In review') {
         hasOpen = true;
         allFilled = false;
       } else if (effectiveStatus === 'Draft') {
@@ -453,12 +457,22 @@ const hrServiceHandler = (srv) => {
 
   async function checkAndRevertPositionStatus(positionId, tx) {
     const { Candidates, Positions } = cds.entities('my.hrms');
-    const approvedCands = await tx.run(
-      SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" })
+    const cands = await tx.run(
+      SELECT.from(Candidates).where({ position_ID: positionId })
     );
-    // Если больше нет апрувленных кандидатов, возвращаем позицию в Open
-    if (approvedCands.length === 0) {
-      await tx.run(UPDATE(Positions).set({ status: "Open" }).where({ ID: positionId }));
+    
+    const hasApproved = cands.some(c => c.status === "Approved");
+    const hasProposed = cands.some(c => c.status === "Proposed");
+
+    let targetStatus = "Open";
+    if (hasApproved) targetStatus = "Filled";
+    else if (hasProposed) targetStatus = "In review";
+
+    const pos = await tx.run(SELECT.one.from(Positions).columns('status').where({ ID: positionId }));
+    
+    // Меняем статус, только если позиция не Draft
+    if (pos && pos.status !== 'Draft' && pos.status !== targetStatus) {
+      await tx.run(UPDATE(Positions).set({ status: targetStatus }).where({ ID: positionId }));
     }
   }
 
@@ -509,8 +523,14 @@ const hrServiceHandler = (srv) => {
 
     const { Candidates, Positions, Projects } = cds.entities('my.hrms');
 
+    // --- НАШИ ИЗМЕНЕНИЯ ДЛЯ IN REVIEW ---
     const approvedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" });
-    const targetStatus = approvedCands.length > 0 ? "Filled" : "Open";
+    const proposedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Proposed" });
+    
+    let targetStatus = "Open";
+    if (approvedCands.length > 0) targetStatus = "Filled";
+    else if (proposedCands.length > 0) targetStatus = "In review";
+    // ------------------------------------
 
     // 1. Меняем статус позиции
     await UPDATE(Positions).with({ status: targetStatus }).where({ ID: posId });
@@ -725,7 +745,27 @@ const hrServiceHandler = (srv) => {
 
   // Отключаем старый "Auto-sync" на SAVE (он больше не нужен, PM должен всё делать осознанно через кнопку)
   srv.on("SAVE", "Projects", async (req, next) => {
-    return await next();
+    // 1. Выполняем стандартное сохранение (Draft переносится в активную таблицу БД)
+    const result = await next();
+    
+    if (result && result.ID) {
+      // 2. Запускаем пересчет статуса проекта на основе актуальных данных
+      await autoUpdateProjectStatus(result.ID, req);
+      
+      // 3. Подтягиваем свежий статус и цвет из проекции сервиса
+      const updatedProject = await cds.tx(req).run(
+        SELECT.one.from(Projects).where({ ID: result.ID })
+      );
+      
+      // 4. Подменяем статус в ответе сервера, чтобы Fiori 
+      // мгновенно обновил UI на странице без перезагрузки (F5)
+      if (updatedProject) {
+        result.status = updatedProject.status;
+        result.criticality = updatedProject.criticality;
+      }
+    }
+    
+    return result;
   });
 
   srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
@@ -756,9 +796,15 @@ const hrServiceHandler = (srv) => {
       .where({ ID: candidate.position_ID });
 
     if (projectId) {
-      await autoUpdateProjectStatus(projectId, req); // Функция теперь прочитает свежие данные!
-      req.info("Кандидат успешно утвержден.");
+      await autoUpdateProjectStatus(projectId, req); 
+      
+      // --- ДОБАВЛЯЕМ ЯДЕРНЫЙ СБРОС КЭША ---
+      await tx.run(UPDATE(Projects)
+          .set({ modifiedAt: new Date().toISOString() })
+          .where({ ID: projectId }));
+      // ------------------------------------
 
+      req.info("Кандидат успешно утвержден.");
       return await tx.run(SELECT.one.from(req.target).where({ ID: candidateId }));
     }
   });
@@ -798,6 +844,12 @@ const hrServiceHandler = (srv) => {
     // Запускаем пересчет проекта (из ветки feature)
     if (projectId) {
       await autoUpdateProjectStatus(projectId, req);
+
+      // --- ДОБАВЛЯЕМ ЯДЕРНЫЙ СБРОС КЭША ---
+      await tx.run(UPDATE(Projects)
+          .set({ modifiedAt: new Date().toISOString() })
+          .where({ ID: projectId }));
+      // ------------------------------------
 
       return await tx.run(SELECT.one.from(req.target).where({ ID: candidateId }));
     }
@@ -955,8 +1007,31 @@ const hrServiceHandler = (srv) => {
       endDate: endDate,
     });
 
+    // --- 1. МЕНЯЕМ СТАТУС ПОЗИЦИИ ---
+    if (pos && pos.status === 'Open') {
+        await UPDATE(Positions).set({ status: 'In review' }).where({ ID: positionId });
+    }
+
+    // --- 2. ЯДЕРНЫЙ СБРОС КЭША ПРОЕКТА ---
+    if (pos && pos.project_ID) {
+        // Пересчитываем статусы проекта (на всякий случай)
+        await autoUpdateProjectStatus(pos.project_ID, req); 
+        
+        // ИСКУССТВЕННО меняем таймстемп проекта. 
+        // Это ломает ETag во Fiori и заставляет его перезапросить данные при нажатии "Назад"
+        await UPDATE(Projects)
+            .set({ modifiedAt: new Date().toISOString() })
+            .where({ ID: pos.project_ID });
+    }
+
     req.info("Кандидат успешно добавлен в позицию!");
-  });
+
+    // --- 3. ВОЗВРАЩАЕМ ТОЛЬКО ПРОСТУЮ ПОЗИЦИЮ ---
+    // (SideEffects со слэшами во frontend-аннотациях сами сделают GET-запрос для таблиц)
+    return await cds.tx(req).run(
+        SELECT.one.from(req.target).where({ ID: positionId })
+    );
+});
 
   srv.on("addPosition", async (req) => {
     const proj = await SELECT.one.from(req.subject);

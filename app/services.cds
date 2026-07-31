@@ -750,33 +750,40 @@ annotate service.PositionMonthlyFinance with @(
 );
 
 // --- ЭКШЕНЫ И ПОБОЧНЫЕ ЭФФЕКТЫ ---
-annotate service.Positions with actions {
-    addCandidate @(Common.SideEffects: {TargetEntities: ['in/candidates', 'in/project/projectCandidates']});
-};
+// 1. Глобальный сброс кэша: если изменились кандидаты, Проект обязан обновиться
+annotate service.Positions with @(
+    Common.SideEffects #ForceProjectRefresh: {
+        SourceEntities: [ candidates ],
+        TargetEntities: [ project, project.projectCandidates, project.positions ]
+    }
+);
 
+// 2. Блок самого экшена (строго в таком синтаксисе!)
 annotate service.Positions with actions {
-    addCandidate(employee_ID @(Common.ValueList: {
-        CollectionPath: 'Employees',
-        Parameters    : [
-            {
-                $Type            : 'Common.ValueListParameterInOut',
-                LocalDataProperty: employee_ID,
-                ValueListProperty: 'ID',
-            },
-            {
-                $Type            : 'Common.ValueListParameterDisplayOnly',
-                ValueListProperty: 'grade',
-            },
-            {
-                $Type            : 'Common.ValueListParameterDisplayOnly',
-                ValueListProperty: 'department',
-            },
-            {
-                $Type            : 'Common.ValueListParameterDisplayOnly',
-                ValueListProperty: 'location',
-            }
-        ]
-    })
+    addCandidate @(
+        Common.SideEffects: {
+            TargetEntities: [
+                'in/candidates',                // обновляет кандидатов на Позиции
+                'in/project',                   // обновляет шапку Проекта
+                'in/project/projectCandidates'  // обновляет таблицу кандидатов на Проекте
+            ],
+            TargetProperties: [
+                'in/status',
+                'in/criticality',
+                'in/isActionEnabled'
+            ]
+        }
+    )
+    (
+        employee_ID @(Common.ValueList: {
+            CollectionPath: 'Employees',
+            Parameters    : [
+                { $Type: 'Common.ValueListParameterInOut', LocalDataProperty: employee_ID, ValueListProperty: 'ID' },
+                { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'grade' },
+                { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'department' },
+                { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location' }
+            ]
+        })
     );
 };
 
