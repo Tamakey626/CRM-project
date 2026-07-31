@@ -461,7 +461,7 @@ annotate service.Candidates with actions {
         TargetEntities  : [
             'in/position',                           // Обновляет Позицию
             'in/position/project',                   // Обновляет Проект
-            'in/position/project/projectCandidates'  // Обновляет таблицу "All Candidates"
+            'in/position/project/candidatesList'  // Обновляет таблицу "All Candidates"
         ],
         // Добавляем обновление самого кандидата!
         TargetProperties: [
@@ -475,7 +475,7 @@ annotate service.Candidates with actions {
         TargetEntities  : [
             'in/position',
             'in/position/project',
-            'in/position/project/projectCandidates'
+            'in/position/project/candidatesList'
         ],
         // Добавляем обновление самого кандидата!
         TargetProperties: [
@@ -754,7 +754,7 @@ annotate service.PositionMonthlyFinance with @(
 annotate service.Positions with @(
     Common.SideEffects #ForceProjectRefresh: {
         SourceEntities: [ candidates ],
-        TargetEntities: [ project, project.projectCandidates, project.positions ]
+        TargetEntities: [ project, project.candidatesList, project.positions ]
     }
 );
 
@@ -765,7 +765,7 @@ annotate service.Positions with actions {
             TargetEntities: [
                 'in/candidates',                // обновляет кандидатов на Позиции
                 'in/project',                   // обновляет шапку Проекта
-                'in/project/projectCandidates'  // обновляет таблицу кандидатов на Проекте
+                'in/project/candidatesList'    // обновляет таблицу кандидатов на Проекте
             ],
             TargetProperties: [
                 'in/status',

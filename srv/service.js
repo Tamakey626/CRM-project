@@ -805,6 +805,9 @@ const hrServiceHandler = (srv) => {
       // ------------------------------------
 
       req.info("Кандидат успешно утвержден.");
+      if (global.io) {
+      global.io.emit('data_updated');
+      }
       return await tx.run(SELECT.one.from(req.target).where({ ID: candidateId }));
     }
   });
@@ -911,6 +914,9 @@ const hrServiceHandler = (srv) => {
           target: "employee_ID",
         });
       }
+    }
+    if (global.io) {
+      global.io.emit('data_updated');
     }
   });
 
@@ -1026,6 +1032,9 @@ const hrServiceHandler = (srv) => {
 
     req.info("Кандидат успешно добавлен в позицию!");
 
+    if (global.io) {
+      global.io.emit('data_updated');
+    }
     // --- 3. ВОЗВРАЩАЕМ ТОЛЬКО ПРОСТУЮ ПОЗИЦИЮ ---
     // (SideEffects со слэшами во frontend-аннотациях сами сделают GET-запрос для таблиц)
     return await cds.tx(req).run(
