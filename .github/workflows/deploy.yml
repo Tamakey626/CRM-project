@@ -37,9 +37,6 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
-            cd /path/to/your/project/on/server
-            # Скачиваем новый образ
-            docker-compose pull app
-            # Перезапускаем только приложение (база db и nginx не прерывают работу)
-            docker-compose up -d --no-deps app
-            # Во время запуска контейнера выполнится cds deploy, который обновит схему БД
+            cd /home/adm650/Outsource-calc=
+            docker-compose pull app=
+            docker-compose up -d --no-deps app=
