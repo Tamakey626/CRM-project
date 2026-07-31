@@ -1,0 +1,34 @@
+name: Debug connectivity
+
+# Временный диагностический workflow. Ничего не деплоит и не меняет.
+# Отвечает на один вопрос: раннер GitHub не достучался до сервера
+# (dial tcp 62.238.60.37:22 i/o timeout) из-за фильтрации по порту
+# или по IP-адресу источника?
+#
+# Запуск: Actions -> Debug connectivity -> Run workflow
+# Удалить после того, как deploy.yml заработает.
+
+on: workflow_dispatch
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe server ports
+        run: |
+          HOST=62.238.60.37
+          echo "IP раннера: $(curl -s --max-time 10 ifconfig.me)"
+          echo "Цель:       $HOST"
+          echo
+
+          for p in 22 80 443 2222; do
+            if timeout 10 bash -c "cat < /dev/null > /dev/tcp/$HOST/$p" 2>/dev/null; then
+              echo "порт $p: ОТКРЫТ"
+            else
+              echo "порт $p: закрыт / таймаут"
+            fi
+          done
+
+          echo
+          echo "--- то же самое по имени хоста ---"
+          getent hosts outsource-staff-manager.inno.ws || echo "DNS не резолвится"
