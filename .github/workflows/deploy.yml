@@ -37,6 +37,6 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
-            cd /home/adm650/Outsource-calc
+            cd Outsource-calc
             docker-compose pull app
             docker-compose up -d --no-deps app
