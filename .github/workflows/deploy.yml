@@ -1,0 +1,45 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches:
+      - main # Пайплайн запускается при пуше в ветку main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Получаем код из репозитория
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. Логинимся в Docker Registry (например, Docker Hub или GitHub Container Registry)
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      # 3. Собираем и пушим образ
+      - name: Build and Push Docker Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ secrets.DOCKER_USERNAME }}/outsource-staff-manager:latest
+
+      # 4. Подключаемся к серверу по SSH и обновляем контейнеры
+      - name: Deploy to Server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            cd /path/to/your/project/on/server
+            # Скачиваем новый образ
+            docker-compose pull app
+            # Перезапускаем только приложение (база db и nginx не прерывают работу)
+            docker-compose up -d --no-deps app
+            # Во время запуска контейнера выполнится cds deploy, который обновит схему БД
