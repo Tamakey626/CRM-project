@@ -292,6 +292,16 @@ annotate service.Positions with @(
             Label: 'Location',
             @HTML5.CssDefaults : {width : '15%'}
         },
+        {
+            Value: startDate,
+            Label: 'Start Date',
+            @HTML5.CssDefaults : {width : '10%'}
+        },
+        {
+            Value: endDate,
+            Label: 'End Date',
+            @HTML5.CssDefaults : {width : '10%'}
+        },
         // {
         //     Value: parserCell,
         //     Label: 'Positions Cell'
@@ -451,16 +461,16 @@ annotate service.Positions with @(
         //     @UI.Hidden : isRM
         // },
         {
-            Value: plannedCost,
-            Label: 'Planned Cost (Gross)'
-        },
-        {
             Value: startDate,
             Label: 'Start Date'
         },
         {
             Value: endDate,
             Label: 'End Date'
+        },
+        {
+            Value: plannedCost,
+            Label: 'Planned Cost (Gross)'
         }
     ]},
     UI.FieldGroup #FinancialSummary: {Data: [
