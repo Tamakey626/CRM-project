@@ -10,7 +10,7 @@ sap.ui.define([
 
     var CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
     var PROJECT_CANVAS_ID_1 = "projectFinanceChartCanvas";
-    var PROJECT_CANVAS_ID_2 = "projectFinanceNetChartCanvas"; // Наш второй ID
+    var PROJECT_CANVAS_ID_2 = "projectFinanceNetChartCanvas";
 
     return ControllerExtension.extend("projectmanager.ext.controller.ProjectObjectPageExt", {
 
@@ -18,6 +18,7 @@ sap.ui.define([
             onInit: function () {
                 var oView = this.base.getView();
 
+                // Инициализация моделей
                 oView.setModel(
                     new JSONModel({ candidates: [], busy: false }),
                     "candidatesModel"
@@ -26,7 +27,15 @@ sap.ui.define([
                     new JSONModel({ busy: false }),
                     "projectFinanceModel"
                 );
+
+                // Подключение WebSocket
                 this._initSocket();
+
+                // Авто-обновление при возврате на страницу проекта
+                var oRouting = this.base.getExtensionAPI().getRouting();
+                if (oRouting && oRouting.attachRouteMatched) {
+                    oRouting.attachRouteMatched(this._refreshAllCustomData, this);
+                }
             },
 
             routing: {
@@ -34,25 +43,22 @@ sap.ui.define([
                     console.log("[ProjectPage] onAfterBinding fired, context:", oContext);
                     var oView = this.base.getView();
 
-                    // Safely check userInfo model
+                    // Безопасная проверка роли пользователя (isRM)
                     var oUserModel = oView.getModel("userInfo");
-                    if (oUserModel) {
-                        var isRM = oUserModel.getProperty("/isRM");
-                        console.log("[ProjectPage] isRM status:", isRM);
-                    }
-                    if(isRM){
-                    var aControls = oView.findAggregatedObjects(true, function (oControl) {
-                        var sId = oControl.getId ? oControl.getId() : "";
-                        return sId.includes("DataFieldForAction::HRService.sendRequest") 
-                    });
+                    var isRM = oUserModel ? oUserModel.getProperty("/isRM") : false;
 
-                    aControls.forEach(function (oBtn) {
-                        if (oBtn && typeof oBtn.setVisible === "function") {
-                            oBtn.setVisible(false);
-                        }
-                    });
+                    if (isRM) {
+                        var aControls = oView.findAggregatedObjects(true, function (oControl) {
+                            var sId = oControl.getId ? oControl.getId() : "";
+                            return sId.includes("DataFieldForAction::HRService.sendRequest");
+                        });
+
+                        aControls.forEach(function (oBtn) {
+                            if (oBtn && typeof oBtn.setVisible === "function") {
+                                oBtn.setVisible(false);
+                            }
+                        });
                     }
-                    
 
                     if (!oContext) return;
                     oContext.requestObject().then(function (oData) {
@@ -66,11 +72,11 @@ sap.ui.define([
                         console.error("[ProjectPage] context error:", err);
                     });
 
-                    // 2. ОТСЛЕЖИВАНИЕ РЕАЛЬНЫХ ОБНОВЛЕНИЙ (Action)
+                    // Подписка на изменение сумм для перерисовки графика
                     var oMainModel = oView.getModel();
                     if (!this._oFinanceWatchBinding && oMainModel) {
                         this._oFinanceWatchBinding = oMainModel.bindProperty("totalPaid");
-                        
+
                         this._oFinanceWatchBinding.attachChange(function () {
                             const oCtx = this._oFinanceWatchBinding.getContext();
                             if (!oCtx) return;
@@ -78,25 +84,42 @@ sap.ui.define([
                             const sCurrentPath = oCtx.getPath();
                             if (sCurrentPath !== this._sLastProcessedPath) {
                                 this._sLastProcessedPath = sCurrentPath;
-                                return; 
+                                return;
                             }
 
-                            // Если путь совпадает, значит мы никуда не переходили, 
-                            // а данные внутри модели обновились (например, после кнопки Sync)                            
                             const sCurrentId = oCtx.getProperty("ID");
                             if (sCurrentId) {
-                                console.log("[ProjectPage] Суммы реально обновились, перерисовываем график...");
+                                console.log("[ProjectPage] Суммы обновились, перерисовываем график...");
                                 this._loadProjectFinance(sCurrentId);
                             }
                         }.bind(this));
                     }
 
-                    // При каждом onAfterBinding просто скармливаем биндингу актуальный контекст
-                    // Перед эти мы должны проверить, что контекст существует,чтобы избежать ошибки циклической навигации
                     if (this._oFinanceWatchBinding && oContext) {
                         this._oFinanceWatchBinding.setContext(oContext);
                     }
                 }
+            }
+        },
+
+        // Централизованный метод синхронизации UI
+        _refreshAllCustomData: function () {
+            var oView = this.base.getView();
+            var oCtx = oView.getBindingContext();
+
+            // 1. Обновляем стандартный OData-контекст (таблицу Positions)
+            if (this.base.getExtensionAPI() && this.base.getExtensionAPI().refresh) {
+                this.base.getExtensionAPI().refresh();
+            }
+
+            // 2. Обновляем кастомную таблицу кандидатов и финансовые графики
+            if (oCtx) {
+                oCtx.requestObject().then(function (oData) {
+                    if (oData && oData.ID) {
+                        this._loadCandidates(oData.ID);
+                        this._loadProjectFinance(oData.ID);
+                    }
+                }.bind(this));
             }
         },
 
@@ -105,8 +128,6 @@ sap.ui.define([
             const oCandidatesModel = this.base.getView().getModel("candidatesModel");
             oCandidatesModel.setProperty("/busy", true);
 
-            // Идём через Positions (простой фильтр project_ID) + expand candidates
-            // Избегаем навигационного фильтра на Candidates, который конфликтует с @restrict
             const sUrl = "/odata/v4/hr/Positions"
                 + "?$filter=project_ID eq '" + sProjectId + "'"
                 + "&$expand=candidates($expand=employee,position)";
@@ -122,12 +143,10 @@ sap.ui.define([
                         (oPos.candidates || []).forEach(function (oObj) {
                             const oEmp = oObj.employee || {};
 
-                            console.log("Данные сотрудника:", oObj);
-
                             aCandidates.push({
                                 ID: oObj.ID,
                                 positionId: oPos.ID,
-                                positionTitle:oPos.title,
+                                positionTitle: oPos.title,
                                 projectId: sProjectId,
                                 employeeName: oEmp.fullName || ((oEmp.lastName || "") + " " + (oEmp.firstName || "")).trim(),
                                 grade: oEmp.grade || "",
@@ -157,7 +176,6 @@ sap.ui.define([
             const oData = oContext.getObject();
             const oRouting = this.base.getExtensionAPI().getRouting();
 
-            // Формируем составные ключи, указывая имя поля ID и статус IsActiveEntity
             const sProjectKey = "ID=" + oData.projectId + ",IsActiveEntity=true";
             const sPositionKey = "ID=" + oData.positionId + ",IsActiveEntity=true";
             const sCandidateKey = "ID=" + oData.ID + ",IsActiveEntity=true";
@@ -171,13 +189,11 @@ sap.ui.define([
 
         // ─── Project finance chart ────────────────────────────────────────────
         _loadProjectFinance: function (sProjectId) {
-            // Защита от Race Condition
             if (this._oFinanceTimeout) {
                 clearTimeout(this._oFinanceTimeout);
             }
-            
-            // Задержка 600мс, чтобы Fiori успел перестроить DOM таблиц после refresh()
-            this._oFinanceTimeout = setTimeout(function() {
+
+            this._oFinanceTimeout = setTimeout(function () {
                 const oFinModel = this.base.getView().getModel("projectFinanceModel");
                 oFinModel.setProperty("/busy", true);
 
@@ -204,10 +220,9 @@ sap.ui.define([
                         console.error("[ProjectFinanceChart] error:", err);
                         oFinModel.setProperty("/busy", false);
                     });
-            }.bind(this), 600); // <--- Изменено с 300 на 600
+            }.bind(this), 600);
         },
 
-        // Sum paid/worked/netProfit across all positions per month
         _aggregateByMonth: function (aPositions) {
             const oByMonth = {};
             aPositions.forEach(function (pos) {
@@ -223,7 +238,6 @@ sap.ui.define([
             return Object.keys(oByMonth).sort().map(function (k) { return oByMonth[k]; });
         },
 
-        // Wait for canvas to appear in DOM (sections render asynchronously)
         _waitForCanvas: function (sId, fnCallback) {
             if (document.getElementById(sId)) { fnCallback(); return; }
             const observer = new MutationObserver(function () {
@@ -246,18 +260,17 @@ sap.ui.define([
                     oNewDiv.style.height = "320px";
                     oNewDiv.style.width = "100%";
                     oNewDiv.style.position = "relative";
-                    oNewDiv.style.marginTop = "2rem"; 
+                    oNewDiv.style.marginTop = "2rem";
 
                     canvas2 = document.createElement("canvas");
                     canvas2.id = PROJECT_CANVAS_ID_2;
-                    
+
                     oNewDiv.appendChild(canvas2);
                     canvas1.parentElement.parentElement.appendChild(oNewDiv);
                 }
 
                 if (!canvas1 || !canvas2) return;
 
-                // Удаляем старый график, если он уже был
                 if (this._oProjectChart) { this._oProjectChart.destroy(); this._oProjectChart = null; }
                 if (this._oProjectNetChart) { this._oProjectNetChart.destroy(); this._oProjectNetChart = null; }
 
@@ -265,7 +278,6 @@ sap.ui.define([
                 var sProjectName = oHeaderContext ? oHeaderContext.getProperty("name") : "Project";
                 var aLabels = aRows.map(function (r) { return r.month; });
 
-                // ─── График 1: Paid & Worked (LINE) ───
                 this._oProjectChart = new window.Chart(canvas1, {
                     type: "line",
                     data: {
@@ -297,7 +309,6 @@ sap.ui.define([
                     }
                 });
 
-                // ─── График 2: Net Profit (LINE) ───
                 this._oProjectNetChart = new window.Chart(canvas2, {
                     type: "line",
                     data: {
@@ -327,21 +338,18 @@ sap.ui.define([
             if (window.Chart) {
                 fnDraw();
             } else {
-                // 1. ВРЕМЕННО "ПРЯЧЕМ" загрузчик UI5
                 const fnOriginalDefine = window.define;
                 window.define = undefined;
 
                 const oScript = document.createElement("script");
-                oScript.src = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
-                
+                oScript.src = CHART_JS_URL;
+
                 oScript.onload = function () {
-                    // 2. ВОЗВРАЩАЕМ загрузчик UI5 на место сразу после загрузки
                     window.define = fnOriginalDefine;
                     fnDraw();
                 };
 
                 oScript.onerror = function () {
-                    // Обязательно возвращаем загрузчик даже в случае ошибки сети
                     window.define = fnOriginalDefine;
                     console.error("[ProjectFinanceChart] Failed to load Chart.js");
                 };
@@ -349,58 +357,38 @@ sap.ui.define([
                 document.head.appendChild(oScript);
             }
         },
-        
-        // --- НОВЫЙ МЕТОД ДЛЯ WEBSOCKETS ---
+
+        // --- WEBSOCKETS ---
         _initSocket: function () {
-            // Если сокеты уже подключены - ничего не делаем
             if (this._socket) return;
 
             var fnConnect = function () {
-                // Подключаемся к текущему хосту
                 this._socket = window.io();
 
-                // --- НОВЫЕ ЛОГИ ДЛЯ ОТЛАДКИ ---
-                this._socket.on("connect", function() {
+                this._socket.on("connect", function () {
                     console.log("[Socket.IO Frontend] Соединение с бэкендом установлено!");
                 });
-                
-                this._socket.on("connect_error", function(err) {
+
+                this._socket.on("connect_error", function (err) {
                     console.error("[Socket.IO Frontend] Ошибка подключения:", err.message);
                 });
-                // ------------------------------
 
                 this._socket.on("data_updated", function () {
-                    console.log("[Socket] Получен сигнал от сервера: данные обновились!");
-                    
-                    // Обновляем стандартные таблицы и поля (Fiori Elements)
-                    this.base.getExtensionAPI().refresh();
-
-                    var oCtx = this.base.getView().getBindingContext();
-                    if (oCtx) {
-                        // АСИНХРОННО ждем, пока контекст будет готов после refresh()
-                        oCtx.requestObject().then(function (oData) {
-                            if (oData && oData.ID) {
-                                console.log("[Socket] Контекст готов, рисуем графики!");
-                                this._loadProjectFinance(oData.ID);
-                            }
-                        }.bind(this));
-                    }
+                    console.log("[Socket] Данные обновились!");
+                    this._refreshAllCustomData();
                 }.bind(this));
             }.bind(this);
 
-            // Динамически подгружаем скрипт, если его еще нет
             if (window.io) {
                 fnConnect();
             } else {
-                // ВРЕМЕННО ПРЯЧЕМ ЗАГРУЗЧИК UI5 (Тот же трюк, что и с Chart.js)
                 var fnOriginalDefine = window.define;
                 window.define = undefined;
 
                 var oScript = document.createElement("script");
                 oScript.src = "https://cdn.socket.io/4.7.2/socket.io.min.js";
-                
+
                 oScript.onload = function () {
-                    // ВОЗВРАЩАЕМ ЗАГРУЗЧИК НА МЕСТО
                     window.define = fnOriginalDefine;
                     fnConnect();
                 };
@@ -409,7 +397,7 @@ sap.ui.define([
                     window.define = fnOriginalDefine;
                     console.error("[Socket.IO Frontend] Failed to load socket.io");
                 };
-                
+
                 document.head.appendChild(oScript);
             }
         }
