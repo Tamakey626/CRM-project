@@ -14,6 +14,7 @@ annotate service.Projects with {
         Common.Label : 'Filter Projects By Status',
         Common.ValueList : {
             CollectionPath : 'ProjectStatuses',
+            PresentationVariantQualifier : 'SortByOrder',
             Parameters     : [
                 {
                     $Type             : 'Common.ValueListParameterInOut',
@@ -40,6 +41,17 @@ annotate service.Projects with {
         }
     );
 };
+annotate service.ProjectStatuses with @(
+    UI.PresentationVariant #SortByOrder : {
+        SortOrder : [
+            {
+                $Type     : 'Common.SortOrderType',
+                Property  : sortOrder,
+                Descending: false
+            }
+        ]
+    }
+);
 annotate service.Projects with @(
     UI.LineItem                  : [
         {

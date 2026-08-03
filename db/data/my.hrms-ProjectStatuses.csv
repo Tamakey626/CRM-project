@@ -1,5 +1,5 @@
-code;name
-Draft;Draft
-OpenStaffing;Open Staffing
-ClosedStaffing;Closed Staffing
-Active;Active
+code;name;sortOrder
+Active;Active;1
+ClosedStaffing;ClosedStaffing;2
+OpenStaffing;OpenStaffing;3
+Draft;Draft;4

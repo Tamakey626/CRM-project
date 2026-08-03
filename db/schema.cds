@@ -24,6 +24,7 @@ entity Projects : managed {
 entity ProjectStatuses {
     key code : String;
         name : String;
+        sortOrder : Integer;
 }
 entity Positions : managed {
     key ID          : UUID;
