@@ -348,10 +348,10 @@ annotate service.Positions with @(
             Value: location,
             Label: 'Location'
         },
-        {
-            Value: parserCell,
-            Label: 'Positions Cell'
-        },
+        // {
+        //     Value: parserCell,
+        //     Label: 'Positions Cell'
+        // },
         {
             Value: plannedCost,
             Label: 'Planned Cost (Gross)'
@@ -445,11 +445,11 @@ annotate service.Positions with @(
             Value: location,
             Label: 'Location'
         },
-        {
-            Value: parserCell,
-            Label: 'Positions Cell',
-            @UI.Hidden : isRM
-        },
+        // {
+        //     Value: parserCell,
+        //     Label: 'Positions Cell',
+        //     @UI.Hidden : isRM
+        // },
         {
             Value: plannedCost,
             Label: 'Planned Cost (Gross)'
