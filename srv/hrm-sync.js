@@ -246,9 +246,33 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, 
 
   const tx = db.tx();
   try {
+    // 1. Собираем ID всех актуальных сотрудников, пришедших из HRM
+    const incomingActualIds = entries.map(e => e.ID);
+
+    // 2. Получаем ID всех сотрудников, которые СЕЙЧАС числятся ACTUAL в нашей базе
+    const localActuals = await tx.run(
+      SELECT.from(Employees).columns('ID').where({ lifecycleStatus: 'ACTUAL' })
+    );
+    const localActualIds = localActuals.map(e => e.ID);
+
+    // 3. Вычисляем "мертвые души" (есть у нас, но уже нет в свежей выгрузке HRM)
+    const ghostIds = localActualIds.filter(id => !incomingActualIds.includes(id));
+
+    // 4. Если нашли уволенных - меняем им статус в нашей базе
+    if (ghostIds.length > 0) {
+      await tx.run(
+        UPDATE(Employees)
+          .set({ lifecycleStatus: 'DELETED' })
+          .where({ ID: { in: ghostIds } })
+      );
+      console.log(`[HRM Sync] Обнаружено и скрыто уволенных сотрудников: ${ghostIds.length}`);
+    }
+
+    // 5. Стандартный UPSERT для всех работающих (ACTUAL) сотрудников
     await tx.run(UPSERT.into(Employees).entries(entries));
+
     await tx.commit();
-    console.log(`[HRM Sync] ${entries.length} entries saved/updated in db.`);
+    console.log(`[HRM Sync] ${entries.length} записей ACTUAL успешно обновлены в базе.`);
   } catch (error) {
     await tx.rollback();
     console.error('HRM Sync with db ERROR: ', error)
