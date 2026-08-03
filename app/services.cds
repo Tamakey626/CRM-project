@@ -453,6 +453,14 @@ annotate service.Positions with @(
         {
             Value: plannedCost,
             Label: 'Planned Cost (Gross)'
+        },
+        {
+            Value: startDate,
+            Label: 'Start Date'
+        },
+        {
+            Value: endDate,
+            Label: 'End Date'
         }
     ]},
     UI.FieldGroup #FinancialSummary: {Data: [
@@ -1047,6 +1055,8 @@ annotate service.Positions with {
     location        @(Common.FieldControl: editControl);
     parserCell      @(Common.FieldControl: editControl);
     plannedCost     @(Common.FieldControl: editControl);
+    startDate       @(Common.FieldControl: editControl);
+    endDate         @(Common.FieldControl: editControl);
 };
 
 annotate service.Candidates with {

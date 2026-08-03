@@ -34,6 +34,8 @@ entity Positions : managed {
     project         : Association to Projects;
     parserCell      : String @title : 'Parser Cell';
     plannedCost     : Decimal(15,2) @title : 'Planned Cost (Gross)';
+    startDate       : Date @title : 'Start Date';
+    endDate         : Date @title : 'End Date';
     candidates      : Composition of many Candidates on candidates.position = $self;
     monthlyFinance  : Composition of many PositionMonthlyFinance on monthlyFinance.position = $self;
     virtual totalPaid      : Decimal(15,2);
