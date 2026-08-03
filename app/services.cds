@@ -2,6 +2,45 @@ using {HRService as service} from '../srv/service';
 
 // --- НАСТРОЙКИ ПРОЕКТОВ ---
 annotate service.Projects with @(
+    UI.SelectionFields : [
+        status,    
+        positionStatus
+    ]
+);
+annotate service.Projects with {
+    
+    @Common.ValueListWithFixedValues : true
+    status @(
+        Common.Label : 'Filter Projects By Status',
+        Common.ValueList : {
+            CollectionPath : 'ProjectStatuses',
+            Parameters     : [
+                {
+                    $Type             : 'Common.ValueListParameterInOut',
+                    LocalDataProperty : status,      // Maps directly to String status
+                    ValueListProperty : 'code'      // Compares with 'code' in CSV
+                }
+            ]
+        }
+    );
+};
+annotate service.Projects with {
+    @Common.ValueListWithFixedValues : true
+    positionStatus @(
+        Common.Label :'Filter Positions By Status',
+        Common.ValueList : {
+            CollectionPath : 'PositionStatuses',
+            Parameters     : [
+                {
+                    $Type             : 'Common.ValueListParameterInOut',
+                    LocalDataProperty : positionStatus,
+                    ValueListProperty : 'code'
+                }
+            ]
+        }
+    );
+};
+annotate service.Projects with @(
     UI.LineItem                  : [
         {
             Value: name,
@@ -251,6 +290,27 @@ annotate service.Positions with @(
         Deletable : true
     }
 );
+annotate service.Positions with {
+    @Common.ValueListWithFixedValues : true
+    positionStatus @(
+        Common.ValueList : {
+            CollectionPath : 'PositionStatuses',
+            Parameters     : [
+                {
+                    $Type             : 'Common.ValueListParameterInOut',
+                    LocalDataProperty : positionStatus,
+                    ValueListProperty : 'code'
+                },
+                {
+                    $Type             : 'Common.ValueListParameterDisplayOnly',
+                    ValueListProperty : 'name'
+                }
+            ]
+        },
+        Common.Label : 'Position Status'
+    );
+};
+
 
 annotate service.Positions with @(
     UI.SelectionVariant #AllOpenPositions : {
@@ -287,7 +347,7 @@ annotate service.Positions with @(
             Label: 'Planned Cost (Gross)'
         },
         {
-            Value      : status,
+            Value      : positionStatus,
             Label      : 'Status',
             Criticality: criticality,
             ![@UI.Importance] : #High
@@ -341,10 +401,9 @@ annotate service.Positions with @(
             Value: plannedCost,
             Label: 'Planned Cost (Gross)'
         },
-        { Value: status, ![@UI.Hidden] : true },
         { Value: isRM, ![@UI.Hidden] : true },
         {
-            Value      : status,
+            Value      : positionStatus,
             Label      : 'Status',
             Criticality: criticality,
             ![@UI.Importance] : #High
@@ -374,7 +433,7 @@ annotate service.Positions with @(
         Target: '@UI.DataPoint#PositionStatus'
     }],
     UI.DataPoint #PositionStatus   : {
-        Value      : status,
+        Value      : positionStatus,
         Title      : 'Status',
         Criticality: criticality
     },

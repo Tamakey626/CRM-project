@@ -15,6 +15,11 @@ type PnLPreview {
 ]
 service HRService {
 
+    entity ProjectStatuses as projection on my.ProjectStatuses;
+    entity PositionStatuses as projection on my.PositionStatuses;
+
+
+
     @odata.draft.enabled
     @restrict: [
         {
@@ -36,12 +41,13 @@ service HRService {
                 'UPDATE'
             ],
             to   : 'ResourceManager',
-            where: 'exists positions[responsible = $user and status <> ''Draft''] and status <> ''Draft'''
+            where: 'exists positions[responsible = $user and positionStatus <> ''Draft''] and status <> ''Draft'''
         }
     ]
     entity Projects               as
         projection on my.Projects {
             *,
+            virtual null as positionStatus : String,
             case
                 when status = 'Draft'
                      then 0
@@ -148,7 +154,22 @@ service HRService {
         }
     ]
     entity Positions as projection on my.Positions {
-        *,
+        ID,
+        title,
+        description,
+        location,
+        responsible,
+        stack,
+        grade,
+        project,
+        parserCell,
+        plannedCost,
+        candidates,
+        monthlyFinance,
+        totalPaid,
+        totalWorked,
+        totalNetProfit,
+        status as positionStatus : String,
 
         case
             when status = 'Draft'  then 0 
@@ -157,7 +178,6 @@ service HRService {
             else 0                     
         end as criticality : Integer,
         // colours statuses 
-        project,
         (status = 'Draft') as isSendRequestEnabled : Boolean,
         (status = 'Open')  as isCancelRequestEnabled : Boolean,
         virtual true as isActionEnabled : Boolean, // <-- Теперь вычисляется динамически
@@ -253,7 +273,7 @@ service HRService {
         {
             grant: '*',
             to   : 'ResourceManager',
-            where: 'position.responsible = $user and position.status <> ''Draft'''
+            where: 'position.responsible = $user and position.positionStatus <> ''Draft'''
         }
     ]
     entity Candidates             as
@@ -405,7 +425,7 @@ service HRService {
             stack,
             grade,
             responsible,
-            status,
+            status as positionStatus,
             project.ID        as project_ID       : UUID,
             project.name      as projectName      : String,
             project.status    as projectStatus    : String,
