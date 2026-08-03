@@ -6,42 +6,42 @@ annotate service.Projects with @(
         {
             Value: name,
             Label: 'Project Name',
-            @HTML5.CssDefaults : {width : '15%'}
+            @HTML5.CssDefaults : {width : '20%'}
         },
         {
             Value: ownerEmail,
             Label: 'Project Manager Email',
-            @HTML5.CssDefaults : {width : '15%'}
+            @HTML5.CssDefaults : {width : '16%'}
         },
         {
             Value: budget,
             Label: 'Total Budget',
-            @HTML5.CssDefaults : {width : '10%'}
+            @HTML5.CssDefaults : {width : '7%'}
         },
         {
             Value: usedBudget,
             Label: 'Used Budget',
-            @HTML5.CssDefaults : {width : '10%'}
+            @HTML5.CssDefaults : {width : '7%'}
         },
         {
             Value: duration,
             Label: 'Duration (months)',
-            @HTML5.CssDefaults : {width : '10%'}
+            @HTML5.CssDefaults : {width : '9%'}
         },
         {
             Value: startDate,
             Label: 'Start Date',
-            @HTML5.CssDefaults : {width : '10%'}
+            @HTML5.CssDefaults : {width : '7%'}
         },
         {
             Value: endDate,
             Label: 'End Date',
-            @HTML5.CssDefaults : {width : '10%'}
+            @HTML5.CssDefaults : {width : '7%'}
         },
         {
             Value: createdBy,
             Label: 'Created By',
-            @HTML5.CssDefaults : {width : '10%'}
+            @HTML5.CssDefaults : {width : '17%'}
         },
         {
             Value      : status,
@@ -341,27 +341,43 @@ annotate service.Positions with @(
     UI.LineItem                    : [
         {
             Value: title,
-            Label: 'Role Title'
+            Label: 'Role Title',
+            @HTML5.CssDefaults : {width : '20%'}
         },
         {
             Value:project.name,
-            Label:'Project Name'
+            Label:'Project Name',
+            @HTML5.CssDefaults : {width : '20%'}
         },
         {
             Value: stack,
-            Label: 'Tech Stack'
+            Label: 'Tech Stack',
+            @HTML5.CssDefaults : {width : '9%'}
         },
         {
             Value: grade,
-            Label: 'Grade'
+            Label: 'Grade',
+            @HTML5.CssDefaults : {width : '6%'}
         },
         {
             Value: responsible,
-            Label: 'Responsible RM'
+            Label: 'Responsible RM',
+            @HTML5.CssDefaults : {width : '15%'}
+        },
+        {
+            Value: startDate,
+            Label: 'Start Date',
+            @HTML5.CssDefaults : {width : '7%'}
+        },
+        {
+            Value: endDate,
+            Label: 'End Date',
+            @HTML5.CssDefaults : {width : '7%'}
         },
         {
             Value: location,
-            Label: 'Location'
+            Label: 'Location',
+            @HTML5.CssDefaults : {width : '7%'}
         },
         // {
         //     Value: parserCell,
@@ -369,7 +385,8 @@ annotate service.Positions with @(
         // },
         {
             Value: plannedCost,
-            Label: 'Planned Cost (Gross)'
+            Label: 'Planned Cost (Gross)',
+            @HTML5.CssDefaults : {width : '12%'}
         },
         { Value: status, ![@UI.Hidden] : true },
         { Value: isRM, ![@UI.Hidden] : true },
@@ -377,7 +394,8 @@ annotate service.Positions with @(
             Value      : status,
             Label      : 'Status',
             Criticality: criticality,
-            ![@UI.Importance] : #High
+            ![@UI.Importance] : #High,
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             $Type : 'UI.DataFieldForAction',
