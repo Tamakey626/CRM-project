@@ -5,40 +5,49 @@ annotate service.Projects with @(
     UI.LineItem                  : [
         {
             Value: name,
-            Label: 'Project Name'
+            Label: 'Project Name',
+            @HTML5.CssDefaults : {width : '15%'}
         },
         {
             Value: ownerEmail,
-            Label: 'Project Manager Email'
+            Label: 'Project Manager Email',
+            @HTML5.CssDefaults : {width : '15%'}
         },
         {
             Value: budget,
-            Label: 'Total Budget'
+            Label: 'Total Budget',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value: usedBudget,
-            Label: 'Used Budget'
+            Label: 'Used Budget',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value: duration,
-            Label: 'Duration (months)'
+            Label: 'Duration (months)',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value: startDate,
-            Label: 'Start Date'
+            Label: 'Start Date',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value: endDate,
-            Label: 'End Date'
+            Label: 'End Date',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value: createdBy,
-            Label: 'Created By'
+            Label: 'Created By',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value      : status,
             Label      : 'Status',
             Criticality: criticality,
+            @HTML5.CssDefaults : {width : '10%'},
             ![@UI.Importance] : #High
         },
         {
@@ -260,37 +269,53 @@ annotate service.Positions with @(
     UI.LineItem  #PosObjPage                  : [
         {
             Value: title,
-            Label: 'Role Title'
+            Label: 'Role Title',
+            @HTML5.CssDefaults : {width : '20%'}
         },
         {
             Value: stack,
-            Label: 'Tech Stack'
+            Label: 'Tech Stack',
+            @HTML5.CssDefaults : {width : '20%'}
         },
         {
             Value: grade,
-            Label: 'Grade'
+            Label: 'Grade',
+            @HTML5.CssDefaults : {width : '15%'}
         },
         {
             Value: responsible,
-            Label: 'Responsible RM'
+            Label: 'Responsible RM',
+            @HTML5.CssDefaults : {width : '15%'}
         },
         {
             Value: location,
-            Label: 'Location'
+            Label: 'Location',
+            @HTML5.CssDefaults : {width : '15%'}
         },
         {
-            Value: parserCell,
-            Label: 'Positions Cell'
+            Value: startDate,
+            Label: 'Start Date',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
-            Value: plannedCost,
-            Label: 'Planned Cost (Gross)'
+            Value: endDate,
+            Label: 'End Date',
+            @HTML5.CssDefaults : {width : '10%'}
         },
+        // {
+        //     Value: parserCell,
+        //     Label: 'Positions Cell'
+        // },
+        // {
+        //     Value: plannedCost,
+        //     Label: 'Planned Cost (Gross)'
+        // },
         {
             Value      : status,
             Label      : 'Status',
             Criticality: criticality,
-            ![@UI.Importance] : #High
+            @HTML5.CssDefaults : {width : '10%'},
+            ![@UI.Importance] : #High,
         },
         { Value: isRM, ![@UI.Hidden] : true },
         {
@@ -333,10 +358,10 @@ annotate service.Positions with @(
             Value: location,
             Label: 'Location'
         },
-        {
-            Value: parserCell,
-            Label: 'Positions Cell'
-        },
+        // {
+        //     Value: parserCell,
+        //     Label: 'Positions Cell'
+        // },
         {
             Value: plannedCost,
             Label: 'Planned Cost (Gross)'
@@ -430,15 +455,11 @@ annotate service.Positions with @(
             Value: location,
             Label: 'Location'
         },
-        {
-            Value: parserCell,
-            Label: 'Positions Cell',
-            @UI.Hidden : isRM
-        },
-        {
-            Value: plannedCost,
-            Label: 'Planned Cost (Gross)'
-        },
+        // {
+        //     Value: parserCell,
+        //     Label: 'Positions Cell',
+        //     @UI.Hidden : isRM
+        // },
         {
             Value: startDate,
             Label: 'Start Date'
@@ -446,6 +467,10 @@ annotate service.Positions with @(
         {
             Value: endDate,
             Label: 'End Date'
+        },
+        {
+            Value: plannedCost,
+            Label: 'Planned Cost (Gross)'
         }
     ]},
     UI.FieldGroup #FinancialSummary: {Data: [
@@ -526,41 +551,50 @@ annotate service.Candidates with @(
     UI.LineItem                  : [
         {
             Value: employee.fullName,
-            Label: 'Candidate Name'
+            Label: 'Candidate Name',
+            @HTML5.CssDefaults : {width : '20%'}
         },
         {
             Value: employee.location,
-            Label: 'Location'
+            Label: 'Location',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value: cost,
-            Label: 'Cost'
+            Label: 'Cost',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value: startDate,
-            Label: 'Start Date'
+            Label: 'Start Date',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value: endDate,
-            Label: 'End Date'
+            Label: 'End Date',
+            @HTML5.CssDefaults : {width : '10%'}
+        },
+        {
+            Value: employee.grade,
+            Label: 'Grade',
+            @HTML5.CssDefaults : {width : '10%'}
+        },
+        {
+            Value: employee.department,
+            Label: 'Department',
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value      : status,
             Label      : 'Status',
             Criticality: criticality,
+            @HTML5.CssDefaults : {width : '10%'}
+
         },
-        {
-            Value: employee.grade,
-            Label: 'Grade'
-        },
-        {
-            Value: employee.department,
-            Label: 'Department'
-        },
-        {
-            Value: rejectReason,
-            Label: 'Reason for Rejection'
-        },
+        // {
+        //     Value: rejectReason,
+        //     Label: 'Reason for Rejection'
+        // },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.approve',
@@ -675,14 +709,6 @@ annotate service.Candidates with @(
         {
             Value: employee.location,
             Label: 'Location'
-        },
-        {
-            Value: employee.isProjectManager,
-            Label: 'Is Project Manager'
-        },
-        {
-            Value: employee.isResourceManager,
-            Label: 'Is Resource Manager'
         }
     ]}
 );
@@ -721,26 +747,31 @@ annotate service.Candidates with {
 annotate service.PositionMonthlyFinance with @(UI.LineItem: [
     {
         Value: month,
-        Label: 'Month / Period'
+        Label: 'Month / Period',
+        @HTML5.CssDefaults : {width : '20%'}
     },
     {
         Value: paid,
-        Label: 'Paid (Client Rate)'
+        Label: 'Paid (Client Rate)',
+        @HTML5.CssDefaults : {width : '20%'}
     },
     {
         Value: worked,
-        Label: 'Worked (Internal Cost)'
+        Label: 'Worked (Internal Cost)',
+        @HTML5.CssDefaults : {width : '20%'}
     },
     {
         Value: netProfit,
-        Label: 'Net Profit'
+        Label: 'Net Profit',
+        @HTML5.CssDefaults : {width : '20%'}
     },
     {
         $Type : 'UI.DataFieldForAction',
         Action: 'HRService.quickEditFinance',
         Label : 'Quick Edit',
         Inline: true,
-        @UI.Hidden: position.isRM
+        @UI.Hidden: position.isRM,
+        @HTML5.CssDefaults : {width : '20%'}
     }
 ]);
 

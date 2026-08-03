@@ -15,9 +15,9 @@
             <Column><Text text="Department" /></Column>
             <Column><Text text="Location" /></Column>
             <Column><Text text="Cost" /></Column>
-            <Column><Text text="Status" /></Column>
             <Column><Text text="Start Date" /></Column>
             <Column><Text text="End Date" /></Column>
+            <Column><Text text="Status" /></Column>
         </columns>
         <items>
             <ColumnListItem type="Navigation" press=".extension.projectmanager.ext.controller.ProjectObjectPageExt.onCandidatePress">
@@ -28,11 +28,11 @@
                     <Text text="{candidatesModel>department}" />
                     <Text text="{candidatesModel>location}" />
                     <Text text="{candidatesModel>cost}" />
+                    <Text text="{candidatesModel>startDate}" />
+                    <Text text="{candidatesModel>endDate}" />
                     <ObjectStatus 
                         text="{candidatesModel>status}" 
                         state="{= ${candidatesModel>status} === 'Approved' ? 'Success' : ${candidatesModel>status} === 'Rejected' ? 'Error' : 'Warning'}" />
-                    <Text text="{candidatesModel>startDate}" />
-                    <Text text="{candidatesModel>endDate}" />
                 </cells>
             </ColumnListItem>
         </items>
