@@ -268,7 +268,6 @@ const hrServiceHandler = (srv) => {
             // Добавлять кандидатов можно ТОЛЬКО в открытые позиции
             pos.isActionEnabled = (pos.status === 'Open' || pos.status === 'Draft');
         }
-      }
 
         // 3. Считаем финансы
         const finance = financeByPosition[pos.ID] || []
