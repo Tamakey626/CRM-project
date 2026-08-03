@@ -167,6 +167,11 @@ annotate service.Projects with @(
             Value: googleSheetLink,
             Label: 'Google Sheet URL',
             @UI.Hidden : isRM
+        },
+        {
+            Value: googleChatWebhook,
+            Label: 'Google Chat Webhook URL',
+            @UI.Hidden : isRM
         }
     ]},
 
@@ -984,6 +989,7 @@ annotate service.Positions with {
 annotate service.Projects with {
     name            @title: 'Project Name'  @Common.FieldControl: #Mandatory;
     googleSheetLink @Common.FieldControl: #Mandatory;
+    googleChatWebhook @Common.FieldControl: #Mandatory;
     duration        @Common.FieldControl: #ReadOnly;
 };
 

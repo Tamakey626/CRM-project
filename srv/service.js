@@ -194,11 +194,20 @@ const hrServiceHandler = (srv) => {
   // ==========================================
 
   srv.before(["CREATE", "UPDATE"], "Projects", async (req) => {
-    const { startDate, endDate } = req.data;
+    const { startDate, endDate, googleChatWebhook } = req.data;
+
     if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
       return req.error(
         400,
         "Дата начала проекта не может быть позже даты его окончания."
+      );
+    }
+
+    if (googleChatWebhook && !googleChatWebhook.startsWith('https://chat.googleapis.com/v1/spaces/')) {
+      return req.error(
+        400,
+        "Пожалуйста, укажите корректный Webhook URL от Google Chat (начинается с https://chat.googleapis.com/v1/spaces/...).",
+        "googleChatWebhook"
       );
     }
 
@@ -243,7 +252,7 @@ const hrServiceHandler = (srv) => {
         if (!pos.ID) continue;
         pos.isRM = isRMOnly;
         pos.editControl = isRMOnly ? 1 : 3;
-        
+
         // Достаем всех кандидатов текущей позиции
         const posCandidates = candsByPos[pos.ID] || [];
         const isOccupied = posCandidates.some(c => c.status === 'Approved');
@@ -252,15 +261,15 @@ const hrServiceHandler = (srv) => {
         const realStatus = statusMap.get(pos.ID) || 'Draft';
 
         if (isOccupied) {
-            pos.status = 'Filled';
-            pos.criticality = 3;
-            pos.isActionEnabled = false;
+          pos.status = 'Filled';
+          pos.criticality = 3;
+          pos.isActionEnabled = false;
         } else {
-            // Теперь мы опираемся на реальный статус из БД, а не на урезанный кэш фронтенда
-            pos.status = realStatus === 'Draft' ? 'Draft' : 'Open';
-            
-            // Добавлять кандидатов можно ТОЛЬКО в открытые позиции
-            pos.isActionEnabled = (pos.status === 'Open' || pos.status === 'Draft'); 
+          // Теперь мы опираемся на реальный статус из БД, а не на урезанный кэш фронтенда
+          pos.status = realStatus === 'Draft' ? 'Draft' : 'Open';
+
+          // Добавлять кандидатов можно ТОЛЬКО в открытые позиции
+          pos.isActionEnabled = (pos.status === 'Open' || pos.status === 'Draft');
         }
 
         // 3. Считаем финансы
@@ -414,7 +423,7 @@ const hrServiceHandler = (srv) => {
 
     // Вычисляем статус каждой позиции
     for (const pos of allPositions) {
-      let effectiveStatus = pos.status; 
+      let effectiveStatus = pos.status;
 
       // Если есть заапрувленный кандидат, позиция считается Filled
       if (approvedPosIds.has(pos.ID)) {
@@ -549,7 +558,7 @@ const hrServiceHandler = (srv) => {
           req.context._emailTimeout = setTimeout(() => {
             const groups = Array.from(req.context._emailQueue.values());
             req.context._emailQueue.clear(); // очищаем корзину
-            
+
             // Специальная корзина для чата (группируем по проектам)
             const chatProjects = new Map();
 
@@ -557,24 +566,24 @@ const hrServiceHandler = (srv) => {
               // Отправляем письма каждому RM
               sendGroupedEmailNotification(group.rmEmail, group.positions, group.project)
                 .catch(err => console.error("Ошибка при отправке письма:", err));
-              
+
               // Собираем данные для Google Chat в новую структуру
               if (!chatProjects.has(group.project.ID)) {
-                  chatProjects.set(group.project.ID, {
-                      project: group.project,
-                      rmGroups: [] // Сюда сложим всех RM этого проекта
-                  });
+                chatProjects.set(group.project.ID, {
+                  project: group.project,
+                  rmGroups: [] // Сюда сложим всех RM этого проекта
+                });
               }
               chatProjects.get(group.project.ID).rmGroups.push({
-                  rmEmail: group.rmEmail,
-                  positions: group.positions
+                rmEmail: group.rmEmail,
+                positions: group.positions
               });
             }
 
             // Отправляем единое уведомление в чат (один заголовок + ответы)
             for (const chatData of chatProjects.values()) {
-                sendProjectChatNotification(chatData.project, chatData.rmGroups)
-                    .catch(err => console.error("Ошибка при отправке в Chat:", err));
+              sendProjectChatNotification(chatData.project, chatData.rmGroups)
+                .catch(err => console.error("Ошибка при отправке в Chat:", err));
             }
           }, 500);
         }
@@ -734,13 +743,13 @@ const hrServiceHandler = (srv) => {
 
     const candidate = await tx.run(SELECT.one.from(req.target).columns("position_ID").where({ ID: candidateId }));
     if (!candidate) return req.error(404, "Candidate not found");
-    
+
     // Ищем ID проекта
     let projectId = null;
     if (candidate.position_ID) {
-        const PosEntity = req.target.name.includes('drafts') ? Positions.drafts : Positions;
-        const pos = await tx.run(SELECT.one.from(PosEntity).columns("project_ID").where({ ID: candidate.position_ID }));
-        if (pos) projectId = pos.project_ID;
+      const PosEntity = req.target.name.includes('drafts') ? Positions.drafts : Positions;
+      const pos = await tx.run(SELECT.one.from(PosEntity).columns("project_ID").where({ ID: candidate.position_ID }));
+      if (pos) projectId = pos.project_ID;
     }
 
     const approvedInPos = await tx.run(SELECT.from(Candidates).where({ position_ID: candidate.position_ID, status: "Approved" }));
@@ -792,7 +801,7 @@ const hrServiceHandler = (srv) => {
 
     // Проверяем и откатываем статус позиции (из ветки main)
     if (candidate && candidate.position_ID) {
-        await checkAndRevertPositionStatus(candidate.position_ID, tx);
+      await checkAndRevertPositionStatus(candidate.position_ID, tx);
     }
 
     // Запускаем пересчет проекта (из ветки feature)
