@@ -7,7 +7,7 @@ const transporter = nodemailer.createTransport({
     secure: process.env.SMTP_SECURE === 'true', // true для 465 порта, false для других
     auth: {
         user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS 
+        pass: process.env.SMTP_PASS
     }
 });
 
@@ -20,7 +20,7 @@ async function sendGroupedEmailNotification(rmEmail, positions, project) {
 
     // 1. Формируем базовый URL (берем из .env или используем прод-домен по умолчанию)
     const appUrl = process.env.APP_URL || 'https://outsource-staff-manager.inno.ws';
-    
+
     // 2. Формируем прямую ссылку на проект (Deep Link для Fiori Elements)
     const projectLink = `${appUrl}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)`;
 
@@ -34,8 +34,8 @@ async function sendGroupedEmailNotification(rmEmail, positions, project) {
     `).join('');
 
     // Меняем заголовок в зависимости от количества позиций
-    const subject = positions.length > 1 
-        ? `New Staffing Requests: ${positions.length} positions in [${project.name}]` 
+    const subject = positions.length > 1
+        ? `New Staffing Requests: ${positions.length} positions in [${project.name}]`
         : `New Staffing Request: ${positions[0].title} [${project.name}]`;
 
     try {
@@ -80,7 +80,7 @@ async function sendGroupedEmailNotification(rmEmail, positions, project) {
 
 // --- ЛОГИКА GOOGLE CHAT WEBHOOK ---
 const REPLY_OPTION = "&messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD";
-const RATE_LIMIT_MS = 600; 
+const RATE_LIMIT_MS = 600;
 const delay = ms => new Promise(res => setTimeout(res, ms));
 
 async function postWebhook(url, text, threadKey) {
@@ -96,13 +96,14 @@ async function postWebhook(url, text, threadKey) {
 }
 
 async function sendProjectChatNotification(project, rmGroups) {
-    const webhookUrl = process.env.GLOBAL_CHAT_WEBHOOK;
+    const webhookUrl = project.googleChatWebhook;
+
     if (!webhookUrl) {
-        console.log(`[Chat Mock] Webhook не настроен.`);
+        console.log(`[Chat Mock] Webhook для проекта ${project.name} не настроен.`);
         return;
     }
 
-    const threadKey = `PROJECT_${project.ID}`; 
+    const threadKey = `PROJECT_${project.ID}`;
     const urlBase = webhookUrl + REPLY_OPTION;
     const appUrl = process.env.APP_URL;
     const projectLink = `${appUrl}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)`;
@@ -115,7 +116,7 @@ async function sendProjectChatNotification(project, rmGroups) {
     for (const group of rmGroups) {
         await delay(RATE_LIMIT_MS);
 
-        const rolesList = group.positions.map(pos => 
+        const rolesList = group.positions.map(pos =>
             `• *${pos.title}* (${pos.grade || 'N/A'}) | Stack: ${pos.stack || 'N/A'}`
         ).join('\n');
 
@@ -126,7 +127,7 @@ async function sendProjectChatNotification(project, rmGroups) {
     console.log(`[Chat] Уведомление отправлено в тред проекта ${project.name}`);
 }
 
-module.exports = { 
-    sendGroupedEmailNotification, 
-    sendProjectChatNotification 
+module.exports = {
+    sendGroupedEmailNotification,
+    sendProjectChatNotification
 };

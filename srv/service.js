@@ -194,11 +194,20 @@ const hrServiceHandler = (srv) => {
   // ==========================================
 
   srv.before(["CREATE", "UPDATE"], "Projects", async (req) => {
-    const { startDate, endDate } = req.data;
+    const { startDate, endDate, googleChatWebhook } = req.data;
+
     if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
       return req.error(
         400,
         "Дата начала проекта не может быть позже даты его окончания."
+      );
+    }
+
+    if (googleChatWebhook && !googleChatWebhook.startsWith('https://chat.googleapis.com/v1/spaces/')) {
+      return req.error(
+        400,
+        "Пожалуйста, укажите корректный Webhook URL от Google Chat (начинается с https://chat.googleapis.com/v1/spaces/...).",
+        "googleChatWebhook"
       );
     }
 
@@ -244,7 +253,6 @@ const hrServiceHandler = (srv) => {
         pos.isRM = isRMOnly;
         pos.editControl = isRMOnly ? 1 : 3;
 
-        // Достаем всех кандидатов текущей позиции
         // Достаем всех кандидатов текущей позиции
         const posCandidates = candsByPos[pos.ID] || [];
         const isOccupied = posCandidates.some(c => c.status === 'Approved');
