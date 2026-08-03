@@ -709,14 +709,6 @@ annotate service.Candidates with @(
         {
             Value: employee.location,
             Label: 'Location'
-        },
-        {
-            Value: employee.isProjectManager,
-            Label: 'Is Project Manager'
-        },
-        {
-            Value: employee.isResourceManager,
-            Label: 'Is Resource Manager'
         }
     ]}
 );
