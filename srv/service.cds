@@ -69,8 +69,8 @@ service HRService {
                 end as Boolean
             )   as isSyncEnabled         : Boolean,
 
-            projectCandidates            : Composition of many ProjectCandidates
-                                               on projectCandidates.projectId = $self.ID,
+           // Прямая ассоциация на основную сущность
+            candidatesList : Association to many Candidates on candidatesList.projectId = $self.ID,
             projectFinance               : Association to many ProjectMonthlyFinance
                                                on projectFinance.project_ID = $self.ID,
             virtual null as isRM : Boolean,
@@ -150,16 +150,17 @@ service HRService {
     entity Positions as projection on my.Positions {
         *,
 
-        case
-            when status = 'Draft'  then 0 
-            when status = 'Open'   then 2 
-            when status = 'Filled' then 3 
+       case
+            when status = 'Draft'     then 0 
+            when status = 'Open'      then 2 
+            when status = 'In review' then 2 
+            when status = 'Filled'    then 3 
             else 0                     
         end as criticality : Integer,
         // colours statuses 
         project,
         (status = 'Draft') as isSendRequestEnabled : Boolean,
-        (status = 'Open')  as isCancelRequestEnabled : Boolean,
+        (status = 'Open' or status = 'In review')  as isCancelRequestEnabled : Boolean,
         virtual true as isActionEnabled : Boolean, // <-- Теперь вычисляется динамически
         virtual null as isRM : Boolean,
         virtual 1 as editControl : Integer
@@ -175,6 +176,20 @@ service HRService {
 
             @cds.odata.bindingparameter.name: 'in'
             @Core.OperationAvailable        : isActionEnabled
+            // --- ВСТАВЬ ЭТОТ БЛОК ---
+            @Common.SideEffects : {
+                TargetEntities : [
+                    'in',                             
+                    'in/project',                     
+                    'in/project/projectCandidates'    // <--- СТАРОЕ ИМЯ
+                ],
+                TargetProperties : [
+                    'in/status',
+                    'in/criticality',
+                    'in/isActionEnabled'
+                ]
+            }
+            // ------------------------
             action addCandidate(employee_ID: Integer  @title: 'Candidate Name'  @(Common.ValueList: {
                 CollectionPath: 'Employees',
                 Parameters    : [
@@ -196,7 +211,7 @@ service HRService {
                                 cost: Decimal(15, 2)  @title: 'Cost',
                                 startDate: Date       @title: 'Start Date',
                                 endDate: Date         @title: 'End Date'
-            );
+            ) returns Positions;
         };
 
     function getUserInfo() returns {
@@ -256,49 +271,74 @@ service HRService {
             where: 'position.responsible = $user and position.status <> ''Draft'''
         }
     ]
-    entity Candidates             as
-        projection on my.Candidates {
-            *,
+    entity Candidates as projection on my.Candidates {
+        *,
+        case
+            when status = 'Approved' then 3
+            when status = 'Rejected' then 1
+            else 2
+        end as criticality : Integer,
+
+        cast(
             case
-                when status = 'Approved'
-                     then 3
-                when status = 'Rejected'
-                     then 1
-                else 2
-            end as criticality     : Integer,
+                when position.status != 'Filled' then true
+                else false
+            end as Boolean
+        ) as isActionEnabled : Boolean,
+        
+        virtual null as isRM : Boolean,
 
-            cast(
-                case
-                    when position.status != 'Filled'
-                         then true
-                    else false
-                end as Boolean
-            )   as isActionEnabled : Boolean,
-            virtual null as isRM : Boolean
-
+        // --- НОВЫЕ ПОЛЯ (ПЕРЕНЕСЕНЫ ИЗ PROJECT CANDIDATES) ---
+        position.project.ID as projectId : UUID,
+        (employee.lastName || ' ' || employee.firstName) as employeeName : String,
+        employee.grade      as grade      : String,
+        employee.department as department : String,
+        employee.location   as location   : String
+    }
+    actions {
+        @cds.odata.bindingparameter.name: 'in'
+        @Core.OperationAvailable: in.isActionEnabled
+        @Common.SideEffects: {
+            TargetEntities: [
+                'in/position',
+                'in/position/project'
+            ],
+            TargetProperties: [
+                'in/status',
+                'in/criticality',
+                'in/isActionEnabled'
+            ]
         }
+        action approve() returns Candidates;
 
-        actions {
-            @cds.odata.bindingparameter.name: 'in'
-            @Core.OperationAvailable: in.isActionEnabled
-            action approve() returns Candidates;
+        @cds.odata.bindingparameter.name: 'in'
+        @Core.OperationAvailable: in.isActionEnabled
+        @Common.SideEffects: {
+            TargetEntities: [
+                'in/position',
+                'in/position/project'
+            ],
+            TargetProperties: [
+                'in/status',
+                'in/criticality',
+                'in/rejectReason',
+                'in/isActionEnabled'
+            ]
+        }
+        action rejectCandidate(reason: String @title: 'Rejection reason' ) returns Candidates;
+        
+        @Core.OperationAvailable: true
+        @cds.odata.bindingparameter.name: 'in'
+        action quickEditCandidate(
+            cost: Decimal(15, 2) @title: 'Cost',
+            startDate: Date      @title: 'Start Date',
+            endDate: Date        @title: 'End Date'
+        ) returns Candidates;
 
-            @cds.odata.bindingparameter.name: 'in'
-            @Core.OperationAvailable: in.isActionEnabled
-            action rejectCandidate(reason: String @title: 'Rejection reason' ) returns Candidates;
-
-            @Core.OperationAvailable: true
-            @cds.odata.bindingparameter.name: 'in'
-            action quickEditCandidate(
-                cost: Decimal(15, 2) @title: 'Cost',
-                startDate: Date      @title: 'Start Date',
-                endDate: Date        @title: 'End Date'
-            ) returns Candidates;
-
-            @Core.OperationAvailable: true
-            @cds.odata.bindingparameter.name: 'in'
-            action removeCandidate();
-        };
+        @Core.OperationAvailable: true
+        @cds.odata.bindingparameter.name: 'in'
+        action removeCandidate();
+    };
     @cds.redirection.target
     @readonly
     entity Employees              as
@@ -334,6 +374,7 @@ service HRService {
     entity ProjectCandidates      as
         select from my.Candidates {
             ID,
+            modifiedAt,
             status,
             cost,
             startDate,
@@ -413,5 +454,5 @@ service HRService {
             project.endDate   as projectEndDate   : Date,
         }
         where
-            status = 'Open';
+            status = 'Open' or status = 'In review';
 }
