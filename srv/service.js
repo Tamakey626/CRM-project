@@ -41,12 +41,13 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   // ПРОВЕРКИ ПРАВ (FIELD-LEVEL SECURITY)
   // ==========================================
-
-  // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
-  srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
-    // Убеждаемся, что запрос существует, и пользователь строго RM
+    // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
+srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      req.query.where({ responsible: req.user.id, status: { '!=': 'Draft' } }); // <--- Вернули фильтр статуса!
+      req.query.where({ responsible: req.user.id, positionStatus: { '!=': 'Draft' } }); 
+    }
+    if (req.query && req.query.SELECT && req.query.SELECT.where) {
+      neutralizeFilter(req.query.SELECT.where, 'status');
     }
   });
 
@@ -57,6 +58,32 @@ const hrServiceHandler = (srv) => {
     }
   });
 
+
+  // Generic function to neutralize any cross-tab filter
+  function neutralizeFilter(where, fieldName) {
+    if (!Array.isArray(where)) return;
+    
+    for (let i = 0; i < where.length; i++) {
+      let token = where[i];
+      
+      if (token && token.xpr) {
+        neutralizeFilter(token.xpr, fieldName);
+      } 
+      else if (token && token.ref && token.ref[0] === fieldName) {
+        where[i] = { val: 1 };                   
+        if (where[i+1]) where[i+1] = '=';        
+        if (where[i+2]) where[i+2] = { val: 1 }; 
+        
+        i += 2; 
+      }
+    }
+  }
+
+srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
+    if (req.query && req.query.SELECT && req.query.SELECT.where) {
+      neutralizeFilter(req.query.SELECT.where, 'positionStatus');
+    }
+  });
   srv.before("UPDATE", "Projects", async (req) => {
     // Админы и PM могут менять всё, пропускаем их
     if (req.user.is("Admin") || req.user.is("ProjectManager")) return;
@@ -240,45 +267,43 @@ const hrServiceHandler = (srv) => {
         .where({ position_ID: { in: posIds } });
       const candsByPos = Object.groupBy(allCandidates, c => c.position_ID);
 
-      // --- ДОБАВЛЯЕМ ЗАПРОС РЕАЛЬНЫХ СТАТУСОВ ИЗ БД ---
+      // Reading positionStatus from the service entity projection
       const PosEntity = req.target.name === "HRService.Positions.drafts" ? Positions.drafts : Positions;
       const dbPositions = await SELECT.from(PosEntity)
-        .columns('ID', 'status')
+        .columns('ID', 'positionStatus')
         .where({ ID: { in: posIds } });
-      const statusMap = new Map(dbPositions.map(p => [p.ID, p.status]));
-      // ------------------------------------------------
+      const statusMap = new Map(dbPositions.map(p => [p.ID, p.positionStatus]));
 
       for (const pos of positions) {
         if (!pos.ID) continue;
         pos.isRM = isRMOnly;
         pos.editControl = isRMOnly ? 1 : 3;
-
         // Достаем всех кандидатов текущей позиции
         const posCandidates = candsByPos[pos.ID] || [];
         const isOccupied = posCandidates.some(c => c.status === 'Approved');
-        const hasProposed = posCandidates.some(c => c.status === 'Proposed');
 
+        const hasProposed = posCandidates.some(c => c.status === 'Proposed');
         // Получаем 100% точный статус прямо из базы данных (на случай если Fiori его не запросил)
         const realStatus = statusMap.get(pos.ID) || 'Draft';
 
         if (isOccupied) {
-            pos.status = 'Filled';
+            pos.positionStatus = 'Filled';
             pos.criticality = 3;
             pos.isActionEnabled = false;
         } else if (hasProposed) {
             // Если есть предложенные кандидаты, статус In review
-            pos.status = realStatus === 'Draft' ? 'Draft' : 'In review';
-            pos.isActionEnabled = (pos.status === 'Open' || pos.status === 'In review' || pos.status === 'Draft');
+            pos.positionStatus = realStatus === 'Draft' ? 'Draft' : 'In review';
+            pos.isActionEnabled = (pos.positionStatus === 'Open' || pos.positionStatus === 'In review' || pos.positionStatus === 'Draft');
         } else {
             // Теперь мы опираемся на реальный статус из БД, а не на урезанный как фронтенда
-            pos.status = realStatus === 'Draft' ? 'Draft' : 'Open';
+            pos.positionStatus = realStatus === 'Draft' ? 'Draft' : 'Open';
 
             // Добавлять кандидатов можно ТОЛЬКО в открытые позиции
-            pos.isActionEnabled = (pos.status === 'Open' || pos.status === 'Draft');
+            pos.isActionEnabled = (pos.positionStatus === 'Open' || pos.positionStatus === 'Draft');
         }
 
         // 3. Считаем финансы
-        const finance = financeByPosition[pos.ID] || []
+        const finance = financeByPosition[pos.ID] || [];
         const calcPaid = finance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
         const calcWorked = finance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
         const calcNetProfit = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
@@ -1069,7 +1094,7 @@ const hrServiceHandler = (srv) => {
       );
     }
 
-    if (proj.createdBy !== req.user.id && !req.user.is("Admin")) {
+    if (proj.ownerEmail !== req.user.id && !req.user.is("Admin")) {
       return req.error(403, "You can only add positions to your own projects.");
     }
 

@@ -22,7 +22,11 @@ entity Projects : managed {
     virtual profitCoefficient : Decimal(5,2);
 
 }
-
+entity ProjectStatuses {
+    key code : String;
+        name : String;
+        sortOrder : Integer;
+}
 entity Positions : managed {
     key ID          : UUID;
     title           : String;
@@ -42,6 +46,11 @@ entity Positions : managed {
     virtual totalPaid      : Decimal(15,2);
     virtual totalWorked    : Decimal(15,2);
     virtual totalNetProfit : Decimal(15,2);
+}
+entity PositionStatuses {
+    key code : String;
+        name : String;
+        sortOrder : Integer;
 }
 
 entity PositionMonthlyFinance : managed {
