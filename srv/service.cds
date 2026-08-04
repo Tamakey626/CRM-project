@@ -160,6 +160,8 @@ service HRService {
         location,
         responsible,
         stack,
+        startDate,
+        endDate,
         grade,
         project,
         parserCell,
@@ -170,6 +172,7 @@ service HRService {
         totalWorked,
         totalNetProfit,
         status as positionStatus : String,
+        project.status as status : String,
 
        case
             when status = 'Draft'     then 0 

@@ -41,12 +41,13 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   // ПРОВЕРКИ ПРАВ (FIELD-LEVEL SECURITY)
   // ==========================================
-
-  // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
+    // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
 srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
-  // Убеждаемся, что запрос существует, и пользователь строго RM
     if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      req.query.where({ responsible: req.user.id, positionStatus: { '!=': 'Draft' } }); // <--- Вернули фильтр статуса!
+      req.query.where({ responsible: req.user.id, positionStatus: { '!=': 'Draft' } }); 
+    }
+    if (req.query && req.query.SELECT && req.query.SELECT.where) {
+      neutralizeFilter(req.query.SELECT.where, 'status');
     }
   });
 
@@ -56,38 +57,31 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
       return req.error(403, "Forbidden.");
     }
   });
-// Вспомогательная функция для удаления фильтра positionStatus из CQN-запроса проектов
-  function stripPositionStatusFilter(where) {
-    if (!where || !Array.isArray(where)) return where;
-    const newWhere = [];
-    let i = 0;
-    while (i < where.length) {
-      const token = where[i];
-      // Проверяем, ссылается ли токен на positionStatus
-      const isTarget = token && token.ref && token.ref[0] === 'positionStatus';
-      if (isTarget) {
-        i += 3; // Пропускаем имя поля, оператор (=, eq) и значение
-        if (where[i] === 'and') i++;
-        if (newWhere.length > 0 && newWhere[newWhere.length - 1] === 'and') {
-          newWhere.pop();
-        }
-      } else {
-        newWhere.push(token);
-        i++;
+
+
+  // Generic function to neutralize any cross-tab filter
+  function neutralizeFilter(where, fieldName) {
+    if (!Array.isArray(where)) return;
+    
+    for (let i = 0; i < where.length; i++) {
+      let token = where[i];
+      
+      if (token && token.xpr) {
+        neutralizeFilter(token.xpr, fieldName);
+      } 
+      else if (token && token.ref && token.ref[0] === fieldName) {
+        where[i] = { val: 1 };                   
+        if (where[i+1]) where[i+1] = '=';        
+        if (where[i+2]) where[i+2] = { val: 1 }; 
+        
+        i += 2; 
       }
     }
-    return newWhere.length > 0 ? newWhere : undefined;
   }
 
-
-  srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
+srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     if (req.query && req.query.SELECT && req.query.SELECT.where) {
-      const cleanedWhere = stripPositionStatusFilter(req.query.SELECT.where);
-      if (cleanedWhere) {
-        req.query.SELECT.where = cleanedWhere;
-      } else {
-        delete req.query.SELECT.where;
-      }
+      neutralizeFilter(req.query.SELECT.where, 'positionStatus');
     }
   });
   srv.before("UPDATE", "Projects", async (req) => {
