@@ -15,6 +15,7 @@ entity Projects : managed {
     googleChatWebhook : String(500) @title : 'Google Chat Webhook' @mandatory;
     isAutoParser    : Boolean default true @title : 'Automatic Parser';
     positions       : Composition of  many Positions on positions.project = $self;
+    additionalUsers : Composition of many AdditionalUsers on additionalUsers.project = $self;
     virtual usedBudget     : Decimal(15,2);
     virtual totalPaid      : Decimal(15,2);
     virtual totalWorked    : Decimal(15,2);
@@ -97,4 +98,10 @@ entity Departments {
 
 entity Grades {
     key name : String;
+}
+
+entity AdditionalUsers : managed {
+    key ID : UUID;
+    user  : Association to Employees;
+    project : Association to Projects;
 }
