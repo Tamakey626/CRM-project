@@ -49,6 +49,7 @@ entity Positions : managed {
 entity PositionStatuses {
     key code : String;
         name : String;
+        sortOrder : Integer;
 }
 
 entity PositionMonthlyFinance : managed {

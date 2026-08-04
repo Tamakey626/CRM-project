@@ -1,4 +1,4 @@
-code;name
-Draft;Draft
-Open;Open
-Filled;Filled
+code;name;sortOrder
+Draft;Draft;3
+Open;Open;2
+Filled;Filled;1
