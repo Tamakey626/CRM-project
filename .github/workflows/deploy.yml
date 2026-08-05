@@ -3,15 +3,41 @@ name: Deploy to Production
 on:
   push:
     branches:
-      - main
+      - main # Пайплайн запускается при пуше в ветку main
 
 jobs:
-  deploy:
-    runs-on: self-hosted
+  build-and-deploy:
+    runs-on: ubuntu-latest[cite: 1]
 
     steps:
-      - name: Deploy app
-        run: |
-          cd /home/adm650/Outsource-calc
-          git pull origin main
-          docker compose up -d --build app
+      # 1. Получаем код из репозитория
+      - name: Checkout Code
+        uses: actions/checkout@v4[cite: 1]
+
+      # 2. Логинимся в Docker Registry
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3[cite: 1]
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}[cite: 1]
+          password: ${{ secrets.DOCKER_PASSWORD }}[cite: 1]
+
+      # 3. Собираем и пушим образ
+      - name: Build and Push Docker Image
+        uses: docker/build-push-action@v5[cite: 1]
+        with:
+          context: .[cite: 1]
+          push: true[cite: 1]
+          tags: ${{ secrets.DOCKER_USERNAME }}/outsource-staff-manager:latest[cite: 1]
+
+      # 4. Подключаемся к серверу по SSH и обновляем контейнеры
+      - name: Deploy to Server
+        uses: appleboy/ssh-action@v1.0.3[cite: 1]
+        with:
+          host: ${{ secrets.SERVER_HOST }}[cite: 1]
+          username: ${{ secrets.SERVER_USER }}[cite: 1]
+          key: ${{ secrets.SERVER_SSH_KEY }}[cite: 1]
+          port: 2222 # <--- Указываем открытый порт!
+          script: |
+            cd Outsource-calc
+            docker-compose pull app
+            docker-compose up -d --no-deps app
