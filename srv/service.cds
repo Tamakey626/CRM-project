@@ -90,7 +90,9 @@ service HRService {
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
             action addPosition(title: String        @title: 'Title',
-                               description: String  @title: 'Description',
+                               tasks: LargeString        @title: 'Tasks'        @UI.MultiLineText: true,
+                               requirements: LargeString @title: 'Requirements' @UI.MultiLineText: true,
+                               notes: LargeString        @title: 'Notes'        @UI.MultiLineText: true,
                                location: String     @title: 'Location',
                                responsible: String  @title: 'Responsible RM'  @(
                 Common.Text: responsible,
@@ -156,7 +158,9 @@ service HRService {
     entity Positions as projection on my.Positions {
         ID,
         title,
-        description,
+        tasks,
+        requirements,
+        notes,
         location,
         responsible,
         stack,
@@ -464,7 +468,9 @@ service HRService {
         select from my.Positions {
             ID,
             title,
-            description,
+            tasks,
+            requirements,
+            notes,
             location,
             stack,
             grade,
