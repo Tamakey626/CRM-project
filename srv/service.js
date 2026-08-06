@@ -1222,60 +1222,68 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
     const updatedRow = await SELECT.one.from(PositionMonthlyFinance).where({ ID: rowId });
 
-    if (updatedRow && updatedRow.position_ID && (safePaid > 0 || safeWorked > 0 || safeNetProfit > 0)) {
+    // Убрано условие > 0, чтобы пересчет запускался всегда (включая обнуление)
+    if (updatedRow && updatedRow.position_ID) {
       const pos = await SELECT.one.from(Positions).where({ ID: updatedRow.position_ID });
       
       if (pos) {
-        const monthStr = updatedRow.month;
-        const [year, month] = monthStr.split('-');
+        // 2. Вытягиваем все финансовые записи для текущей позиции
+        const allFinances = await SELECT.from(PositionMonthlyFinance).where({ position_ID: pos.ID });
         
-        const firstDayOfMonth = `${monthStr}-01`;
-        const lastDayNum = new Date(year, month, 0).getDate();
-        const lastDayOfMonth = `${monthStr}-${String(lastDayNum).padStart(2, '0')}`;
+        let minMonthStr = null;
+        let maxMonthStr = null;
 
-        let newPosStart = pos.startDate;
-        let newPosEnd = pos.endDate;
-        let posUpdated = false;
-
-        // раньше
-        if (!newPosStart || new Date(firstDayOfMonth) < new Date(newPosStart)) {
-          newPosStart = firstDayOfMonth;
-          posUpdated = true;
-        }
-        
-        // позже
-        if (!newPosEnd || new Date(lastDayOfMonth) > new Date(newPosEnd)) {
-          newPosEnd = lastDayOfMonth;
-          posUpdated = true;
+        // 3. Ищем реальные границы (минимум и максимум) среди ненулевых месяцев
+        for (const fin of allFinances) {
+          if (parseFloat(fin.paid) > 0 || parseFloat(fin.worked) > 0 || parseFloat(fin.netProfit) > 0) {
+            if (!minMonthStr || fin.month < minMonthStr) minMonthStr = fin.month;
+            if (!maxMonthStr || fin.month > maxMonthStr) maxMonthStr = fin.month;
+          }
         }
 
-        if (posUpdated) {
-          await UPDATE(Positions).set({ startDate: newPosStart, endDate: newPosEnd }).where({ ID: pos.ID });
+        let newPosStart = null;
+        let newPosEnd = null;
+
+        // Формируем новые даты позиции, если есть хотя бы один заполненный месяц
+        if (minMonthStr && maxMonthStr) {
+          newPosStart = `${minMonthStr}-01`;
+          const [maxYear, maxMonth] = maxMonthStr.split('-');
+          const lastDayNum = new Date(maxYear, maxMonth, 0).getDate();
+          newPosEnd = `${maxMonthStr}-${String(lastDayNum).padStart(2, '0')}`;
+        }
+
+        // Обновляем даты позиции (даже если они стали null при полном стирании)
+        await UPDATE(Positions).set({ startDate: newPosStart, endDate: newPosEnd }).where({ ID: pos.ID });
+        
+        // 4. Глобальный пересчет дат проекта
+        if (pos.project_ID) {
+          const proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
           
-          if (pos.project_ID) {
-            const proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
-            if (proj) {
-              let newProjStart = proj.startDate;
-              let newProjEnd = proj.endDate;
-              let projUpdated = false;
+          if (proj) {
+            // Вытягиваем ВСЕ позиции этого проекта
+            const allProjectPositions = await SELECT.from(Positions).where({ project_ID: pos.project_ID });
+            
+            let newProjStart = null;
+            let newProjEnd = null;
 
-              if (!newProjStart || new Date(newPosStart) < new Date(newProjStart)) {
-                newProjStart = newPosStart;
-                projUpdated = true;
+            // Находим новые экстремумы на уровне всего проекта
+            for (const p of allProjectPositions) {
+              if (p.startDate) {
+                if (!newProjStart || new Date(p.startDate) < new Date(newProjStart)) newProjStart = p.startDate;
               }
-              if (!newProjEnd || new Date(newPosEnd) > new Date(newProjEnd)) {
-                newProjEnd = newPosEnd;
-                projUpdated = true;
+              if (p.endDate) {
+                if (!newProjEnd || new Date(p.endDate) > new Date(newProjEnd)) newProjEnd = p.endDate;
               }
+            }
 
-              if (projUpdated) {
-                const newDuration = calculateDurationInMonths(newProjStart, newProjEnd);
-                await UPDATE(Projects).set({ 
-                  startDate: newProjStart, 
-                  endDate: newProjEnd, 
-                  duration: newDuration 
-                }).where({ ID: proj.ID });
-              }
+            // Обновляем проект, пересчитывая его длительность
+            if (newProjStart && newProjEnd) {
+              const newDuration = calculateDurationInMonths(newProjStart, newProjEnd);
+              await UPDATE(Projects).set({ 
+                startDate: newProjStart, 
+                endDate: newProjEnd, 
+                duration: newDuration 
+              }).where({ ID: proj.ID });
             }
           }
         }
