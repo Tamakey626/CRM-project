@@ -10,13 +10,11 @@ jobs:
     runs-on: self-hosted
 
     steps:
-      # 1. Скачиваем код из репозитория в рабочую папку раннера
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      # 2. Копируем файлы и перезапускаем приложение
       - name: Build and Restart
         run: |
-          sudo rsync -a --exclude='.git' ./ /home/adm650/Outsource-calc/
+          rsync -a --exclude='.git' ./ /home/adm650/Outsource-calc/
           cd /home/adm650/Outsource-calc
-          sudo docker compose up -d --build app
+          docker compose up -d --build app
