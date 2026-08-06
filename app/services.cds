@@ -619,7 +619,7 @@ annotate service.Positions with @(
         },
         {
             Value: totalNetProfit,
-            Label: 'Total Net Profit'
+            Label: 'Total Net Profit (USD)'
         }
     ]}
 );
@@ -887,17 +887,17 @@ annotate service.PositionMonthlyFinance with @(UI.LineItem: [
     },
     {
         Value: paid,
-        Label: 'Paid (Client Rate)',
+        Label: 'Paid (Hours)',
         @HTML5.CssDefaults : {width : '23%'}
     },
     {
         Value: worked,
-        Label: 'Worked (Internal Cost)',
+        Label: 'Worked (Hours)',
         @HTML5.CssDefaults : {width : '23%'}
     },
     {
         Value: netProfit,
-        Label: 'Net Profit',
+        Label: 'Net Profit (USD)',
         @HTML5.CssDefaults : {width : '23%'}
     },
     {
