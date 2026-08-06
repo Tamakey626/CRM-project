@@ -283,15 +283,15 @@ annotate service.Projects with @(
     UI.FieldGroup #ProjectFinance: {Data: [
         {
             Value: totalPaid,
-            Label: 'Total Paid (Client Rate)'
+            Label: 'Total Paid (Hours)'
         },
         {
             Value: totalWorked,
-            Label: 'Total Worked (Internal Cost)'
+            Label: 'Total Worked (Hours)'
         },
         {
             Value: totalNetProfit,
-            Label: 'Total Net Profit'
+            Label: 'Total Net Profit (USD)'
         }
     ]}
 );
@@ -374,12 +374,12 @@ annotate service.Positions with @(
         {
             Value: responsible,
             Label: 'Responsible RM',
-            @HTML5.CssDefaults : {width : '15%'}
+            @HTML5.CssDefaults : {width : '25%'}
         },
         {
             Value: location,
             Label: 'Location',
-            @HTML5.CssDefaults : {width : '15%'}
+            @HTML5.CssDefaults : {width : '10%'}
         },
         {
             Value: startDate,
@@ -516,6 +516,28 @@ annotate service.Positions with @(
             Target: '@UI.FieldGroup#Details'
         },
         {
+            $Type : 'UI.CollectionFacet',
+            Label : 'Role Description & Requirements',
+            ID    : 'JobDescriptionCollection',
+            Facets: [
+                {
+                    $Type : 'UI.ReferenceFacet',
+                    Label : 'Tasks',
+                    Target: '@UI.FieldGroup#Tasks'
+                },
+                {
+                    $Type : 'UI.ReferenceFacet',
+                    Label : 'Requirements',
+                    Target: '@UI.FieldGroup#Reqs'
+                },
+                {
+                    $Type : 'UI.ReferenceFacet',
+                    Label : 'Notes',
+                    Target: '@UI.FieldGroup#Notes'
+                }
+            ]
+        },
+        {
             $Type : 'UI.ReferenceFacet',
             Label : 'Proposed Candidates',
             Target: 'candidates/@UI.LineItem'
@@ -550,10 +572,6 @@ annotate service.Positions with @(
             Label: 'Grade'
         },
         {
-            Value: description,
-            Label: 'Description'
-        },
-        {
             Value: responsible,
             Label: 'Responsible RM'
         },
@@ -567,30 +585,41 @@ annotate service.Positions with @(
         //     @UI.Hidden : isRM
         // },
         {
+            Value: plannedCost,
+            Label: 'Planned Cost (Gross)'
+        },
+        {
             Value: startDate,
             Label: 'Start Date'
         },
         {
             Value: endDate,
             Label: 'End Date'
-        },
-        {
-            Value: plannedCost,
-            Label: 'Planned Cost (Gross)'
         }
+    ]},
+    UI.FieldGroup #Tasks : {Data: [
+        { Value: tasks }
+    ]},
+
+    UI.FieldGroup #Reqs : {Data: [
+        { Value: requirements }
+    ]},
+
+    UI.FieldGroup #Notes : {Data: [
+        { Value: notes }
     ]},
     UI.FieldGroup #FinancialSummary: {Data: [
         {
             Value: totalPaid,
-            Label: 'Total Paid (Client Rate)'
+            Label: 'Total Paid (Hours)'
         },
         {
             Value: totalWorked,
-            Label: 'Total Worked (Internal Cost)'
+            Label: 'Total Worked (Hours)'
         },
         {
             Value: totalNetProfit,
-            Label: 'Total Net Profit'
+            Label: 'Total Net Profit (USD)'
         }
     ]}
 );
@@ -854,22 +883,22 @@ annotate service.PositionMonthlyFinance with @(UI.LineItem: [
     {
         Value: month,
         Label: 'Month / Period',
-        @HTML5.CssDefaults : {width : '20%'}
+        @HTML5.CssDefaults : {width : '23%'}
     },
     {
         Value: paid,
         Label: 'Paid (Client Rate)',
-        @HTML5.CssDefaults : {width : '20%'}
+        @HTML5.CssDefaults : {width : '23%'}
     },
     {
         Value: worked,
         Label: 'Worked (Internal Cost)',
-        @HTML5.CssDefaults : {width : '20%'}
+        @HTML5.CssDefaults : {width : '23%'}
     },
     {
         Value: netProfit,
         Label: 'Net Profit',
-        @HTML5.CssDefaults : {width : '20%'}
+        @HTML5.CssDefaults : {width : '23%'}
     },
     {
         $Type : 'UI.DataFieldForAction',
@@ -877,7 +906,7 @@ annotate service.PositionMonthlyFinance with @(UI.LineItem: [
         Label : 'Quick Edit',
         Inline: true,
         @UI.Hidden: position.isRM,
-        @HTML5.CssDefaults : {width : '20%'}
+        @HTML5.CssDefaults : {width : '8%'}
     }
 ]);
 
@@ -1083,12 +1112,15 @@ annotate service.PositionMonthlyFinance with actions {
             'in/paid',
             'in/worked',
             'in/netProfit',
-            // Указываем, что нужно обновить суммы в шапке родительской позиции
             'in/position/totalPaid',
             'in/position/totalWorked',
-            'in/position/totalNetProfit'
+            'in/position/totalNetProfit',
+            'in/position/startDate',
+            'in/position/endDate',
+            'in/position/project/startDate',
+            'in/position/project/endDate',
+            'in/position/project/duration'
         ],
-        // Опционально дергаем всю таблицу финансов, чтобы график точно считал свежие данные
         TargetEntities  : ['in/position/monthlyFinance']
     }
 };
@@ -1142,10 +1174,16 @@ annotate service.Projects with {
 
 annotate service.Positions with actions {
     sendRequest @(Common.SideEffects: {
-        TargetEntities: ['in/project']
+        TargetEntities: [
+            'in',
+            'in/project'
+        ]
     });
     cancelRequest @(Common.SideEffects: {
-        TargetEntities: ['in/project']
+        TargetEntities: [
+            'in',
+            'in/project'
+        ]
     });
 };
 
@@ -1166,7 +1204,9 @@ annotate service.Positions with {
     title           @(Common.FieldControl: editControl);
     stack           @(Common.FieldControl: editControl);
     grade           @(Common.FieldControl: editControl);
-    description     @(Common.FieldControl: editControl);
+    tasks           @(Common.FieldControl: editControl);
+    requirements    @(Common.FieldControl: editControl);
+    notes           @(Common.FieldControl: editControl);
     responsible     @(Common.FieldControl: editControl);
     location        @(Common.FieldControl: editControl);
     parserCell      @(Common.FieldControl: editControl);

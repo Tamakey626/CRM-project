@@ -132,7 +132,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         );
       }
 
-      const forbiddenFields = ["title", "description", "responsible"];
+      const forbiddenFields = ["title", "tasks", "requirements", "notes", "responsible"];
       for (let field of forbiddenFields) {
         if (field in req.data && req.data[field] !== dbPos[field]) {
           return req.error(
@@ -1085,7 +1085,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const proj = await SELECT.one.from(req.subject);
     if (!proj) return req.error(404, "Project not found");
 
-    const { title, description, location, responsible, stack, grade, parserCell } = req.data;
+    const { title, tasks, requirements, notes, location, responsible, stack, grade, parserCell } = req.data;
 
     if (!title || !responsible) {
       return req.error(
@@ -1120,7 +1120,9 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       IsActiveEntity: isActive,
       project: { ID: proj.ID },
       title: title,
-      description: description,
+      tasks: tasks,
+      requirements: requirements,
+      notes: notes,
       location: location || "any",
       responsible: responsible,
       stack: stack || "",
@@ -1209,6 +1211,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const safeWorked = parseFloat(worked) || 0;
     const safeNetProfit = parseFloat(netProfit) || 0;
 
+    // 1. Сохраняем введенные данные
     await UPDATE(PositionMonthlyFinance)
       .set({
         paid: safePaid,
@@ -1217,11 +1220,72 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       })
       .where({ ID: rowId });
 
-    req.info("Finance record updated successfully!");
     const updatedRow = await SELECT.one.from(PositionMonthlyFinance).where({ ID: rowId });
+
+    if (updatedRow && updatedRow.position_ID && (safePaid > 0 || safeWorked > 0 || safeNetProfit > 0)) {
+      const pos = await SELECT.one.from(Positions).where({ ID: updatedRow.position_ID });
+      
+      if (pos) {
+        const monthStr = updatedRow.month;
+        const [year, month] = monthStr.split('-');
+        
+        const firstDayOfMonth = `${monthStr}-01`;
+        const lastDayNum = new Date(year, month, 0).getDate();
+        const lastDayOfMonth = `${monthStr}-${String(lastDayNum).padStart(2, '0')}`;
+
+        let newPosStart = pos.startDate;
+        let newPosEnd = pos.endDate;
+        let posUpdated = false;
+
+        // раньше
+        if (!newPosStart || new Date(firstDayOfMonth) < new Date(newPosStart)) {
+          newPosStart = firstDayOfMonth;
+          posUpdated = true;
+        }
+        
+        // позже
+        if (!newPosEnd || new Date(lastDayOfMonth) > new Date(newPosEnd)) {
+          newPosEnd = lastDayOfMonth;
+          posUpdated = true;
+        }
+
+        if (posUpdated) {
+          await UPDATE(Positions).set({ startDate: newPosStart, endDate: newPosEnd }).where({ ID: pos.ID });
+          
+          if (pos.project_ID) {
+            const proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
+            if (proj) {
+              let newProjStart = proj.startDate;
+              let newProjEnd = proj.endDate;
+              let projUpdated = false;
+
+              if (!newProjStart || new Date(newPosStart) < new Date(newProjStart)) {
+                newProjStart = newPosStart;
+                projUpdated = true;
+              }
+              if (!newProjEnd || new Date(newPosEnd) > new Date(newProjEnd)) {
+                newProjEnd = newPosEnd;
+                projUpdated = true;
+              }
+
+              if (projUpdated) {
+                const newDuration = calculateDurationInMonths(newProjStart, newProjEnd);
+                await UPDATE(Projects).set({ 
+                  startDate: newProjStart, 
+                  endDate: newProjEnd, 
+                  duration: newDuration 
+                }).where({ ID: proj.ID });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    req.info("Finance record updated successfully!");
     return updatedRow;
   });
-};
+}
 
 function calculateDurationInMonths(startStr, endStr) {
   const start = new Date(startStr);
