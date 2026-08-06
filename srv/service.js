@@ -6,7 +6,7 @@ const { parsePnLData } = require('./pnl-parser');
 const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
 
 const hrServiceHandler = (srv) => {
-  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance} =
+  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
     srv.entities;
 
   const checkIsRMOnly = (req) => {
@@ -14,22 +14,6 @@ const hrServiceHandler = (srv) => {
     return req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin");
   };
 
-  async function isCoManager(req, projectId) {
-    if (!projectId || !req.user || !req.user.id) return false;
-    const { AdditionalUsers, Employees } = cds.entities('my.hrms');
-    
-    // Находим ID сотрудника по его email (которому равен req.user.id)
-    const emp = await SELECT.one.from(Employees).where({ email: req.user.id });
-    if (!emp) return false;
-
-    // Ищем запись о доступе
-    const access = await SELECT.one.from(AdditionalUsers).where({ 
-      project_ID: projectId, 
-      user_ID: emp.ID 
-    });
-    return !!access;
-  }
-  
   // Запуск фоновой синхронизации со справочниками HRM
   cds.once('served', async () => {
     // Запускаем полную синхронизацию ТОЛЬКО на проде или если явно попросили в .env
@@ -50,30 +34,9 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   srv.before(["addPosition", "addCandidate", "approve", "rejectCandidate", "quickEditFinance", "sendRequest", "cancelRequest", "quickEditCandidate", "removeCandidate", "startProject", "syncPnL"], async (req) => {
     if (req.user.is("Observer") && !req.user.is("Admin") && !req.user.is("ProjectManager") && !req.user.is("ResourceManager")) {
-      let projectId = null;
-      if (req.data && req.data.project_ID) projectId = req.data.project_ID;
-      else if (req.params && req.params.length > 0) {
-        const targetId = req.params[req.params.length - 1].ID;
-        if (req.target.name.includes("Projects")) projectId = targetId;
-        else if (req.target.name.includes("Positions")) {
-          const pos = await SELECT.one.from(Positions).where({ ID: targetId });
-          if (pos) projectId = pos.project_ID;
-        } else if (req.target.name.includes("Candidates")) {
-           const cand = await SELECT.one.from(Candidates).where({ ID: targetId });
-           if (cand) {
-             const pos = await SELECT.one.from(Positions).where({ ID: cand.position_ID });
-             if (pos) projectId = pos.project_ID;
-           }
-        }
-      }
-      
-      const hasAccess = await isCoManager(req, projectId);
-      if (hasAccess) return; 
-
       return req.error(403, "Наблюдателям (Observer) запрещено выполнять действия в системе.");
     }
   });
-
 
   // ==========================================
   // ПРОВЕРКИ ПРАВ (FIELD-LEVEL SECURITY)
@@ -816,53 +779,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     } catch (e) {
       console.error("[Manual Sync Error]", e);
       req.error(500, "Ошибка при парсинге таблицы: " + e.message);
-    }
-  });
-
-  srv.on("addAdditionalUser", "Projects", async (req) => {
-    if (!req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      return req.error(403, "Только Project Manager или Admin могут выдавать доступы.");
-    }
-
-    const { AdditionalUsers } = cds.entities('my.hrms'); 
-
-    const projectId = req.params[req.params.length - 1].ID;
-    const { users } = req.data; 
-
-    if (!users || users.length === 0) {
-      return req.error(400, "Пожалуйста, выберите хотя бы одного сотрудника.");
-    }
-
-    const proj = await SELECT.one.from(req.subject);
-    if (!proj) return req.error(404, "Проект не найден.");
-    
-    if (proj.status === 'Draft') {
-      return req.error(400, "Нельзя выдать доступ, пока проект находится в статусе Draft.");
-    }
-
-    const tx = cds.tx(req);
-    let addedCount = 0;
-
-    const existingAccesses = await tx.run(
-      SELECT.from(AdditionalUsers).where({ project_ID: projectId })
-    );
-    const existingUserIds = new Set(existingAccesses.map(a => a.user_ID));
-
-    for (const userId of users) {
-      if (!existingUserIds.has(userId)) {
-        await tx.run(INSERT.into(AdditionalUsers).entries({
-          ID: cds.utils.uuid(),
-          project_ID: projectId,
-          user_ID: userId
-        }));
-        addedCount++;
-      }
-    }
-
-    if (addedCount === 0) {
-      req.info("У выбранных сотрудников уже есть доступ.");
-    } else {
-      req.info(`Доступ успешно выдан ${addedCount} сотрудникам!`);
     }
   });
 

@@ -149,12 +149,6 @@ annotate service.Projects with @(
                     {$Eq: [{$Path: 'HasActiveEntity'}, false]}
                 ]}
             ]}}
-        },
-        {
-            $Type : 'UI.DataFieldForAction',
-            Action: 'HRService.addAdditionalUser',
-            Label : 'Grant Access',
-            @UI.Hidden: {$edmJson: {$Eq: [{$Path: 'isRM'}, true]}}
         }
     ],
 
@@ -326,36 +320,6 @@ annotate service.Projects with actions {
             'in/profitCoefficient'
         ]
     });
-    
-    addAdditionalUser(users @(
-        Common.ValueList: {
-            Label         : 'Select Employees',
-            CollectionPath: 'Employees',
-            Parameters    : [
-                {
-                    $Type            : 'Common.ValueListParameterInOut',
-                    LocalDataProperty: users,
-                    ValueListProperty: 'ID'
-                },
-                {
-                    $Type            : 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty: 'fullName'
-                },
-                {
-                    $Type            : 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty: 'grade'
-                },
-                {
-                    $Type            : 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty: 'department'
-                },
-                {
-                    $Type            : 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty: 'location'
-                }
-            ]
-        }
-    ));
 };
 
 // --- НАСТРОЙКИ ПОЗИЦИЙ ---
@@ -655,7 +619,7 @@ annotate service.Positions with @(
         },
         {
             Value: totalNetProfit,
-            Label: 'Total Net Profit (USD)'
+            Label: 'Total Net Profit'
         }
     ]}
 );
