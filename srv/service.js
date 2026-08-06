@@ -960,63 +960,59 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("addCandidate", async (req) => {
+    const tx = cds.tx(req);
     const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost, startDate, endDate } = req.data;
 
+    if (!employee_ID || !cost || cost <= 0) {
+      return req.error(400, "Please select an Employee and specify a valid Cost.");
+    }
+    const pos = await tx.run(
+      SELECT.one.from(Positions)
+        .where({ ID: positionId })
+        .forUpdate() 
+    );
+
+    if (!pos) {
+      return req.error(404, "Position not found.");
+    }
+
     //УМНАЯ ПРОВЕРКА ВМЕСТО ТЕКСТОВОГО СТАТУСА
-    const approvedCands = await SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" });
+    const approvedCands = await tx.run(
+      SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" })
+    );
+    
     if (approvedCands.length > 0) {
       return req.error(422, "Position is already filled (has an approved candidate).");
     }
 
-    const existsInCandidates = await SELECT.one.from(Candidates).columns("ID").where({ position_ID: positionId, employee_ID: employee_ID });
+    const existsInCandidates = await tx.run(
+      SELECT.one.from(Candidates).columns("ID").where({ position_ID: positionId, employee_ID: employee_ID })
+    );
+    
     if (existsInCandidates) {
       return req.error(422, "This employee is already assigened as a candidate");
     }
-    if (!employee_ID || !cost || cost <= 0) {
-      return req.error(
-        400,
-        "Please select an Employee and specify a valid Cost."
-      );
-    }
 
-    const pos = await SELECT.one.from(Positions).where({ ID: positionId });
-    if (pos) {
-      const proj = await SELECT.one
-        .from(Projects)
-        .where({ ID: pos.project_ID });
+    if (pos.project_ID) {
+      // Блокируем проект, чтобы безопасно пересчитать бюджет и статусы
+      const proj = await tx.run(
+        SELECT.one.from(Projects)
+          .where({ ID: pos.project_ID })
+          .forUpdate() 
+      );
 
       if (proj) {
         if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
-          return req.error(
-            400,
-            "Дата начала работы не может быть позже даты окончания.",
-            "startDate"
-          );
+          return req.error(400, "Дата начала работы не может быть позже даты окончания.", "startDate");
         }
 
-        if (
-          startDate &&
-          proj.startDate &&
-          new Date(startDate) < new Date(proj.startDate)
-        ) {
-          req.warn(
-            400,
-            `Внимание: Кандидат начинает работу раньше старта проекта (${proj.startDate}).`,
-            "startDate"
-          );
+        if (startDate && proj.startDate && new Date(startDate) < new Date(proj.startDate)) {
+          req.warn(400, `Внимание: Кандидат начинает работу раньше старта проекта (${proj.startDate}).`, "startDate");
         }
 
-        if (
-          endDate &&
-          proj.endDate &&
-          new Date(endDate) > new Date(proj.endDate)
-        ) {
-          req.warn(
-            400,
-            `Внимание: Кандидат будет работать дольше даты окончания проекта (${proj.endDate}).`,
-            "endDate"
-          );
+        if (endDate && proj.endDate && new Date(endDate) > new Date(proj.endDate)) {
+          req.warn(400, `Внимание: Кандидат будет работать дольше даты окончания проекта (${proj.endDate}).`, "endDate");
         }
 
         if (
@@ -1028,11 +1024,13 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
           );
         }
 
-        const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
+        const emp = await tx.run(
+          SELECT.one.from(Employees).where({ ID: employee_ID })
+        );
         if (
           emp &&
-          pos.location &&
-          pos.location !== "any" &&
+          pos.location && 
+          pos.location !== "any" && 
           pos.location !== emp.location
         ) {
           req.warn(
@@ -1042,43 +1040,48 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       }
     }
 
-    await INSERT.into(Candidates).entries({
-      ID: cds.utils.uuid(),
-      position_ID: positionId,
-      employee_ID: employee_ID,
-      cost: cost,
-      status: "Proposed",
-      startDate: startDate,
-      endDate: endDate,
-    });
+    await tx.run(
+      INSERT.into(Candidates).entries({
+        ID: cds.utils.uuid(),
+        position_ID: positionId,
+        employee_ID: employee_ID,
+        cost: cost,
+        status: "Proposed",
+        startDate: startDate,
+        endDate: endDate,
+      })
+    );
 
     // --- 1. МЕНЯЕМ СТАТУС ПОЗИЦИИ ---
-    if (pos && pos.status === 'Open') {
-        await UPDATE(Positions).set({ status: 'In review' }).where({ ID: positionId });
+    if (pos.status === 'Open') {
+        await tx.run(
+          UPDATE(Positions).set({ status: 'In review' }).where({ ID: positionId })
+        );
     }
 
     // --- 2. ЯДЕРНЫЙ СБРОС КЭША ПРОЕКТА ---
-    if (pos && pos.project_ID) {
+    if (pos.project_ID) {
         // Пересчитываем статусы проекта (на всякий случай)
         await autoUpdateProjectStatus(pos.project_ID, req); 
         
         // ИСКУССТВЕННО меняем таймстемп проекта. 
         // Это ломает ETag во Fiori и заставляет его перезапросить данные при нажатии "Назад"
-        await UPDATE(Projects)
+        await tx.run(
+          UPDATE(Projects)
             .set({ modifiedAt: new Date().toISOString() })
-            .where({ ID: pos.project_ID });
+            .where({ ID: pos.project_ID })
+        );
     }
 
     req.info("Кандидат успешно добавлен в позицию!");
 
     if (global.io) {
-      global.io.emit('data_updated');
+      req.on('succeeded', () => {
+        global.io.emit('data_updated');
+      });
     }
-    // --- 3. ВОЗВРАЩАЕМ ТОЛЬКО ПРОСТУЮ ПОЗИЦИЮ ---
-    // (SideEffects со слэшами во frontend-аннотациях сами сделают GET-запрос для таблиц)
-    return await cds.tx(req).run(
-        SELECT.one.from(req.target).where({ ID: positionId })
-    );
+    
+    return;
 });
 
   srv.on("addPosition", async (req) => {
