@@ -42,6 +42,11 @@ service HRService {
             ],
             to   : 'ResourceManager',
             where: 'exists positions[responsible = $user and positionStatus <> ''Draft''] and status <> ''Draft'''
+        },
+        {
+            grant: ['READ'],
+            to   : 'authenticated-user',
+            where: 'exists additionalUsers[user.email = $user]'
         }
     ]
     entity Projects               as
@@ -79,13 +84,20 @@ service HRService {
             candidatesList : Association to many Candidates on candidatesList.projectId = $self.ID,
             projectFinance               : Association to many ProjectMonthlyFinance
                                                on projectFinance.project_ID = $self.ID,
+            (status != 'Draft') as isGrantAccessEnabled : Boolean,
             virtual null as isRM : Boolean,
-            virtual 1 as editControl : Integer,
+            virtual 1 as editControl : Integer
         }
         actions {
             @Core.OperationAvailable        : in.isStartProjectEnabled
             @cds.odata.bindingparameter.name: 'in'
             action startProject();
+
+            @Core.OperationAvailable        : in.isGrantAccessEnabled
+            @cds.odata.bindingparameter.name: 'in'
+            action addAdditionalUser(
+                users: array of Integer @title: 'Select Employees'
+            );
 
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
@@ -153,6 +165,11 @@ service HRService {
             ],
             to   : 'ResourceManager',
             where: 'responsible = $user and project.status <> ''Draft'''
+        },
+        {
+            grant: ['READ'],
+            to   : 'authenticated-user',
+            where: 'exists project.additionalUsers[user.email = $user]'
         }
     ]
     entity Positions as projection on my.Positions {
@@ -265,6 +282,11 @@ service HRService {
             grant: 'READ',
             to   : 'ResourceManager',
             where: 'position.responsible = $user'
+        },
+        {
+            grant: ['READ'],
+            to   : 'authenticated-user',
+            where: 'exists project.additionalUsers[user.email = $user]'
         }
     ]
     entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance
@@ -296,6 +318,11 @@ service HRService {
             grant: '*',
             to   : 'ResourceManager',
             where: 'position.responsible = $user and position.positionStatus <> ''Draft'''
+        },
+        {
+            grant: ['READ'],
+            to   : 'authenticated-user',
+            where: 'exists position.project.additionalUsers[user.email = $user]'
         }
     ]
     entity Candidates as projection on my.Candidates {
@@ -484,4 +511,10 @@ service HRService {
         }
         where
             status = 'Open' or status = 'In review';
+
+    @readonly
+    @restrict: [
+        { grant: 'READ', to: 'authenticated-user' }
+    ]
+    entity AdditionalUsers as projection on my.AdditionalUsers;
 }
