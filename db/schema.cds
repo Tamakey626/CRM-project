@@ -30,7 +30,9 @@ entity ProjectStatuses {
 entity Positions : managed {
     key ID          : UUID;
     title           : String;
-    description     : String;
+    tasks        : LargeString @UI.MultiLineText: true;
+    requirements : LargeString @UI.MultiLineText: true;
+    notes        : LargeString @UI.MultiLineText: true;
     location        : String @title : 'Location'; 
     responsible     : String;
     stack           : String @title : 'Tech Stack';
