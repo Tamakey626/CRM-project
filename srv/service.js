@@ -44,7 +44,7 @@ const hrServiceHandler = (srv) => {
     // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
 srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      req.query.where({ responsible: req.user.id, positionStatus: { '!=': 'Draft' } }); 
+      req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}']) and positionStatus != 'Draft'`);
     }
     if (req.query && req.query.SELECT && req.query.SELECT.where) {
       neutralizeFilter(req.query.SELECT.where, 'status');
@@ -125,10 +125,23 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       const dbPos = await SELECT.one.from(Positions).where({ ID: posId });
       if (!dbPos) return;
 
-      if (dbPos.responsible !== req.user.id) {
+      // 1. Проверяем, является ли он прямым ответственным
+      let hasAccess = (dbPos.responsible === req.user.id);
+
+      // 2. Если нет, проверяем, не дали ли ему делегированный доступ
+      if (!hasAccess) {
+        const { PositionAccesses, Employees } = srv.entities;
+        const emp = await SELECT.one.from(Employees).where({ email: req.user.id });
+        if (emp) {
+            const accessRecord = await SELECT.one.from(PositionAccesses).where({ position_ID: posId, employee_ID: emp.ID });
+            if (accessRecord) hasAccess = true;
+        }
+      }
+
+      if (!hasAccess) {
         return req.error(
           403,
-          "Вы не можете редактировать эту позицию, так как вы не являетесь её ответственным менеджером."
+          "Вы не можете редактировать эту позицию, так как вы не являетесь её ответственным менеджером и вам не выдан доступ."
         );
       }
 
@@ -780,6 +793,45 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       console.error("[Manual Sync Error]", e);
       req.error(500, "Ошибка при парсинге таблицы: " + e.message);
     }
+  });
+
+  srv.on("giveAccess", "Projects", async (req) => {
+    const projectId = req.params[req.params.length - 1].ID;
+    const { employee_ID, position_IDs } = req.data;
+    const { PositionAccesses } = srv.entities;
+
+    if (!employee_ID || !position_IDs || position_IDs.length === 0) {
+      return req.error(400, "Пожалуйста, выберите сотрудника и хотя бы одну позицию.");
+    }
+
+    const tx = cds.tx(req);
+    let count = 0;
+
+    for (const posId of position_IDs) {
+      // Проверяем, нет ли уже такого доступа
+      const exists = await tx.run(
+        SELECT.one.from(PositionAccesses).where({ position_ID: posId, employee_ID: employee_ID })
+      );
+      if (!exists) {
+        await tx.run(INSERT.into(PositionAccesses).entries({
+          ID: cds.utils.uuid(),
+          project_ID: projectId,
+          position_ID: posId,
+          employee_ID: employee_ID
+        }));
+        count++;
+      }
+    }
+    
+    req.info(`Успешно предоставлен доступ к ${count} позициям!`);
+  });
+
+  srv.on("revokeAccess", "Projects", async (req) => {
+    const { access_ID } = req.data;
+    const { PositionAccesses } = srv.entities;
+    
+    await cds.tx(req).run(DELETE.from(PositionAccesses).where({ ID: access_ID }));
+    req.info("Доступ успешно отозван!");
   });
 
   // Отключаем старый "Auto-sync" на SAVE (он больше не нужен, PM должен всё делать осознанно через кнопку)

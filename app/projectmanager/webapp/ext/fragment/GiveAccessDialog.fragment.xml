@@ -1,0 +1,79 @@
+<core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core">
+    <Dialog 
+        title="Manage Positions Access" 
+        icon="sap-icon://user-settings"
+        contentWidth="60%" 
+        contentHeight="50%"
+        resizable="true" 
+        draggable="true">
+        
+        <content>
+            <VBox class="sapUiSmallMargin">
+                <MessageStrip 
+                    text="Select an Employee and one or multiple positions to grant them Resource Manager access." 
+                    type="Information" 
+                    showIcon="true" 
+                    class="sapUiBottomMarginSmall"/>
+                
+                <!-- Панель управления (выдача прав) -->
+                <HBox alignItems="Center" justifyContent="SpaceBetween" class="sapUiBottomMargin">
+                    <!-- Загружаем ВСЕХ сотрудников из корня сервиса -->
+                    <ComboBox id="empSelect"
+                              items="{path: '/Employees', length: 500}"
+                              placeholder="Select Employee..."
+                              width="100%"
+                              showClearIcon="true">
+                        <core:Item key="{ID}" text="{fullName}" />
+                    </ComboBox>
+                    
+                    <!-- Загружаем ПОЗИЦИИ только текущего ПРОЕКТА -->
+                    <MultiComboBox id="posSelect"
+                                   items="{
+                                       path: 'positions',
+                                       parameters: {
+                                           $filter: 'positionStatus ne \'Draft\''
+                                       }
+                                   }"
+                                   placeholder="Select Positions..."
+                                   width="100%">
+                        <core:Item key="{ID}" text="{title}" />
+                    </MultiComboBox>
+
+                    <Button text="Grant Access" type="Emphasized" icon="sap-icon://add" press=".onGrantAccess" />
+                </HBox>
+                
+                <!-- Таблица текущих доступов (привязана к Проекту) -->
+                <Table 
+                    id="accessTable" 
+                    items="{
+                        path: 'accesses', 
+                        parameters: { $expand: 'employee,position' }
+                    }"
+                    noDataText="No delegated accesses for this project yet."
+                    fixedLayout="Strict">
+                    <columns>
+                        <Column width="45%"><Text text="Employee" /></Column>
+                        <Column width="40%"><Text text="Position" /></Column>
+                        <Column width="15%" hAlign="Center"><Text text="Action" /></Column>
+                    </columns>
+                    <items>
+                        <ColumnListItem vAlign="Middle">
+                            <cells>
+                                <ObjectIdentifier title="{employee/fullName}" text="{employee/email}"/>
+                                <Text text="{position/title}" />
+                                <Button icon="sap-icon://delete" 
+                                        type="Transparent" 
+                                        tooltip="Revoke Access"
+                                        press=".onRevokeAccess" />
+                            </cells>
+                        </ColumnListItem>
+                    </items>
+                </Table>
+            </VBox>
+        </content>
+        
+        <buttons>
+            <Button text="Close" type="Transparent" press=".onCancelAccess" />
+        </buttons>
+    </Dialog>
+</core:FragmentDefinition>
