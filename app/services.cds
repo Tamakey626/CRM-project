@@ -879,12 +879,14 @@ annotate service.PositionMonthlyFinance with @(UI.LineItem: [
         @UI.Hidden: position.isRM,
         @HTML5.CssDefaults : {width : '20%'}
     }
-]);
+],
+);
 
 annotate service.PositionMonthlyFinance with @(
     Capabilities.InsertRestrictions: {Insertable: false},
     Capabilities.DeleteRestrictions: {Deletable: false},
     UI.PresentationVariant         : {
+        MaxItems      : 12,
         SortOrder     : [{
             $Type     : 'Common.SortOrderType',
             Property  : month,

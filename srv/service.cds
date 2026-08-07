@@ -267,9 +267,13 @@ service HRService {
         actions {
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
-            action quickEditFinance(paid: Decimal(15, 2)      @title: 'Paid (Client Rate)',
-                                    worked: Decimal(15, 2)    @title: 'Worked (Internal Cost)',
-                                    netProfit: Decimal(15, 2) @title: 'Net Profit',
+            action quickEditFinance(
+                @UI.ParameterDefaultValue : in.paid
+                paid: Decimal(15, 2)      @title: 'Paid (Client Rate)',
+                @UI.ParameterDefaultValue : in.worked
+                worked: Decimal(15, 2)    @title: 'Worked (Internal Cost)',
+                @UI.ParameterDefaultValue : in.netProfit
+                netProfit: Decimal(15, 2) @title: 'Net Profit',
             ) returns PositionMonthlyFinance;
         };
 
