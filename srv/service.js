@@ -143,11 +143,35 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       }
     }
   });
-
   // --- ПРОВЕРКА ПРАВ: ЗАПРЕТ УДАЛЕНИЯ ПОЗИЦИЙ ДЛЯ RM ---
   srv.before("SAVE", "Projects", async (req) => {
     const { positions, ID: projectId } = req.data;
+    const project = req.data[0];
+    const startDates = [] ;
+    const endDates=[];
+    console.log(positions )
+    positions.forEach(pos => {
+      console.log(pos.startDate,pos.endDate);
+      pos.startDate && startDates.push(new Date(pos.startDate))
+      pos.endDate && endDates.push(new Date(pos.endDate))
+    });
+    console.log(startDates,endDates);
+    if (startDates.length > 0 && endDates.length > 0) {
+      const startTimestamps = startDates.map(date => date.getTime());
+      const endTimestamps = endDates.map(date => date.getTime());
+      
+      const minTimestamp = Math.min(...startTimestamps);
+      const maxTimestamp = Math.max(...endTimestamps);
 
+      const smallestDateString = new Date(minTimestamp).toISOString().split('T')[0];
+      const biggestDateString = new Date(maxTimestamp).toISOString().split('T')[0];
+
+      req.data.endDate = biggestDateString;
+      req.data.startDate = smallestDateString
+      
+      console.log('Самая ранняя дата (Мин):', smallestDateString);
+      console.log('Самая поздняя дата (Макс):', biggestDateString);
+    }
     // Защита: RM не может удалять позиции из проекта (Админ и PM - могут)
     if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
       const dbPositions = await SELECT.from(Positions).where({
