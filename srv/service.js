@@ -957,6 +957,73 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     req.info("Кандидат отклонен. Причина сохранена.");
   });
 
+// ==========================================
+  // AUTO-WITHDRAW CANDIDATE FROM OTHER PROJECTS
+  // ==========================================
+  
+  // Helper function to process candidate withdrawal across other projects
+  async function checkAndWithdrawCandidateFromOtherProjects(candId, req) {
+    const tx = cds.tx(req);
+    const { Candidates, Positions } = cds.entities('my.hrms');
+
+    // 1. Fetch the candidate
+    const approvedCand = await tx.run(SELECT.one.from(Candidates).where({ ID: candId }));
+    if (!approvedCand || !approvedCand.employee_ID || !approvedCand.position_ID) return;
+
+    // 2. Fetch position to get current project_ID
+    const approvedPos = await tx.run(SELECT.one.from(Positions).where({ ID: approvedCand.position_ID }));
+    if (!approvedPos || !approvedPos.project_ID) return;
+
+    // 3. Find all 'Proposed' records for the same employee
+    const otherProposedCands = await tx.run(
+      SELECT.from(Candidates).where({ 
+        employee_ID: approvedCand.employee_ID, 
+        status: 'Proposed' 
+      })
+    );
+
+    // 4. Update status to Withdrawn if it belongs to a DIFFERENT project
+    for (const cand of otherProposedCands) {
+      if (cand.ID === candId) continue;
+
+      const pos = await tx.run(SELECT.one.from(Positions).where({ ID: cand.position_ID }));
+      if (pos && pos.project_ID !== approvedPos.project_ID) {
+        await tx.run(
+          UPDATE(Candidates)
+            .set({ 
+              status: 'Withdrawn', 
+              rejectReason: 'Hired on another project' 
+            })
+            .where({ ID: cand.ID })
+        );
+      }
+    }
+  }
+
+  // Hook 1: Triggers on direct UPDATE
+  srv.after("UPDATE", "Candidates", async (data, req) => {
+    if (data.status === 'Approved') {
+      await checkAndWithdrawCandidateFromOtherProjects(data.ID, req);
+      if (global.io) global.io.emit('data_updated');
+    }
+  });
+
+  // Hook 2: Triggers on Fiori SAVE action
+  srv.after("SAVE", "Projects", async (data, req) => {
+    const tx = cds.tx(req);
+    const { Candidates } = cds.entities('my.hrms');
+
+    // Find all Approved candidates inside this project
+    const approvedCandidates = await tx.run(
+      SELECT.from(Candidates).where({ status: 'Approved' })
+    );
+
+    for (const cand of approvedCandidates) {
+      await checkAndWithdrawCandidateFromOtherProjects(cand.ID, req);
+    }
+    if (global.io) global.io.emit('data_updated');
+  });
+
   srv.before("UPDATE", "Candidates.drafts", async (req) => {
     const { cost, employee_ID } = req.data;
     if (cost === undefined && employee_ID === undefined) return;

@@ -66,7 +66,7 @@ entity PositionMonthlyFinance : managed {
 
 entity Candidates : managed {
     key ID          : UUID;
-    status          : String enum { Proposed; Approved; Rejected } default 'Proposed';
+    status          : String enum { Proposed; Approved; Rejected; Withdrawn } default 'Proposed';
     rejectReason    : String;
     position        : Association to Positions;
     employee        : Association to Employees;

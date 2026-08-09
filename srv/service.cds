@@ -308,9 +308,11 @@ service HRService {
     entity Candidates as projection on my.Candidates {
         *,
         case
-            when status = 'Approved' then 3
-            when status = 'Rejected' then 1
-            else 2
+            when status = 'Proposed'  then 2 
+            when status = 'Approved'  then 3 
+            when status = 'Rejected'  then 1 
+            when status = 'Withdrawn' then 0 
+            else 0
         end as criticality : Integer,
 
         cast(
