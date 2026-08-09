@@ -326,7 +326,11 @@ annotate service.Projects with actions {
 annotate service.Positions with @(
     Capabilities.DeleteRestrictions : {
         Deletable : true
-    }
+    },
+    UI.DeleteHidden: { $edmJson: { $Or: [
+        { $Eq: [ { $Path: 'isRM' }, true ] },
+        { $Eq: [ { $Path: 'isDeletable' }, false ] }
+    ]}}
 );
 annotate service.Positions with {
     @Common.ValueListWithFixedValues : true
@@ -418,6 +422,20 @@ annotate service.Positions with @(
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.cancelRequest',
             Label : 'Cancel Request',
+            InvocationGrouping: #ChangeSet,
+            @UI.Hidden: project.isRM
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.cancelPosition',
+            Label : 'Cancel Position',
+            InvocationGrouping: #ChangeSet,
+            @UI.Hidden: project.isRM
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.cancelPosition',
+            Label : 'Cancel Position',
             InvocationGrouping: #ChangeSet,
             @UI.Hidden: project.isRM
         }
@@ -1217,4 +1235,23 @@ annotate service.Positions with {
 
 annotate service.Candidates with {
     status @(Common.FieldControl: #ReadOnly);
+};
+
+annotate service.Positions with actions {
+    cancelPosition @(Common.SideEffects: {
+        TargetEntities: [
+            'in/candidates',                 // Обновляет таблицу кандидатов внутри позиции
+            'in/monthlyFinance',             // Обновляет таблицу финансов
+            'in/project',                    // Обновляет шапку проекта
+            'in/project/candidatesList',     // Обновляет кастомную таблицу всех кандидатов в проекте
+            'in/project/positions'           // Обновляет список позиций в проекте
+        ],
+        TargetProperties: [
+            'in/status',
+            'in/criticality',
+            'in/isDeletable',
+            'in/isCancelPositionEnabled',
+            'in/isActionEnabled'
+        ]
+    });
 };
