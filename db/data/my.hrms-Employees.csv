@@ -3,3 +3,4 @@ ID;firstName;lastName;email;lifecycleStatus;location;cost;isProjectManager;isRes
 455;Игорь;Медюха;igor.medyuha@innowise.com;ACTUAL;5;1200.00;false;false
 2014;Евгений;Кайдашов;evgeny.kaidashov@innowise.com;ACTUAL;2;2000.00;true;false
 2;Tech;User;tech_rm@innowise.com;ACTUAL;PL;2000;false;true
+3;Average;User;tech@innowise.com;ACTUAL;BY;2000;false;false
