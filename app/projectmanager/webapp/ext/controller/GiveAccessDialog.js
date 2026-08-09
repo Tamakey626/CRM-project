@@ -2,12 +2,15 @@ sap.ui.define([
     "sap/ui/core/Fragment",
     "sap/ui/core/BusyIndicator",
     "sap/m/MessageBox",
-    "sap/m/MessageToast"
-], function (Fragment, BusyIndicator, MessageBox, MessageToast) {
+    "sap/m/MessageToast",
+    "sap/ui/model/Filter",
+    "sap/ui/model/FilterOperator"
+], function (Fragment, BusyIndicator, MessageBox, MessageToast, Filter, FilterOperator) {
     "use strict";
 
     var oDialogController = {
         _oAccessDialog: null,
+        _oProjectContext: null, // <-- ДОБАВЛЕНО: Явное хранение контекста проекта
 
         onCancelAccess: function() {
             if (this._oAccessDialog) {
@@ -17,7 +20,7 @@ sap.ui.define([
 
         onGrantAccess: function(oEvent) {
             var oDialog = this._oAccessDialog;
-            var oProjectContext = oDialog.getBindingContext();
+            var oProjectContext = this._oProjectContext; // Используем сохраненный контекст
             
             var oEmpSelect = Fragment.byId("giveAccessFrag", "empSelect");
             var oPosSelect = Fragment.byId("giveAccessFrag", "posSelect");
@@ -30,7 +33,6 @@ sap.ui.define([
                 return;
             }
 
-            // Включаем загрузку ТОЛЬКО для самого окна (появится красивый спиннер внутри)
             oDialog.setBusy(true);
             
             var oModel = oProjectContext.getModel();
@@ -45,10 +47,9 @@ sap.ui.define([
                 oEmpSelect.setSelectedKey("");
                 oPosSelect.setSelectedKeys([]);
                 
-                // Обновляем таблицу доступов и ЖДЕМ завершения обновления
-                return oProjectContext.requestSideEffects([{$PropertyPath: "accesses"}]);
-            }).then(function () {
-                // Снимаем загрузку только когда данные реально обновились
+                // Обновляем напрямую привязку таблицы
+                Fragment.byId("giveAccessFrag", "accessTable").getBinding("items").refresh();
+                
                 oDialog.setBusy(false);
             }).catch(function (oError) {
                 oDialog.setBusy(false);
@@ -61,10 +62,9 @@ sap.ui.define([
             var sAccessId = oItemContext.getProperty("ID");
             
             var oDialog = this._oAccessDialog;
-            var oProjectContext = oDialog.getBindingContext();
+            var oProjectContext = this._oProjectContext; // <-- ИСПРАВЛЕНО: Берем контекст из кэша
             var oModel = oProjectContext.getModel();
 
-            // Включаем загрузку окна
             oDialog.setBusy(true);
 
             var oActionCtx = oModel.bindContext("HRService.revokeAccess(...)", oProjectContext);
@@ -72,10 +72,10 @@ sap.ui.define([
 
             oActionCtx.execute().then(function () {
                 MessageToast.show("Access revoked!");
-                // Запрашиваем обновление таблицы
-                return oProjectContext.requestSideEffects([{$PropertyPath: "accesses"}]);
-            }).then(function () {
-                // Снимаем загрузку
+                
+                // Обновляем напрямую привязку таблицы
+                Fragment.byId("giveAccessFrag", "accessTable").getBinding("items").refresh();
+                
                 oDialog.setBusy(false);
             }).catch(function (oError) {
                 oDialog.setBusy(false);
@@ -87,10 +87,14 @@ sap.ui.define([
     return {
         onOpenGiveAccessDialog: function (oContext) {
             var oModel = oContext.getModel();
+            var sProjectId = oContext.getProperty("ID"); // Получаем ID текущего проекта
+
+            // Записываем контекст Проекта в контроллер при открытии окна
+            oDialogController._oProjectContext = oContext; 
 
             if (!oDialogController._oAccessDialog) {
                 Fragment.load({
-                    id: "giveAccessFrag", // <--- ДОБАВЛЕН ЯВНЫЙ ID ФРАГМЕНТА
+                    id: "giveAccessFrag",
                     name: "projectmanager.ext.fragment.GiveAccessDialog",
                     controller: oDialogController
                 }).then(function (oDialog) {
@@ -99,9 +103,20 @@ sap.ui.define([
                     oDialog.setModel(oModel);
                     oDialog.setBindingContext(oContext);
                     oDialog.open();
+
+                    // Фильтруем абсолютную таблицу по ID проекта
+                    var oTable = Fragment.byId("giveAccessFrag", "accessTable");
+                    var oFilter = new Filter("project_ID", FilterOperator.EQ, sProjectId);
+                    oTable.getBinding("items").filter(oFilter);
                 });
             } else {
                 oDialogController._oAccessDialog.setBindingContext(oContext);
+                
+                // Фильтруем абсолютную таблицу по ID проекта при повторном открытии
+                var oTable = Fragment.byId("giveAccessFrag", "accessTable");
+                var oFilter = new Filter("project_ID", FilterOperator.EQ, sProjectId);
+                oTable.getBinding("items").filter(oFilter);
+
                 oDialogController._oAccessDialog.open();
             }
         }

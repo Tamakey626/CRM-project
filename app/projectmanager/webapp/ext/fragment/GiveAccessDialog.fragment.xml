@@ -46,7 +46,7 @@
                 <Table 
                     id="accessTable" 
                     items="{
-                        path: 'accesses', 
+                        path: '/PositionAccesses', 
                         parameters: { $expand: 'employee,position' }
                     }"
                     noDataText="No delegated accesses for this project yet."
