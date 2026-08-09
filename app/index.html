@@ -156,10 +156,17 @@
                     if(email) {
                         user.getFullName = function() { return "Tech User"; };
                         user.getEmail = function() { return email; };
+                        user.getInitials = function() { return "TU"; };
                     } else if (keycloak.tokenParsed) {
                         var fullName = keycloak.tokenParsed.name || "Профиль";
+                        var givenName = keycloak.tokenParsed.given_name || "D";
+                        var familyName = keycloak.tokenParsed.family_name || "U";
+        
+                        var calculatedInitials = givenName.charAt(0).toUpperCase() + familyName.charAt(0).toUpperCase();
+
                         user.getFullName = function() { return fullName; };
                         user.getEmail = function() { return keycloak.tokenParsed.email || ""; };
+                        user.getInitials = function() { return calculatedInitials; };
                     }
                     
                     // Переопределяем кнопку Logout в Fiori, чтобы она очищала наше хранилище
