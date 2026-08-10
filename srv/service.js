@@ -347,6 +347,22 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         pos.totalPaid = parseFloat(calcPaid.toFixed(2));
         pos.totalWorked = parseFloat(calcWorked.toFixed(2));
         pos.totalNetProfit = parseFloat(calcNetProfit.toFixed(2));
+
+        if (realStatus === 'Cancelled') {
+            pos.positionStatus = 'Cancelled';
+            pos.criticality = 0; // Серый цвет
+            pos.isActionEnabled = false;
+            pos.isDeletable = false;
+            pos.isCancelPositionEnabled = false;
+        } else {
+            if (realStatus === 'Draft' || (realStatus === 'Open' && posCandidates.length === 0)) {
+                pos.isDeletable = true;          // Можно удалять крестиком
+                pos.isCancelPositionEnabled = false; // Кнопка Cancel скрыта
+            } else {
+                pos.isDeletable = false;         // Крестик скрыт!
+                pos.isCancelPositionEnabled = true;  // Показываем кнопку Cancel
+            }
+        }
       }
     }
   });
@@ -460,21 +476,24 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
     const allPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
 
-    // ПРОВЕРКА: Если позиций нет вообще ИЛИ ВСЕ позиции находятся в статусе 'Draft'
-    const allDrafts = allPositions.length > 0 && allPositions.every(p => p.status === 'Draft');
+    // --- IMPORTANT: Completely exclude Cancelled positions from calculations ---
+    const relevantPositions = allPositions.filter(p => p.status !== 'Cancelled');
 
-    if (allPositions.length === 0 || allDrafts) {
+    // CHECK: If there are no positions at all OR ALL relevant positions are 'Draft'
+    const allDrafts = relevantPositions.length > 0 && relevantPositions.every(p => p.status === 'Draft');
+
+    if (relevantPositions.length === 0 || allDrafts) {
       if (project.status !== 'Draft') {
         await tx.run(UPDATE(Projects).set({ status: 'Draft' }).where({ ID: projectId }));
       }
       return;
     }
 
-    // Для расчетов стаффинга берем только те позиции, которые реально отправлены в работу
-    const activePositions = allPositions.filter(p => p.status !== 'Draft');
+    // For staffing calculations, take only positions that are actively in work
+    const activePositions = relevantPositions.filter(p => p.status !== 'Draft');
     const posIds = activePositions.map(p => p.ID);
 
-    // Ищем утвержденных кандидатов только для отправленных в работу позиций
+    // Find approved candidates only for active positions
     const approvedCandidates = await tx.run(
       SELECT.from(Candidates)
         .columns('position_ID')
@@ -483,16 +502,15 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
     const approvedPosIds = new Set(approvedCandidates.map(c => c.position_ID));
 
-    // Флаги состояний
+    // State flags
     let hasOpen = false;
     let hasDraft = false;
     let allFilled = true;
 
-    // Вычисляем статус каждой позиции
-    for (const pos of allPositions) {
+    // Calculate the effective status of each position
+    for (const pos of relevantPositions) {
       let effectiveStatus = pos.status;
 
-      // Если есть заапрувленный кандидат, позиция считается Filled
       if (approvedPosIds.has(pos.ID)) {
         effectiveStatus = 'Filled';
       }
@@ -506,22 +524,18 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       }
     }
 
-    // Применяем логику в строгом порядке приоритетов:
+    // Apply logic in strict priority order:
     let newStatus = project.status;
 
     if (hasOpen) {
-      // 1. Если есть ХОТЯ БЫ ОДНА открытая позиция (Open) — статус OpenStaffing
       newStatus = 'OpenStaffing';
     } else if (hasDraft) {
-      // 2. Если нет Open, но есть ХОТЯ БЫ ОДНА черновая (Draft) — статус Draft
       newStatus = 'Draft';
     } else if (allFilled) {
-      // 3. Если все позиции Filled (закрыты)
-      // Если проект уже был Active, оставляем его Active. Иначе - ClosedStaffing.
       newStatus = (project.status === 'Active') ? 'Active' : 'ClosedStaffing';
     }
 
-    // Обновляем статус в базе, если он изменился
+    // Update the status in the database if it changed
     if (project.status !== newStatus) {
       await tx.run(UPDATE(Projects).set({ status: newStatus }).where({ ID: projectId }));
     }
@@ -548,7 +562,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
   }
 
-  // Автоматически меняет статус на OpenStaffing
+  // Auto-updates project status to OpenStaffing/Draft when a position is hard-deleted
   srv.before("DELETE", "Positions", async (req) => {
     const pos = await SELECT.one.from(Positions).where({ ID: req.data.ID });
     if (pos) req.context._deletedProjectId = pos.project_ID;
@@ -679,6 +693,50 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
     await UPDATE(req.subject).with({ status: "Active" });
     req.info("Project started! Good luck, team.");
+  });
+
+  srv.on("cancelPosition", [Positions, Positions.drafts], async (req) => {
+    const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
+    if (!posId) return req.error(400, "Position ID is missing");
+
+    const tx = cds.tx(req);
+    const { Positions, Candidates, PositionMonthlyFinance, Projects } = cds.entities('my.hrms');
+
+    const pos = await tx.run(SELECT.one.from(Positions).where({ ID: posId }));
+    if (!pos) return req.error(404, "Position not found");
+    if (pos.status === 'Cancelled') return req.info("Position is already cancelled.");
+
+    const cands = await tx.run(SELECT.from(Candidates).where({ position_ID: posId }));
+    const today = new Date();
+    const todayStr = today.toISOString().split('T')[0];
+    const currentMonthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+
+    for (const cand of cands) {
+      if (cand.status === 'Proposed') {
+        await tx.run(UPDATE(Candidates).set({ status: 'Rejected', rejectReason: 'Position cancelled' }).where({ ID: cand.ID }));
+      } else if (cand.status === 'Approved') {
+        await tx.run(UPDATE(Candidates).set({ endDate: todayStr }).where({ ID: cand.ID }));
+      }
+    }
+
+    const finances = await tx.run(SELECT.from(PositionMonthlyFinance).where({ position_ID: posId }));
+    for (const fin of finances) {
+      if (fin.month > currentMonthStr) {
+        await tx.run(UPDATE(PositionMonthlyFinance).set({ paid: 0, worked: 0, netProfit: 0 }).where({ ID: fin.ID }));
+      }
+    }
+
+    await tx.run(UPDATE(Positions).set({ status: 'Cancelled' }).where({ ID: posId }));
+
+    if (pos.project_ID) {
+      await autoUpdateProjectStatus(pos.project_ID, req);
+      await tx.run(UPDATE(Projects).set({ modifiedAt: today.toISOString() }).where({ ID: pos.project_ID }));
+      // Оставляем обычный вызов сокета без задержек
+      if (global.io) global.io.emit('data_updated'); 
+    }
+
+    req.info("Position successfully cancelled.");
+    return await tx.run(SELECT.one.from(req.target).where({ ID: posId }));
   });
 
   // 1. ПРЕВЬЮ ПОЗИЦИЙ ДЛЯ МОДАЛЬНОГО ОКНА
@@ -973,6 +1031,73 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
 
     req.info("Candidate rejected. Reason saved.");
+  });
+
+// ==========================================
+  // AUTO-WITHDRAW CANDIDATE FROM OTHER PROJECTS
+  // ==========================================
+  
+  // Helper function to process candidate withdrawal across other projects
+  async function checkAndWithdrawCandidateFromOtherProjects(candId, req) {
+    const tx = cds.tx(req);
+    const { Candidates, Positions } = cds.entities('my.hrms');
+
+    // 1. Fetch the candidate
+    const approvedCand = await tx.run(SELECT.one.from(Candidates).where({ ID: candId }));
+    if (!approvedCand || !approvedCand.employee_ID || !approvedCand.position_ID) return;
+
+    // 2. Fetch position to get current project_ID
+    const approvedPos = await tx.run(SELECT.one.from(Positions).where({ ID: approvedCand.position_ID }));
+    if (!approvedPos || !approvedPos.project_ID) return;
+
+    // 3. Find all 'Proposed' records for the same employee
+    const otherProposedCands = await tx.run(
+      SELECT.from(Candidates).where({ 
+        employee_ID: approvedCand.employee_ID, 
+        status: 'Proposed' 
+      })
+    );
+
+    // 4. Update status to Withdrawn if it belongs to a DIFFERENT project
+    for (const cand of otherProposedCands) {
+      if (cand.ID === candId) continue;
+
+      const pos = await tx.run(SELECT.one.from(Positions).where({ ID: cand.position_ID }));
+      if (pos && pos.project_ID !== approvedPos.project_ID) {
+        await tx.run(
+          UPDATE(Candidates)
+            .set({ 
+              status: 'Withdrawn', 
+              rejectReason: 'Hired on another project' 
+            })
+            .where({ ID: cand.ID })
+        );
+      }
+    }
+  }
+
+  // Hook 1: Triggers on direct UPDATE
+  srv.after("UPDATE", "Candidates", async (data, req) => {
+    if (data.status === 'Approved') {
+      await checkAndWithdrawCandidateFromOtherProjects(data.ID, req);
+      if (global.io) global.io.emit('data_updated');
+    }
+  });
+
+  // Hook 2: Triggers on Fiori SAVE action
+  srv.after("SAVE", "Projects", async (data, req) => {
+    const tx = cds.tx(req);
+    const { Candidates } = cds.entities('my.hrms');
+
+    // Find all Approved candidates inside this project
+    const approvedCandidates = await tx.run(
+      SELECT.from(Candidates).where({ status: 'Approved' })
+    );
+
+    for (const cand of approvedCandidates) {
+      await checkAndWithdrawCandidateFromOtherProjects(cand.ID, req);
+    }
+    if (global.io) global.io.emit('data_updated');
   });
 
   srv.before("UPDATE", "Candidates.drafts", async (req) => {

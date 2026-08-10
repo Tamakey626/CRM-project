@@ -178,6 +178,10 @@ service HRService {
         totalWorked,
         totalNetProfit,
         accesses,
+        @readonly
+        @Core.Computed
+        @Common.FieldControl : #ReadOnly
+        status as positionStatus : String,
         status as positionStatus : String,
         project.status as status : String,
 
@@ -186,12 +190,15 @@ service HRService {
             when status = 'Open'      then 2 
             when status = 'In review' then 2 
             when status = 'Filled'    then 3 
+            when status = 'Cancelled' then 0
             else 0                     
         end as criticality : Integer,
         // colours statuses 
         (status = 'Draft') as isSendRequestEnabled : Boolean,
         (status = 'Open' or status = 'In review')  as isCancelRequestEnabled : Boolean,
-        virtual true as isActionEnabled : Boolean, // <-- Теперь вычисляется динамически
+        virtual true as isActionEnabled : Boolean,
+        virtual true as isDeletable : Boolean,
+        virtual false as isCancelPositionEnabled : Boolean,
         virtual null as isRM : Boolean,
         virtual 1 as editControl : Integer
         }
@@ -203,6 +210,10 @@ service HRService {
             @Core.OperationAvailable: in.isCancelRequestEnabled
             @cds.odata.bindingparameter.name: 'in'
             action cancelRequest();
+
+            @Core.OperationAvailable: in.isCancelPositionEnabled
+            @cds.odata.bindingparameter.name: 'in'
+            action cancelPosition();
 
             @cds.odata.bindingparameter.name: 'in'
             @Core.OperationAvailable        : isActionEnabled
@@ -308,9 +319,11 @@ service HRService {
     entity Candidates as projection on my.Candidates {
         *,
         case
-            when status = 'Approved' then 3
-            when status = 'Rejected' then 1
-            else 2
+            when status = 'Proposed'  then 2 
+            when status = 'Approved'  then 3 
+            when status = 'Rejected'  then 1 
+            when status = 'Withdrawn' then 0 
+            else 0
         end as criticality : Integer,
 
         cast(

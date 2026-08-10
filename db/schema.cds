@@ -38,7 +38,8 @@ entity Positions : managed {
     responsible     : String;
     stack           : String @title : 'Tech Stack';
     grade           : String @title : 'Grade';
-    status          : String enum { Draft; Open; In_review = 'In review'; Filled } default 'Draft';
+    @Core.Computed
+    status          : String enum { Draft; Open; In_review = 'In review'; Filled; Cancelled } default 'Draft';
     project         : Association to Projects;
     parserCell      : String @title : 'Parser Cell';
     plannedCost     : Decimal(15,2) @title : 'Planned Cost (Gross)';
@@ -68,7 +69,8 @@ entity PositionMonthlyFinance : managed {
 
 entity Candidates : managed {
     key ID          : UUID;
-    status          : String enum { Proposed; Approved; Rejected } default 'Proposed';
+    @Core.Computed
+    status          : String enum { Proposed; Approved; Rejected; Withdrawn } default 'Proposed';
     rejectReason    : String;
     position        : Association to Positions;
     employee        : Association to Employees;
