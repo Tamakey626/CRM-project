@@ -52,7 +52,8 @@
                     id="accessTable" 
                     items="{
                         path: '/PositionAccesses', 
-                        parameters: { $expand: 'employee,position' }
+                        parameters: { $expand: 'employee,position' },
+                        sorter: { path: 'position/title' }
                     }"
                     noDataText="No delegated accesses for this project yet."
                     fixedLayout="Strict">
