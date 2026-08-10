@@ -26,7 +26,7 @@ cds.on('bootstrap', app => {
             return res.json({ token });
         }
 
-        res.status(401).json({ error: 'Неверный логин или пароль' });
+        res.status(401).json({ error: 'Invalid username or password' });
     });
 
     const MANIFEST = {
@@ -231,6 +231,6 @@ cds.on('listening', ({ server }) => {
     });
 
     global.io.on('connection', (socket) => {
-        console.log("[Socket.IO] Fiori клиент подключился к сокетам!");
+        console.log("[Socket.IO] Fiori client connected to sockets!");
     });
 });
