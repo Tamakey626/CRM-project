@@ -81,7 +81,7 @@ async function getDictionariesMaps(token) {
   try {
     allDictionaries = JSON.parse(textData);
   } catch (e) {
-    console.error("🚨 СЕРВЕР ВЕРНУЛ HTML ВМЕСТО JSON!");
+    console.error("🚨 Server returned HTML instead of JSON!");
     throw new Error("Invalid JSON response");
   }
 
@@ -101,7 +101,7 @@ async function getDictionariesMaps(token) {
       gradesMap[item.id] = item.value;
     }
   } else {
-    console.warn("Словарь professionalLevel не найден в общем списке!");
+    console.warn("Dictionary 'professionalLevel' not found in the returned dictionaries!");
   }
 
   return { jobTitlesMap, gradesMap };

@@ -68,7 +68,7 @@ module.exports = (req, res, next) => {
         // Делаем коллбэк асинхронным (async), чтобы иметь возможность читать базу данных
         jwt.verify(token, getKey, {}, async (err, decoded) => {
             if (err) {
-                console.error("Ошибка проверки токена Keycloak:", err.message);
+                console.error("Keycloak token verification error:", err.message);
                 return res.status(401).send("Invalid Token");
             }
 
@@ -107,7 +107,7 @@ module.exports = (req, res, next) => {
                     }
                 }
             } catch (dbErr) {
-                console.error("Ошибка фолбека проверки ролей в БД:", dbErr.message);
+                console.error("Fallback DB role check error:", dbErr.message);
             }
 
             // === ХАКИ ДЛЯ РАЗРАБОТКИ ===

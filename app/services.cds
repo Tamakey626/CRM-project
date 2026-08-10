@@ -1005,7 +1005,7 @@ annotate service.Projects with actions {
 
 annotate service.Projects with @(UI.DataPoint #Profitability: {
     Value                 : profitCoefficient,
-    Title                 : 'Profitability Coefficient (ROI)',
+    Title                 : 'ROI (Profit / Cost)',
     TargetValue           : 1.00,
     // Benchmark target (100% return)
     CriticalityCalculation: {
