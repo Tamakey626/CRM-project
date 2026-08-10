@@ -37,6 +37,7 @@ entity Positions : managed {
     responsible     : String;
     stack           : String @title : 'Tech Stack';
     grade           : String @title : 'Grade';
+    @Core.Computed
     status          : String enum { Draft; Open; In_review = 'In review'; Filled; Cancelled } default 'Draft';
     project         : Association to Projects;
     parserCell      : String @title : 'Parser Cell';
@@ -66,6 +67,7 @@ entity PositionMonthlyFinance : managed {
 
 entity Candidates : managed {
     key ID          : UUID;
+    @Core.Computed
     status          : String enum { Proposed; Approved; Rejected; Withdrawn } default 'Proposed';
     rejectReason    : String;
     position        : Association to Positions;

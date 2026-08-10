@@ -1255,3 +1255,17 @@ annotate service.Positions with actions {
         ]
     });
 };
+
+annotate service.Positions with {
+    status @(
+        Core.Computed,
+        Common.FieldControl : #ReadOnly
+    );
+};
+
+annotate service.Candidates with {
+    status @(
+        Core.Computed,
+        Common.FieldControl : #ReadOnly
+    );
+};
