@@ -20,34 +20,43 @@ sap.ui.define([
 
         onGrantAccess: function(oEvent) {
             var oDialog = this._oAccessDialog;
-            var oProjectContext = this._oProjectContext; // Используем сохраненный контекст
+            var oProjectContext = this._oProjectContext; 
             
             var oEmpSelect = Fragment.byId("giveAccessFrag", "empSelect");
             var oPosSelect = Fragment.byId("giveAccessFrag", "posSelect");
             
-            var sEmployeeId = oEmpSelect.getSelectedKey();
-            var aPositionIds = oPosSelect.getSelectedKeys();
+            // 1. Берем сами физические элементы, а не их текстовые ключи
+            var oSelectedEmpItem = oEmpSelect.getSelectedItem();
+            var aSelectedPosItems = oPosSelect.getSelectedItems();
             
-            if (!sEmployeeId || aPositionIds.length === 0) {
-                MessageToast.show("Please select an Employee and at least one Position.");
+            if (!oSelectedEmpItem || aSelectedPosItems.length === 0) {
+                MessageToast.show("Please select a valid Employee from the list and at least one Position.");
                 return;
             }
+
+            // 2. Бронебойное извлечение реальных ID напрямую из кэша OData V4
+            // Это гарантирует, что мы получим именно Integer ID того человека, на которого кликнули
+            var iEmployeeId = oSelectedEmpItem.getBindingContext().getProperty("ID");
+            
+            var aPositionIds = aSelectedPosItems.map(function(oItem) {
+                return oItem.getBindingContext().getProperty("ID");
+            });
 
             oDialog.setBusy(true);
             
             var oModel = oProjectContext.getModel();
             var oActionCtx = oModel.bindContext("HRService.giveAccess(...)", oProjectContext);
-            oActionCtx.setParameter("employee_ID", parseInt(sEmployeeId, 10));
+            
+            // Передаем готовый Integer, без parseInt
+            oActionCtx.setParameter("employee_ID", iEmployeeId);
             oActionCtx.setParameter("position_IDs", aPositionIds);
 
             oActionCtx.execute().then(function () {
                 MessageToast.show("Access granted successfully!");
                 
-                // Очищаем инпуты
-                oEmpSelect.setSelectedKey("");
-                oPosSelect.setSelectedKeys([]);
+                oEmpSelect.setSelectedItem(null);
+                oPosSelect.setSelectedItems([]);
                 
-                // Обновляем напрямую привязку таблицы
                 Fragment.byId("giveAccessFrag", "accessTable").getBinding("items").refresh();
                 
                 oDialog.setBusy(false);

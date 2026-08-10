@@ -19,7 +19,12 @@
                 <HBox alignItems="Center" justifyContent="SpaceBetween" class="sapUiBottomMargin">
                     <!-- Загружаем ВСЕХ сотрудников из корня сервиса -->
                     <ComboBox id="empSelect"
-                              items="{path: '/Employees', length: 500}"
+                              items="{
+                                  path: '/Employees', 
+                                  length: 500,
+                                  sorter: { path: 'fullName' },
+                                  templateShareable: false
+                              }"
                               placeholder="Select Employee..."
                               width="100%"
                               showClearIcon="true">
