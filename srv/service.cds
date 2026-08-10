@@ -89,12 +89,12 @@ service HRService {
 
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
-            action addPosition(title: String        @title: 'Title',
+            action addPosition(title: String        @mandatory @title: 'Title',
                                tasks: LargeString        @title: 'Tasks'        @UI.MultiLineText: true,
                                requirements: LargeString @title: 'Requirements' @UI.MultiLineText: true,
                                notes: LargeString        @title: 'Notes'        @UI.MultiLineText: true,
                                location: String     @title: 'Location',
-                               responsible: String  @title: 'Responsible RM'  @(
+                               responsible: String  @mandatory @title: 'Responsible RM'  @(
                 Common.Text: responsible,
                 Common.ValueList: {
                     Label         : 'Select RM',
@@ -220,7 +220,7 @@ service HRService {
                 ]
             }
             // ------------------------
-            action addCandidate(employee_ID: Integer  @title: 'Candidate Name'  @(Common.ValueList: {
+            action addCandidate(employee_ID: Integer @mandatory @title: 'Candidate Name'  @(Common.ValueList: {
                 CollectionPath: 'Employees',
                 Parameters    : [
                     {
@@ -238,10 +238,10 @@ service HRService {
                     }
                 ]
             }),
-                                cost: Decimal(15, 2)  @title: 'Cost',
+                                cost: Decimal(15, 2) @mandatory  @title: 'Cost',
                                 startDate: Date       @title: 'Start Date',
                                 endDate: Date         @title: 'End Date'
-            ) returns Positions;
+            );
         };
 
     function getUserInfo() returns {
@@ -274,9 +274,13 @@ service HRService {
         actions {
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
-            action quickEditFinance(paid: Decimal(15, 2)      @title: 'Paid (Client Rate)',
-                                    worked: Decimal(15, 2)    @title: 'Worked (Internal Cost)',
-                                    netProfit: Decimal(15, 2) @title: 'Net Profit',
+            action quickEditFinance(
+                @UI.ParameterDefaultValue : in.paid
+                paid: Decimal(15, 2)      @title: 'Paid (Client Rate)',
+                @UI.ParameterDefaultValue : in.worked
+                worked: Decimal(15, 2)    @title: 'Worked (Internal Cost)',
+                @UI.ParameterDefaultValue : in.netProfit
+                netProfit: Decimal(15, 2) @title: 'Net Profit',
             ) returns PositionMonthlyFinance;
         };
 
@@ -355,7 +359,7 @@ service HRService {
                 'in/isActionEnabled'
             ]
         }
-        action rejectCandidate(reason: String @title: 'Rejection reason' ) returns Candidates;
+        action rejectCandidate(reason: String @mandatory @title: 'Rejection reason' ) returns Candidates;
         
         @Core.OperationAvailable: true
         @cds.odata.bindingparameter.name: 'in'

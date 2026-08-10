@@ -908,12 +908,14 @@ annotate service.PositionMonthlyFinance with @(UI.LineItem: [
         @UI.Hidden: position.isRM,
         @HTML5.CssDefaults : {width : '8%'}
     }
-]);
+],
+);
 
 annotate service.PositionMonthlyFinance with @(
     Capabilities.InsertRestrictions: {Insertable: false},
     Capabilities.DeleteRestrictions: {Deletable: false},
     UI.PresentationVariant         : {
+        MaxItems      : 12,
         SortOrder     : [{
             $Type     : 'Common.SortOrderType',
             Property  : month,
@@ -1177,14 +1179,28 @@ annotate service.Positions with actions {
         TargetEntities: [
             'in',
             'in/project'
-        ]
-    });
+        TargetProperties: [
+                'in/positionStatus',
+                'in/criticality',
+                'in/isSendRequestEnabled',
+                'in/isCancelRequestEnabled'
+            ]
+        }
+    );
+    
     cancelRequest @(Common.SideEffects: {
         TargetEntities: [
             'in',
             'in/project'
-        ]
-    });
+        ],
+        TargetProperties: [
+                'in/positionStatus',
+                'in/criticality',
+                'in/isSendRequestEnabled',
+                'in/isCancelRequestEnabled'
+            ]
+        }
+    );
 };
 
 annotate service.Projects with @(   
