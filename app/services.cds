@@ -1197,6 +1197,7 @@ annotate service.Positions with actions {
         TargetEntities: [
             'in',
             'in/project'
+        ],
         TargetProperties: [
                 'in/positionStatus',
                 'in/criticality',

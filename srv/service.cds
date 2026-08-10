@@ -182,7 +182,6 @@ service HRService {
         @Core.Computed
         @Common.FieldControl : #ReadOnly
         status as positionStatus : String,
-        status as positionStatus : String,
         project.status as status : String,
 
        case
