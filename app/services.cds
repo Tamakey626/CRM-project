@@ -1233,9 +1233,6 @@ annotate service.Positions with {
     endDate         @(Common.FieldControl: editControl);
 };
 
-annotate service.Candidates with {
-    status @(Common.FieldControl: #ReadOnly);
-};
 
 annotate service.Positions with actions {
     cancelPosition @(Common.SideEffects: {
