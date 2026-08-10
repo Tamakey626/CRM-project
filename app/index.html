@@ -13,7 +13,7 @@
             applications: {
                 "projectmanager-display": {
                     title: "Project Management",
-                    description: "Система управления проектами",
+                    description: "Project Management System",
                     additionalInformation: "SAPUI5.Component=projectmanager",
                     applicationType: "URL",
                     url: "/projectmanager/webapp/" 
@@ -38,7 +38,7 @@
     <script src="https://cdn.jsdelivr.net/npm/keycloak-js@23.0.0/dist/keycloak.min.js"></script>
 
     <style>
-    /* Стили для нашей кастомной формы входа */
+    /* Styles for the custom login form */
     #custom-login-overlay {
         position: absolute; top: 0; left: 0; right: 0; bottom: 0;
         background: #f4f4f6; display: none; justify-content: center; align-items: center;
@@ -158,15 +158,15 @@
                         user.getEmail = function() { return email; };
                         user.getInitials = function() { return "TU"; };
                     } else if (keycloak.tokenParsed) {
-                        var fullName = keycloak.tokenParsed.name || "Профиль";
+                        var fullName = keycloak.tokenParsed.name || "Profile";
                         var givenName = keycloak.tokenParsed.given_name || "D";
                         var familyName = keycloak.tokenParsed.family_name || "U";
-        
+
                         var calculatedInitials = givenName.charAt(0).toUpperCase() + familyName.charAt(0).toUpperCase();
 
-                        user.getFullName = function() { return fullName; };
-                        user.getEmail = function() { return keycloak.tokenParsed.email || ""; };
-                        user.getInitials = function() { return calculatedInitials; };
+                        user.getFullName = function () { return fullName; };
+                        user.getEmail = function () { return keycloak.tokenParsed.email || ""; };
+                        user.getInitials = function () { return calculatedInitials; };
                     }
                     
                     // Переопределяем кнопку Logout в Fiori, чтобы она очищала наше хранилище
@@ -210,7 +210,7 @@
                     document.getElementById('login-error').style.display = 'block';
                 }
             } catch(e) {
-                alert("Ошибка сети при попытке входа");
+                alert("Network error while attempting login");
             }
         }
 

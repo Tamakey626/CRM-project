@@ -6,7 +6,7 @@
           "groups": [
             {
               "id": "my_home_group",
-              "title": "Мои приложения",
+                "title": "My Applications",
               "isPreset": true,
               "isVisible": true,
               "isGroupLocked": false,
@@ -15,7 +15,7 @@
                   "tileType": "sap.ushell.ui.tile.StaticTile",
                   "properties": {
                     "title": "Project Management",
-                    "subtitle": "Управление проектами",
+                    "subtitle": "Project Management",
                     "targetURL": "#projectmanager-display"
                   }
                 }

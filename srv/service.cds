@@ -17,6 +17,7 @@ service HRService {
 
     entity ProjectStatuses as projection on my.ProjectStatuses;
     entity PositionStatuses as projection on my.PositionStatuses;
+    entity PositionAccesses as projection on my.PositionAccesses;
 
 
 
@@ -36,12 +37,9 @@ service HRService {
             where: 'ownerEmail = $user'
         },
         {
-            grant: [
-                'READ',
-                'UPDATE'
-            ],
+            grant: [ 'READ', 'UPDATE' ],
             to   : 'ResourceManager',
-            where: 'exists positions[responsible = $user and positionStatus <> ''Draft''] and status <> ''Draft'''
+            where: '(exists positions[responsible = $user and positionStatus <> ''Draft''] or exists accesses[employee.email = $user]) and status <> ''Draft'''
         }
     ]
     entity Projects               as
@@ -74,11 +72,13 @@ service HRService {
                     else false
                 end as Boolean
             )   as isSyncEnabled         : Boolean,
+            (status <> 'Draft') as isGiveAccessEnabled : Boolean,
 
            // Прямая ассоциация на основную сущность
             candidatesList : Association to many Candidates on candidatesList.projectId = $self.ID,
             projectFinance               : Association to many ProjectMonthlyFinance
                                                on projectFinance.project_ID = $self.ID,
+                                               
             virtual null as isRM : Boolean,
             virtual 1 as editControl : Integer,
         }
@@ -89,8 +89,10 @@ service HRService {
 
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
-            action addPosition(title: String    @mandatory  @title: 'Title',
-                               description: String  @title: 'Description',
+            action addPosition(title: String        @mandatory @title: 'Title',
+                               tasks: LargeString        @title: 'Tasks'        @UI.MultiLineText: true,
+                               requirements: LargeString @title: 'Requirements' @UI.MultiLineText: true,
+                               notes: LargeString        @title: 'Notes'        @UI.MultiLineText: true,
                                location: String     @title: 'Location',
                                responsible: String  @mandatory @title: 'Responsible RM'  @(
                 Common.Text: responsible,
@@ -125,6 +127,12 @@ service HRService {
             @Core.OperationAvailable        : in.isSyncEnabled
             @cds.odata.bindingparameter.name: 'in'
             action syncPnL(selectedCells: array of String);
+
+            @cds.odata.bindingparameter.name: 'in'
+            action giveAccess(employee_ID: Integer, position_IDs: array of UUID);
+
+            @cds.odata.bindingparameter.name: 'in'
+            action revokeAccess(access_ID: UUID);
         };
 
     // --- ИСПРАВЛЕННЫЕ ПРАВА ДЛЯ ПОЗИЦИЙ ---
@@ -144,19 +152,17 @@ service HRService {
             where: 'project.ownerEmail = $user'
         },
         {
-            grant: [
-                'READ',
-                'UPDATE',
-                'addCandidate'                
-            ],
+            grant: [ 'READ', 'UPDATE', 'addCandidate' ],
             to   : 'ResourceManager',
-            where: 'responsible = $user and project.status <> ''Draft'''
+            where: '(responsible = $user or exists accesses[employee.email = $user]) and project.status <> ''Draft'''
         }
     ]
     entity Positions as projection on my.Positions {
         ID,
         title,
-        description,
+        tasks,
+        requirements,
+        notes,
         location,
         responsible,
         stack,
@@ -171,6 +177,7 @@ service HRService {
         totalPaid,
         totalWorked,
         totalNetProfit,
+        accesses,
         status as positionStatus : String,
         project.status as status : String,
 
@@ -260,7 +267,7 @@ service HRService {
         {
             grant: 'READ',
             to   : 'ResourceManager',
-            where: 'position.responsible = $user'
+            where: 'position.responsible = $user or exists position.accesses[employee.email = $user]'
         }
     ]
     entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance
@@ -295,7 +302,7 @@ service HRService {
         {
             grant: '*',
             to   : 'ResourceManager',
-            where: 'position.responsible = $user and position.positionStatus <> ''Draft'''
+            where: '(position.responsible = $user or exists position.accesses[employee.email = $user]) and position.positionStatus <> ''Draft'''
         }
     ]
     entity Candidates as projection on my.Candidates {
@@ -468,7 +475,9 @@ service HRService {
         select from my.Positions {
             ID,
             title,
-            description,
+            tasks,
+            requirements,
+            notes,
             location,
             stack,
             grade,

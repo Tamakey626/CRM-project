@@ -10,8 +10,11 @@ jobs:
     runs-on: self-hosted
 
     steps:
-      - name: Deploy app
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build and Restart
         run: |
+          rsync -a --exclude='.git' ./ /home/adm650/Outsource-calc/
           cd /home/adm650/Outsource-calc
-          git pull origin main
           docker compose up -d --build app

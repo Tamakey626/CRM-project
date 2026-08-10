@@ -3,3 +3,4 @@ node_modules/
 .git
 *.sqlite
 npm-debug.log
+certbot/
