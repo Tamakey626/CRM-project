@@ -15,6 +15,7 @@ entity Projects : managed {
     googleChatWebhook : String(500) @title : 'Google Chat Webhook' @mandatory;
     isAutoParser    : Boolean default true @title : 'Automatic Parser';
     positions       : Composition of  many Positions on positions.project = $self;
+    accesses : Composition of many PositionAccesses on accesses.project = $self;
     virtual usedBudget     : Decimal(15,2);
     virtual totalPaid      : Decimal(15,2);
     virtual totalWorked    : Decimal(15,2);
@@ -46,6 +47,7 @@ entity Positions : managed {
     endDate         : Date @title : 'End Date';
     candidates      : Composition of many Candidates on candidates.position = $self;
     monthlyFinance  : Composition of many PositionMonthlyFinance on monthlyFinance.position = $self;
+    accesses : Association to many PositionAccesses on accesses.position = $self;
     virtual totalPaid      : Decimal(15,2);
     virtual totalWorked    : Decimal(15,2);
     virtual totalNetProfit : Decimal(15,2);
@@ -101,4 +103,11 @@ entity Departments {
 
 entity Grades {
     key name : String;
+}
+
+entity PositionAccesses : managed {
+    key ID       : UUID;
+    project      : Association to Projects;
+    position     : Association to Positions;
+    employee     : Association to Employees;
 }

@@ -7,6 +7,31 @@ sap.ui.define([
         override: {
             onAfterRendering: function () {
                 var oView = this.base.getView();
+                var aActionButtons = oView.findAggregatedObjects(true, function (oControl) {
+                    var sId = oControl.getId ? oControl.getId() : "";
+                    return sId.includes("DataFieldForAction::HRService.sendRequest") ||
+                        sId.includes("DataFieldForAction::HRService.cancelRequest");
+                });
+
+                aActionButtons.forEach(function (oBtn) {
+                    if (!oBtn._bClearSelectionAttached) {
+                        oBtn._bClearSelectionAttached = true;
+                        
+                        oBtn.attachPress(function () {
+                            // Wait 2 seconds for backend to finish
+                            setTimeout(function () {
+                                var aTables = oView.findAggregatedObjects(true, function(c) {
+                                    return c && c.isA && c.isA("sap.ui.mdc.Table");
+                                });
+                                
+                                // Clear selection on all tables found in the List Report tabs
+                                aTables.forEach(function(oTable) {
+                                    oTable.clearSelection();
+                                });
+                            }, 2000); 
+                        });
+                    }
+                });
                 var oUserModel = oView.getModel("userInfo");
                 var oPositionFilter = oView.byId("fe::FilterBar::Projects::FilterField::positionStatus");
                 oPositionFilter.setVisible(false);
