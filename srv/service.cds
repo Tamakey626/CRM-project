@@ -89,10 +89,10 @@ service HRService {
 
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
-            action addPosition(title: String        @title: 'Title',
+            action addPosition(title: String    @mandatory  @title: 'Title',
                                description: String  @title: 'Description',
                                location: String     @title: 'Location',
-                               responsible: String  @title: 'Responsible RM'  @(
+                               responsible: String  @mandatory @title: 'Responsible RM'  @(
                 Common.Text: responsible,
                 Common.ValueList: {
                     Label         : 'Select RM',
@@ -213,7 +213,7 @@ service HRService {
                 ]
             }
             // ------------------------
-            action addCandidate(employee_ID: Integer  @title: 'Candidate Name'  @(Common.ValueList: {
+            action addCandidate(employee_ID: Integer @mandatory @title: 'Candidate Name'  @(Common.ValueList: {
                 CollectionPath: 'Employees',
                 Parameters    : [
                     {
@@ -231,7 +231,7 @@ service HRService {
                     }
                 ]
             }),
-                                cost: Decimal(15, 2)  @title: 'Cost',
+                                cost: Decimal(15, 2) @mandatory  @title: 'Cost',
                                 startDate: Date       @title: 'Start Date',
                                 endDate: Date         @title: 'End Date'
             );
@@ -352,7 +352,7 @@ service HRService {
                 'in/isActionEnabled'
             ]
         }
-        action rejectCandidate(reason: String @title: 'Rejection reason' ) returns Candidates;
+        action rejectCandidate(reason: String @mandatory @title: 'Rejection reason' ) returns Candidates;
         
         @Core.OperationAvailable: true
         @cds.odata.bindingparameter.name: 'in'

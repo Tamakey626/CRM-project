@@ -1144,10 +1144,29 @@ annotate service.Projects with {
 
 annotate service.Positions with actions {
     sendRequest @(Common.SideEffects: {
-        TargetEntities: ['in/project']
+        TargetEntities: [
+            'in',
+            'in/project'
+        ],
+        TargetProperties: [
+            'in/positionStatus',
+            'in/criticality',
+            'in/isSendRequestEnabled',
+            'in/isCancelRequestEnabled'
+        ]
     });
+    
     cancelRequest @(Common.SideEffects: {
-        TargetEntities: ['in/project']
+        TargetEntities: [
+            'in',
+            'in/project'
+        ],
+        TargetProperties: [
+            'in/positionStatus',
+            'in/criticality',
+            'in/isSendRequestEnabled',
+            'in/isCancelRequestEnabled'
+        ]
     });
 };
 
