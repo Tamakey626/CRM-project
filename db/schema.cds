@@ -15,6 +15,7 @@ entity Projects : managed {
     googleChatWebhook : String(500) @title : 'Google Chat Webhook' @mandatory;
     isAutoParser    : Boolean default true @title : 'Automatic Parser';
     positions       : Composition of  many Positions on positions.project = $self;
+    accesses : Composition of many PositionAccesses on accesses.project = $self;
     virtual usedBudget     : Decimal(15,2);
     virtual totalPaid      : Decimal(15,2);
     virtual totalWorked    : Decimal(15,2);
@@ -37,7 +38,8 @@ entity Positions : managed {
     responsible     : String;
     stack           : String @title : 'Tech Stack';
     grade           : String @title : 'Grade';
-    status          : String enum { Draft; Open; In_review = 'In review'; Filled } default 'Draft';
+    @Core.Computed
+    status          : String enum { Draft; Open; In_review = 'In review'; Filled; Cancelled } default 'Draft';
     project         : Association to Projects;
     parserCell      : String @title : 'Parser Cell';
     plannedCost     : Decimal(15,2) @title : 'Planned Cost (Gross)';
@@ -45,6 +47,7 @@ entity Positions : managed {
     endDate         : Date @title : 'End Date';
     candidates      : Composition of many Candidates on candidates.position = $self;
     monthlyFinance  : Composition of many PositionMonthlyFinance on monthlyFinance.position = $self;
+    accesses : Association to many PositionAccesses on accesses.position = $self;
     virtual totalPaid      : Decimal(15,2);
     virtual totalWorked    : Decimal(15,2);
     virtual totalNetProfit : Decimal(15,2);
@@ -66,7 +69,8 @@ entity PositionMonthlyFinance : managed {
 
 entity Candidates : managed {
     key ID          : UUID;
-    status          : String enum { Proposed; Approved; Rejected } default 'Proposed';
+    @Core.Computed
+    status          : String enum { Proposed; Approved; Rejected; Withdrawn } default 'Proposed';
     rejectReason    : String;
     position        : Association to Positions;
     employee        : Association to Employees;
@@ -99,4 +103,11 @@ entity Departments {
 
 entity Grades {
     key name : String;
+}
+
+entity PositionAccesses : managed {
+    key ID       : UUID;
+    project      : Association to Projects;
+    position     : Association to Positions;
+    employee     : Association to Employees;
 }

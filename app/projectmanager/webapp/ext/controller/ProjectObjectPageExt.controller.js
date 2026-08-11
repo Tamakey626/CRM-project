@@ -42,7 +42,34 @@ sap.ui.define([
                 onAfterBinding: function (oContext) {
                     console.log("[ProjectPage] onAfterBinding fired, context:", oContext);
                     var oView = this.base.getView();
+                    var aActionButtons = oView.findAggregatedObjects(true, function (oControl) {
+                        var sId = oControl.getId ? oControl.getId() : "";
+                        return sId.includes("DataFieldForAction::HRService.sendRequest") ||
+                            sId.includes("DataFieldForAction::HRService.cancelRequest");
+                    });
 
+                    aActionButtons.forEach(function (oBtn) {
+                        // ensuring that we have only one event handler 
+                        if (!oBtn._bClearSelectionAttached) {
+                            oBtn._bClearSelectionAttached = true;
+
+                            oBtn.attachPress(function () {
+                                console.log("[ProjectPage] Action button clicked! Waiting for backend to finish...");
+
+                                // Wait 1.5 seconds
+                                setTimeout(function () {
+                                    var aTables = oView.findAggregatedObjects(true, function (c) {
+                                        return c && c.isA && c.isA("sap.ui.mdc.Table");
+                                    });
+
+                                    if (aTables.length > 0) {
+                                        aTables[0].clearSelection();//unchecking checkboxes
+                                        console.log("Checkboxes successfully cleared!");
+                                    }
+                                }, 2000);
+                            });
+                        }
+                    });
                     // Безопасная проверка роли пользователя (isRM)
                     var oUserModel = oView.getModel("userInfo");
                     var isRM = oUserModel ? oUserModel.getProperty("/isRM") : false;
@@ -107,19 +134,17 @@ sap.ui.define([
             var oView = this.base.getView();
             var oCtx = oView.getBindingContext();
 
-            // 1. Обновляем стандартный OData-контекст (таблицу Positions)
-            if (this.base.getExtensionAPI() && this.base.getExtensionAPI().refresh) {
-                this.base.getExtensionAPI().refresh();
-            }
-
-            // 2. Обновляем кастомную таблицу кандидатов и финансовые графики
+            // Обновляем только наши кастомные таблицы кандидатов и графики
             if (oCtx) {
                 oCtx.requestObject().then(function (oData) {
                     if (oData && oData.ID) {
                         this._loadCandidates(oData.ID);
                         this._loadProjectFinance(oData.ID);
                     }
-                }.bind(this));
+                }.bind(this)).catch(function (err) {
+                    // Тихо игнорируем ошибку 404, которая возникает в долю секунды при удалении черновика
+                    console.warn("[Custom Refresh] Context is transitioning, skipping custom fetch.");
+                });
             }
         },
 
@@ -375,6 +400,18 @@ sap.ui.define([
 
                 this._socket.on("data_updated", function () {
                     console.log("[Socket] Данные обновились!");
+
+                    var oCtx = this.base.getView().getBindingContext();
+
+                    if (oCtx && oCtx.getProperty("IsActiveEntity") === false) {
+                        console.log("[Socket] Обновление отменено: проект находится в статусе черновика.");
+                        return;
+                    }
+
+                    if (this.base && this.base.getExtensionAPI && this.base.getExtensionAPI().refresh) {
+                        this.base.getExtensionAPI().refresh();
+                    }
+
                     this._refreshAllCustomData();
                 }.bind(this));
             }.bind(this);

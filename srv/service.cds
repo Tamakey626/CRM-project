@@ -17,6 +17,7 @@ service HRService {
 
     entity ProjectStatuses as projection on my.ProjectStatuses;
     entity PositionStatuses as projection on my.PositionStatuses;
+    entity PositionAccesses as projection on my.PositionAccesses;
 
 
 
@@ -36,12 +37,9 @@ service HRService {
             where: 'ownerEmail = $user'
         },
         {
-            grant: [
-                'READ',
-                'UPDATE'
-            ],
+            grant: [ 'READ', 'UPDATE' ],
             to   : 'ResourceManager',
-            where: 'exists positions[responsible = $user and positionStatus <> ''Draft''] and status <> ''Draft'''
+            where: '(exists positions[responsible = $user and positionStatus <> ''Draft''] or exists accesses[employee.email = $user]) and status <> ''Draft'''
         }
     ]
     entity Projects               as
@@ -74,11 +72,13 @@ service HRService {
                     else false
                 end as Boolean
             )   as isSyncEnabled         : Boolean,
+            (status <> 'Draft') as isGiveAccessEnabled : Boolean,
 
            // Прямая ассоциация на основную сущность
             candidatesList : Association to many Candidates on candidatesList.projectId = $self.ID,
             projectFinance               : Association to many ProjectMonthlyFinance
                                                on projectFinance.project_ID = $self.ID,
+                                               
             virtual null as isRM : Boolean,
             virtual 1 as editControl : Integer,
         }
@@ -89,12 +89,12 @@ service HRService {
 
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
-            action addPosition(title: String        @title: 'Title',
+            action addPosition(title: String        @mandatory @title: 'Title',
                                tasks: LargeString        @title: 'Tasks'        @UI.MultiLineText: true,
                                requirements: LargeString @title: 'Requirements' @UI.MultiLineText: true,
                                notes: LargeString        @title: 'Notes'        @UI.MultiLineText: true,
                                location: String     @title: 'Location',
-                               responsible: String  @title: 'Responsible RM'  @(
+                               responsible: String  @mandatory @title: 'Responsible RM'  @(
                 Common.Text: responsible,
                 Common.ValueList: {
                     Label         : 'Select RM',
@@ -127,6 +127,12 @@ service HRService {
             @Core.OperationAvailable        : in.isSyncEnabled
             @cds.odata.bindingparameter.name: 'in'
             action syncPnL(selectedCells: array of String);
+
+            @cds.odata.bindingparameter.name: 'in'
+            action giveAccess(employee_ID: Integer, position_IDs: array of UUID);
+
+            @cds.odata.bindingparameter.name: 'in'
+            action revokeAccess(access_ID: UUID);
         };
 
     // --- ИСПРАВЛЕННЫЕ ПРАВА ДЛЯ ПОЗИЦИЙ ---
@@ -146,13 +152,9 @@ service HRService {
             where: 'project.ownerEmail = $user'
         },
         {
-            grant: [
-                'READ',
-                'UPDATE',
-                'addCandidate'                
-            ],
+            grant: [ 'READ', 'UPDATE', 'addCandidate' ],
             to   : 'ResourceManager',
-            where: 'responsible = $user and project.status <> ''Draft'''
+            where: '(responsible = $user or exists accesses[employee.email = $user]) and project.status <> ''Draft'''
         }
     ]
     entity Positions as projection on my.Positions {
@@ -175,6 +177,10 @@ service HRService {
         totalPaid,
         totalWorked,
         totalNetProfit,
+        accesses,
+        @readonly
+        @Core.Computed
+        @Common.FieldControl : #ReadOnly
         status as positionStatus : String,
         project.status as status : String,
 
@@ -183,12 +189,15 @@ service HRService {
             when status = 'Open'      then 2 
             when status = 'In review' then 2 
             when status = 'Filled'    then 3 
+            when status = 'Cancelled' then 0
             else 0                     
         end as criticality : Integer,
         // colours statuses 
         (status = 'Draft') as isSendRequestEnabled : Boolean,
         (status = 'Open' or status = 'In review')  as isCancelRequestEnabled : Boolean,
-        virtual true as isActionEnabled : Boolean, // <-- Теперь вычисляется динамически
+        virtual true as isActionEnabled : Boolean,
+        virtual true as isDeletable : Boolean,
+        virtual false as isCancelPositionEnabled : Boolean,
         virtual null as isRM : Boolean,
         virtual 1 as editControl : Integer
         }
@@ -200,6 +209,10 @@ service HRService {
             @Core.OperationAvailable: in.isCancelRequestEnabled
             @cds.odata.bindingparameter.name: 'in'
             action cancelRequest();
+
+            @Core.OperationAvailable: in.isCancelPositionEnabled
+            @cds.odata.bindingparameter.name: 'in'
+            action cancelPosition();
 
             @cds.odata.bindingparameter.name: 'in'
             @Core.OperationAvailable        : isActionEnabled
@@ -217,7 +230,7 @@ service HRService {
                 ]
             }
             // ------------------------
-            action addCandidate(employee_ID: Integer  @title: 'Candidate Name'  @(Common.ValueList: {
+            action addCandidate(employee_ID: Integer @mandatory @title: 'Candidate Name'  @(Common.ValueList: {
                 CollectionPath: 'Employees',
                 Parameters    : [
                     {
@@ -235,10 +248,10 @@ service HRService {
                     }
                 ]
             }),
-                                cost: Decimal(15, 2)  @title: 'Cost',
+                                cost: Decimal(15, 2) @mandatory  @title: 'Cost',
                                 startDate: Date       @title: 'Start Date',
                                 endDate: Date         @title: 'End Date'
-            ) returns Positions;
+            );
         };
 
     function getUserInfo() returns {
@@ -264,16 +277,20 @@ service HRService {
         {
             grant: 'READ',
             to   : 'ResourceManager',
-            where: 'position.responsible = $user'
+            where: 'position.responsible = $user or exists position.accesses[employee.email = $user]'
         }
     ]
     entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance
         actions {
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
-            action quickEditFinance(paid: Decimal(15, 2)      @title: 'Paid (Client Rate)',
-                                    worked: Decimal(15, 2)    @title: 'Worked (Internal Cost)',
-                                    netProfit: Decimal(15, 2) @title: 'Net Profit',
+            action quickEditFinance(
+                @UI.ParameterDefaultValue : in.paid
+                paid: Decimal(15, 2)      @title: 'Paid (Client Rate)',
+                @UI.ParameterDefaultValue : in.worked
+                worked: Decimal(15, 2)    @title: 'Worked (Internal Cost)',
+                @UI.ParameterDefaultValue : in.netProfit
+                netProfit: Decimal(15, 2) @title: 'Net Profit',
             ) returns PositionMonthlyFinance;
         };
 
@@ -295,15 +312,17 @@ service HRService {
         {
             grant: '*',
             to   : 'ResourceManager',
-            where: 'position.responsible = $user and position.positionStatus <> ''Draft'''
+            where: '(position.responsible = $user or exists position.accesses[employee.email = $user]) and position.positionStatus <> ''Draft'''
         }
     ]
     entity Candidates as projection on my.Candidates {
         *,
         case
-            when status = 'Approved' then 3
-            when status = 'Rejected' then 1
-            else 2
+            when status = 'Proposed'  then 2 
+            when status = 'Approved'  then 3 
+            when status = 'Rejected'  then 1 
+            when status = 'Withdrawn' then 0 
+            else 0
         end as criticality : Integer,
 
         cast(
@@ -352,7 +371,7 @@ service HRService {
                 'in/isActionEnabled'
             ]
         }
-        action rejectCandidate(reason: String @title: 'Rejection reason' ) returns Candidates;
+        action rejectCandidate(reason: String @mandatory @title: 'Rejection reason' ) returns Candidates;
         
         @Core.OperationAvailable: true
         @cds.odata.bindingparameter.name: 'in'

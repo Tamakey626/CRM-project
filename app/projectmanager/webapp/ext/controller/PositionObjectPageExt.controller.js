@@ -112,6 +112,14 @@ sap.ui.define([
                 var canvas2 = document.getElementById(CANVAS_ID_2);
                 if (!canvas1 || !canvas2) return;
 
+                if (window.Chart) {
+                    var existingChart1 = window.Chart.getChart(canvas1);
+                    if (existingChart1) { existingChart1.destroy(); }
+
+                    var existingChart2 = window.Chart.getChart(canvas2);
+                    if (existingChart2) { existingChart2.destroy(); }
+                }
+
                 if (this._oChart1) { this._oChart1.destroy(); this._oChart1 = null; }
                 if (this._oChart2) { this._oChart2.destroy(); this._oChart2 = null; }
 

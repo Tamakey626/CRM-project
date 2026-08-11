@@ -223,6 +223,13 @@
                       "press": "projectmanager.ext.controller.SyncPreviewDialog.onCustomSyncPnL",
                       "visible": "{= ${IsActiveEntity} === true && ${isRM} !== true }",
                       "enabled": "{= ${isSyncEnabled} === true }"
+                    },
+                    "GiveAccessCustomAction": {
+                      "id": "GiveAccessBtn",
+                      "text": "Give Access",
+                      "press": "projectmanager.ext.controller.GiveAccessDialog.onOpenGiveAccessDialog",
+                      "visible": "{= ${IsActiveEntity} === true && ${isRM} !== true }",
+                      "enabled": "{= ${isGiveAccessEnabled} === true }"
                     }
                   }
                 },

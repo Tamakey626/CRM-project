@@ -34,7 +34,7 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   srv.before(["addPosition", "addCandidate", "approve", "rejectCandidate", "quickEditFinance", "sendRequest", "cancelRequest", "quickEditCandidate", "removeCandidate", "startProject", "syncPnL"], async (req) => {
     if (req.user.is("Observer") && !req.user.is("Admin") && !req.user.is("ProjectManager") && !req.user.is("ResourceManager")) {
-      return req.error(403, "Наблюдателям (Observer) запрещено выполнять действия в системе.");
+      return req.error(403, "Observers are not allowed to perform actions in the system.");
     }
   });
 
@@ -44,7 +44,7 @@ const hrServiceHandler = (srv) => {
     // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
 srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      req.query.where({ responsible: req.user.id, positionStatus: { '!=': 'Draft' } }); 
+      req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}']) and positionStatus != 'Draft'`);
     }
     if (req.query && req.query.SELECT && req.query.SELECT.where) {
       neutralizeFilter(req.query.SELECT.where, 'status');
@@ -104,10 +104,10 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
       for (let field of forbiddenFields) {
         if (field in req.data && req.data[field] !== dbProject[field]) {
-          return req.error(
-            403,
-            `Вы не можете изменять данные проекта (${field}). Это право есть только у Project Manager.`
-          );
+              return req.error(
+                403,
+                `You are not allowed to modify project field (${field}). Only a Project Manager can do this.`
+              );
         }
       }
     }
@@ -125,10 +125,23 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       const dbPos = await SELECT.one.from(Positions).where({ ID: posId });
       if (!dbPos) return;
 
-      if (dbPos.responsible !== req.user.id) {
+      // 1. Проверяем, является ли он прямым ответственным
+      let hasAccess = (dbPos.responsible === req.user.id);
+
+      // 2. Если нет, проверяем, не дали ли ему делегированный доступ
+      if (!hasAccess) {
+        const { PositionAccesses, Employees } = srv.entities;
+        const emp = await SELECT.one.from(Employees).where({ email: req.user.id });
+        if (emp) {
+            const accessRecord = await SELECT.one.from(PositionAccesses).where({ position_ID: posId, employee_ID: emp.ID });
+            if (accessRecord) hasAccess = true;
+        }
+      }
+
+      if (!hasAccess) {
         return req.error(
           403,
-          "Вы не можете редактировать эту позицию, так как вы не являетесь её ответственным менеджером."
+          "You cannot edit this position because you are not its responsible manager and you have not been granted access."
         );
       }
 
@@ -137,17 +150,41 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         if (field in req.data && req.data[field] !== dbPos[field]) {
           return req.error(
             403,
-            "У вас нет прав изменять название, описание или ответственного в позиции."
+            "You do not have permission to change the title, description, or responsible manager of this position."
           );
         }
       }
     }
   });
-
   // --- ПРОВЕРКА ПРАВ: ЗАПРЕТ УДАЛЕНИЯ ПОЗИЦИЙ ДЛЯ RM ---
   srv.before("SAVE", "Projects", async (req) => {
     const { positions, ID: projectId } = req.data;
+    const project = req.data[0];
+    const startDates = [] ;
+    const endDates=[];
+    console.log(positions )
+    positions.forEach(pos => {
+      console.log(pos.startDate,pos.endDate);
+      pos.startDate && startDates.push(new Date(pos.startDate))
+      pos.endDate && endDates.push(new Date(pos.endDate))
+    });
+    console.log(startDates,endDates);
+    if (startDates.length > 0 && endDates.length > 0) {
+      const startTimestamps = startDates.map(date => date.getTime());
+      const endTimestamps = endDates.map(date => date.getTime());
+      
+      const minTimestamp = Math.min(...startTimestamps);
+      const maxTimestamp = Math.max(...endTimestamps);
 
+      const smallestDateString = new Date(minTimestamp).toISOString().split('T')[0];
+      const biggestDateString = new Date(maxTimestamp).toISOString().split('T')[0];
+
+      req.data.endDate = biggestDateString;
+      req.data.startDate = smallestDateString
+      
+      console.log('Самая ранняя дата (Мин):', smallestDateString);
+      console.log('Самая поздняя дата (Макс):', biggestDateString);
+    }
     // Защита: RM не может удалять позиции из проекта (Админ и PM - могут)
     if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
       const dbPositions = await SELECT.from(Positions).where({
@@ -156,7 +193,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       if (positions && dbPositions.length > positions.length) {
         return req.error(
           403,
-          "У вас нет прав удалять позиции из проекта. Обратитесь к Project Manager."
+          "You do not have permission to delete positions from the project. Contact the Project Manager."
         );
       }
     }
@@ -184,7 +221,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       if (!candidate.cost || candidate.cost <= 0) {
         return req.error(
           400,
-          "Пожалуйста, укажите стоимость (Cost) для выбранного кандидата."
+          "Please specify the Cost for the selected candidate."
         );
       }
     }
@@ -226,14 +263,14 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
       return req.error(
         400,
-        "Дата начала проекта не может быть позже даты его окончания."
+        "Project start date cannot be later than its end date."
       );
     }
 
     if (googleChatWebhook && !googleChatWebhook.startsWith('https://chat.googleapis.com/v1/spaces/')) {
       return req.error(
         400,
-        "Пожалуйста, укажите корректный Webhook URL от Google Chat (начинается с https://chat.googleapis.com/v1/spaces/...).",
+        "Please provide a valid Google Chat Webhook URL (must start with https://chat.googleapis.com/v1/spaces/...).",
         "googleChatWebhook"
       );
     }
@@ -310,6 +347,22 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         pos.totalPaid = parseFloat(calcPaid.toFixed(2));
         pos.totalWorked = parseFloat(calcWorked.toFixed(2));
         pos.totalNetProfit = parseFloat(calcNetProfit.toFixed(2));
+
+        if (realStatus === 'Cancelled') {
+            pos.positionStatus = 'Cancelled';
+            pos.criticality = 0; // Серый цвет
+            pos.isActionEnabled = false;
+            pos.isDeletable = false;
+            pos.isCancelPositionEnabled = false;
+        } else {
+            if (realStatus === 'Draft' || (realStatus === 'Open' && posCandidates.length === 0)) {
+                pos.isDeletable = true;          // Можно удалять крестиком
+                pos.isCancelPositionEnabled = false; // Кнопка Cancel скрыта
+            } else {
+                pos.isDeletable = false;         // Крестик скрыт!
+                pos.isCancelPositionEnabled = true;  // Показываем кнопку Cancel
+            }
+        }
       }
     }
   });
@@ -423,21 +476,24 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
     const allPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
 
-    // ПРОВЕРКА: Если позиций нет вообще ИЛИ ВСЕ позиции находятся в статусе 'Draft'
-    const allDrafts = allPositions.length > 0 && allPositions.every(p => p.status === 'Draft');
+    // --- IMPORTANT: Completely exclude Cancelled positions from calculations ---
+    const relevantPositions = allPositions.filter(p => p.status !== 'Cancelled');
 
-    if (allPositions.length === 0 || allDrafts) {
+    // CHECK: If there are no positions at all OR ALL relevant positions are 'Draft'
+    const allDrafts = relevantPositions.length > 0 && relevantPositions.every(p => p.status === 'Draft');
+
+    if (relevantPositions.length === 0 || allDrafts) {
       if (project.status !== 'Draft') {
         await tx.run(UPDATE(Projects).set({ status: 'Draft' }).where({ ID: projectId }));
       }
       return;
     }
 
-    // Для расчетов стаффинга берем только те позиции, которые реально отправлены в работу
-    const activePositions = allPositions.filter(p => p.status !== 'Draft');
+    // For staffing calculations, take only positions that are actively in work
+    const activePositions = relevantPositions.filter(p => p.status !== 'Draft');
     const posIds = activePositions.map(p => p.ID);
 
-    // Ищем утвержденных кандидатов только для отправленных в работу позиций
+    // Find approved candidates only for active positions
     const approvedCandidates = await tx.run(
       SELECT.from(Candidates)
         .columns('position_ID')
@@ -446,16 +502,15 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
     const approvedPosIds = new Set(approvedCandidates.map(c => c.position_ID));
 
-    // Флаги состояний
+    // State flags
     let hasOpen = false;
     let hasDraft = false;
     let allFilled = true;
 
-    // Вычисляем статус каждой позиции
-    for (const pos of allPositions) {
+    // Calculate the effective status of each position
+    for (const pos of relevantPositions) {
       let effectiveStatus = pos.status;
 
-      // Если есть заапрувленный кандидат, позиция считается Filled
       if (approvedPosIds.has(pos.ID)) {
         effectiveStatus = 'Filled';
       }
@@ -469,22 +524,18 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       }
     }
 
-    // Применяем логику в строгом порядке приоритетов:
+    // Apply logic in strict priority order:
     let newStatus = project.status;
 
     if (hasOpen) {
-      // 1. Если есть ХОТЯ БЫ ОДНА открытая позиция (Open) — статус OpenStaffing
       newStatus = 'OpenStaffing';
     } else if (hasDraft) {
-      // 2. Если нет Open, но есть ХОТЯ БЫ ОДНА черновая (Draft) — статус Draft
       newStatus = 'Draft';
     } else if (allFilled) {
-      // 3. Если все позиции Filled (закрыты)
-      // Если проект уже был Active, оставляем его Active. Иначе - ClosedStaffing.
       newStatus = (project.status === 'Active') ? 'Active' : 'ClosedStaffing';
     }
 
-    // Обновляем статус в базе, если он изменился
+    // Update the status in the database if it changed
     if (project.status !== newStatus) {
       await tx.run(UPDATE(Projects).set({ status: newStatus }).where({ ID: projectId }));
     }
@@ -511,7 +562,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
   }
 
-  // Автоматически меняет статус на OpenStaffing
+  // Auto-updates project status to OpenStaffing/Draft when a position is hard-deleted
   srv.before("DELETE", "Positions", async (req) => {
     const pos = await SELECT.one.from(Positions).where({ ID: req.data.ID });
     if (pos) req.context._deletedProjectId = pos.project_ID;
@@ -533,12 +584,12 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const posId = req.params[req.params.length - 1].ID;
 
     const pos = await SELECT.one.from(Positions).where({ ID: posId });
-    if (!pos) return req.error(404, "Позиция не найдена.");
+    if (!pos) return req.error(404, "Position not found.");
 
     // Наша защита из предыдущего шага
     const approvedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" });
     if (approvedCands.length > 0) {
-      return req.error(400, "Нельзя вернуть позицию в Draft, так как на ней уже есть утвержденный кандидат.");
+      return req.error(400, "Cannot revert position to Draft because it already has an approved candidate.");
     }
 
     // 1. Меняем статус позиции на Draft
@@ -549,7 +600,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       await autoUpdateProjectStatus(pos.project_ID, req);
     }
 
-    req.info("Запрос отозван. Статус позиции изменен на Draft.");
+    req.info("Request canceled. Position status changed to Draft.");
   });
 
   srv.on("sendRequest", [Positions, Positions.drafts], async (req) => {
@@ -603,15 +654,15 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         if (!req.context._emailTimeout) {
           req.context._emailTimeout = setTimeout(() => {
             const groups = Array.from(req.context._emailQueue.values());
-            req.context._emailQueue.clear(); // очищаем корзину
+            req.context._emailQueue.clear(); // clearing queue
 
             // Специальная корзина для чата (группируем по проектам)
             const chatProjects = new Map();
 
             for (const group of groups) {
-              // Отправляем письма каждому RM
+              // Send grouped email to each RM
               sendGroupedEmailNotification(group.rmEmail, group.positions, group.project)
-                .catch(err => console.error("Ошибка при отправке письма:", err));
+                .catch(err => console.error("Error sending email:", err));
 
               // Собираем данные для Google Chat в новую структуру
               if (!chatProjects.has(group.project.ID)) {
@@ -628,20 +679,64 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
             // Отправляем единое уведомление в чат (один заголовок + ответы)
             for (const chatData of chatProjects.values()) {
-              sendProjectChatNotification(chatData.project, chatData.rmGroups)
-                .catch(err => console.error("Ошибка при отправке в Chat:", err));
+                sendProjectChatNotification(chatData.project, chatData.rmGroups)
+                .catch(err => console.error("Error sending to Chat:", err));
             }
           }, 500);
         }
       }
     }
 
-    req.info(`Заявка отправлена! Статус позиции обновлен на ${targetStatus}.`);
+    req.info(`Request sent! Position status updated to ${targetStatus}.`);
   });
 
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
     await UPDATE(req.subject).with({ status: "Active" });
-    req.info("Проект запущен! Удачи команде.");
+    req.info("Project started! Good luck, team.");
+  });
+
+  srv.on("cancelPosition", [Positions, Positions.drafts], async (req) => {
+    const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
+    if (!posId) return req.error(400, "Position ID is missing");
+
+    const tx = cds.tx(req);
+    const { Positions, Candidates, PositionMonthlyFinance, Projects } = cds.entities('my.hrms');
+
+    const pos = await tx.run(SELECT.one.from(Positions).where({ ID: posId }));
+    if (!pos) return req.error(404, "Position not found");
+    if (pos.status === 'Cancelled') return req.info("Position is already cancelled.");
+
+    const cands = await tx.run(SELECT.from(Candidates).where({ position_ID: posId }));
+    const today = new Date();
+    const todayStr = today.toISOString().split('T')[0];
+    const currentMonthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+
+    for (const cand of cands) {
+      if (cand.status === 'Proposed') {
+        await tx.run(UPDATE(Candidates).set({ status: 'Rejected', rejectReason: 'Position cancelled' }).where({ ID: cand.ID }));
+      } else if (cand.status === 'Approved') {
+        await tx.run(UPDATE(Candidates).set({ endDate: todayStr }).where({ ID: cand.ID }));
+      }
+    }
+
+    const finances = await tx.run(SELECT.from(PositionMonthlyFinance).where({ position_ID: posId }));
+    for (const fin of finances) {
+      if (fin.month > currentMonthStr) {
+        await tx.run(UPDATE(PositionMonthlyFinance).set({ paid: 0, worked: 0, netProfit: 0 }).where({ ID: fin.ID }));
+      }
+    }
+
+    await tx.run(UPDATE(Positions).set({ status: 'Cancelled' }).where({ ID: posId }));
+
+    if (pos.project_ID) {
+      await autoUpdateProjectStatus(pos.project_ID, req);
+      await tx.run(UPDATE(Projects).set({ modifiedAt: today.toISOString() }).where({ ID: pos.project_ID }));
+      // Оставляем обычный вызов сокета без задержек
+      if (global.io) global.io.emit('data_updated'); 
+    }
+
+    req.info("Position successfully cancelled.");
+    return await tx.run(SELECT.one.from(req.target).where({ ID: posId }));
   });
 
   // 1. ПРЕВЬЮ ПОЗИЦИЙ ДЛЯ МОДАЛЬНОГО ОКНА
@@ -650,7 +745,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const project = await SELECT.one.from(Projects).where({ ID: projectId });
 
     if (!project || !project.googleSheetLink) {
-      return req.error(400, "Сначала добавьте ссылку на Google Таблицу и сохраните проект.");
+      return req.error(400, "Please add a Google Sheet link to the project and save it first.");
     }
 
     try {
@@ -665,7 +760,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         department: p.department
       }));
     } catch (e) {
-      return req.error(500, "Ошибка при парсинге таблицы: " + e.message);
+      return req.error(500, "Error parsing spreadsheet: " + e.message);
     }
   });
 
@@ -675,7 +770,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const { selectedCells } = req.data; // Массив ['C25', 'C36'] от фронтенда
 
     if (!selectedCells || selectedCells.length === 0) {
-      return req.info("Импорт отменен: не выбрано ни одной позиции.");
+      return req.info("Import canceled: no positions selected.");
     }
 
     const tx = cds.tx(req);
@@ -683,7 +778,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
     try {
       const parsedData = await fetchGoogleSheetData(project, tx);
-      if (!parsedData) return req.error(404, "В таблице нет данных.");
+      if (!parsedData) return req.error(404, "No data found in the spreadsheet.");
 
       // 1. ФИЛЬТРУЕМ ПОЗИЦИИ: Оставляем только те, что выбрал PM в чекбоксах!
       const positionsToImport = parsedData.positions.filter(p => selectedCells.includes(p.parserCell));
@@ -774,12 +869,51 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       req.on('succeeded', () => {
         if (global.io) global.io.emit('data_updated');
       });
-      req.info(`Успешно импортировано позиций: ${positionsToImport.length}`);
+      req.info(`Successfully imported positions: ${positionsToImport.length}`);
 
     } catch (e) {
       console.error("[Manual Sync Error]", e);
-      req.error(500, "Ошибка при парсинге таблицы: " + e.message);
+      req.error(500, "Error parsing spreadsheet: " + e.message);
     }
+  });
+
+  srv.on("giveAccess", "Projects", async (req) => {
+    const projectId = req.params[req.params.length - 1].ID;
+    const { employee_ID, position_IDs } = req.data;
+    const { PositionAccesses } = srv.entities;
+
+    if (!employee_ID || !position_IDs || position_IDs.length === 0) {
+      return req.error(400, "Please select an employee and at least one position.");
+    }
+
+    const tx = cds.tx(req);
+    let count = 0;
+
+    for (const posId of position_IDs) {
+      // Проверяем, нет ли уже такого доступа
+      const exists = await tx.run(
+        SELECT.one.from(PositionAccesses).where({ position_ID: posId, employee_ID: employee_ID })
+      );
+      if (!exists) {
+        await tx.run(INSERT.into(PositionAccesses).entries({
+          ID: cds.utils.uuid(),
+          project_ID: projectId,
+          position_ID: posId,
+          employee_ID: employee_ID
+        }));
+        count++;
+      }
+    }
+    
+    req.info(`Successfully granted access to ${count} positions!`);
+  });
+
+  srv.on("revokeAccess", "Projects", async (req) => {
+    const { access_ID } = req.data;
+    const { PositionAccesses } = srv.entities;
+    
+    await cds.tx(req).run(DELETE.from(PositionAccesses).where({ ID: access_ID }));
+    req.info("Access revoked successfully.");
   });
 
   // Отключаем старый "Auto-sync" на SAVE (он больше не нужен, PM должен всё делать осознанно через кнопку)
@@ -843,7 +977,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
           .where({ ID: projectId }));
       // ------------------------------------
 
-      req.info("Кандидат успешно утвержден.");
+      req.info("Candidate approved successfully.");
       if (global.io) {
       global.io.emit('data_updated');
       }
@@ -857,7 +991,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const { reason } = req.data;
 
     if (!reason || reason.trim() === "") {
-      return req.error(400, "Необходимо указать причину отклонения.");
+      return req.error(400, "A rejection reason is required.");
     }
 
     const tx = cds.tx(req); // Создаем единый контекст транзакции
@@ -896,7 +1030,74 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       return await tx.run(SELECT.one.from(req.target).where({ ID: candidateId }));
     }
 
-    req.info("Кандидат отклонен. Причина сохранена.");
+    req.info("Candidate rejected. Reason saved.");
+  });
+
+// ==========================================
+  // AUTO-WITHDRAW CANDIDATE FROM OTHER PROJECTS
+  // ==========================================
+  
+  // Helper function to process candidate withdrawal across other projects
+  async function checkAndWithdrawCandidateFromOtherProjects(candId, req) {
+    const tx = cds.tx(req);
+    const { Candidates, Positions } = cds.entities('my.hrms');
+
+    // 1. Fetch the candidate
+    const approvedCand = await tx.run(SELECT.one.from(Candidates).where({ ID: candId }));
+    if (!approvedCand || !approvedCand.employee_ID || !approvedCand.position_ID) return;
+
+    // 2. Fetch position to get current project_ID
+    const approvedPos = await tx.run(SELECT.one.from(Positions).where({ ID: approvedCand.position_ID }));
+    if (!approvedPos || !approvedPos.project_ID) return;
+
+    // 3. Find all 'Proposed' records for the same employee
+    const otherProposedCands = await tx.run(
+      SELECT.from(Candidates).where({ 
+        employee_ID: approvedCand.employee_ID, 
+        status: 'Proposed' 
+      })
+    );
+
+    // 4. Update status to Withdrawn if it belongs to a DIFFERENT project
+    for (const cand of otherProposedCands) {
+      if (cand.ID === candId) continue;
+
+      const pos = await tx.run(SELECT.one.from(Positions).where({ ID: cand.position_ID }));
+      if (pos && pos.project_ID !== approvedPos.project_ID) {
+        await tx.run(
+          UPDATE(Candidates)
+            .set({ 
+              status: 'Withdrawn', 
+              rejectReason: 'Hired on another project' 
+            })
+            .where({ ID: cand.ID })
+        );
+      }
+    }
+  }
+
+  // Hook 1: Triggers on direct UPDATE
+  srv.after("UPDATE", "Candidates", async (data, req) => {
+    if (data.status === 'Approved') {
+      await checkAndWithdrawCandidateFromOtherProjects(data.ID, req);
+      if (global.io) global.io.emit('data_updated');
+    }
+  });
+
+  // Hook 2: Triggers on Fiori SAVE action
+  srv.after("SAVE", "Projects", async (data, req) => {
+    const tx = cds.tx(req);
+    const { Candidates } = cds.entities('my.hrms');
+
+    // Find all Approved candidates inside this project
+    const approvedCandidates = await tx.run(
+      SELECT.from(Candidates).where({ status: 'Approved' })
+    );
+
+    for (const cand of approvedCandidates) {
+      await checkAndWithdrawCandidateFromOtherProjects(cand.ID, req);
+    }
+    if (global.io) global.io.emit('data_updated');
   });
 
   srv.before("UPDATE", "Candidates.drafts", async (req) => {
@@ -931,7 +1132,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     if (currentCost > 0) {
       if (proj.budget && Number(currentCost) > proj.budget - proj.usedBudget) {
         req.warn({
-          message: `Стоимость кандидата (${currentCost}) превышает общий бюджет проекта (${proj.budget})`,
+          message: `Candidate cost (${currentCost}) exceeds the project's total budget (${proj.budget})`,
           target: "cost",
         });
       }
@@ -949,7 +1150,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         pos.location !== emp.location
       ) {
         req.warn({
-          message: `Локация сотрудника (${emp.location}) не совпадает с локацией проекта (${pos.location})`,
+          message: `Employee location (${emp.location}) does not match project location (${pos.location})`,
           target: "employee_ID",
         });
       }
@@ -960,39 +1161,51 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("addCandidate", async (req) => {
+    const tx = cds.tx(req);
     const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost, startDate, endDate } = req.data;
 
+    if (!employee_ID || !cost || cost <= 0) {
+      return req.error(400, "Please select an Employee and specify a valid Cost.");
+    }
+    const pos = await tx.run(
+      SELECT.one.from(Positions)
+        .where({ ID: positionId })
+        .forUpdate() 
+    );
+
+    if (!pos) {
+      return req.error(404, "Position not found.");
+    }
+
     //УМНАЯ ПРОВЕРКА ВМЕСТО ТЕКСТОВОГО СТАТУСА
-    const approvedCands = await SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" });
+    const approvedCands = await tx.run(
+      SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" })
+    );
+    
     if (approvedCands.length > 0) {
       return req.error(422, "Position is already filled (has an approved candidate).");
     }
 
-    const existsInCandidates = await SELECT.one.from(Candidates).columns("ID").where({ position_ID: positionId, employee_ID: employee_ID });
+    const existsInCandidates = await tx.run(
+      SELECT.one.from(Candidates).columns("ID").where({ position_ID: positionId, employee_ID: employee_ID })
+    );
+    
     if (existsInCandidates) {
       return req.error(422, "This employee is already assigened as a candidate");
     }
-    if (!employee_ID || !cost || cost <= 0) {
-      return req.error(
-        400,
-        "Please select an Employee and specify a valid Cost."
-      );
-    }
 
-    const pos = await SELECT.one.from(Positions).where({ ID: positionId });
-    if (pos) {
-      const proj = await SELECT.one
-        .from(Projects)
-        .where({ ID: pos.project_ID });
+    if (pos.project_ID) {
+      // Блокируем проект, чтобы безопасно пересчитать бюджет и статусы
+      const proj = await tx.run(
+        SELECT.one.from(Projects)
+          .where({ ID: pos.project_ID })
+          .forUpdate() 
+      );
 
       if (proj) {
         if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
-          return req.error(
-            400,
-            "Дата начала работы не может быть позже даты окончания.",
-            "startDate"
-          );
+          return req.error(400, "Дата начала работы не может быть позже даты окончания.", "startDate");
         }
 
         if (
@@ -1002,7 +1215,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         ) {
           req.warn(
             400,
-            `Внимание: Кандидат начинает работу раньше старта проекта (${proj.startDate}).`,
+            `Warning: Candidate starts before the project start date (${proj.startDate}).`,
             "startDate"
           );
         }
@@ -1014,7 +1227,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         ) {
           req.warn(
             400,
-            `Внимание: Кандидат будет работать дольше даты окончания проекта (${proj.endDate}).`,
+            `Warning: Candidate will work past the project end date (${proj.endDate}).`,
             "endDate"
           );
         }
@@ -1024,61 +1237,68 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
           Number(cost) > proj.budget - (proj.usedBudget || 0)
         ) {
           req.warn(
-            "Внимание: Стоимость этого кандидата превышает остаток бюджета проекта!"
+            "Warning: This candidate's cost exceeds the remaining project budget!"
           );
         }
 
-        const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
+        const emp = await tx.run(
+          SELECT.one.from(Employees).where({ ID: employee_ID })
+        );
         if (
           emp &&
-          pos.location &&
-          pos.location !== "any" &&
+          pos.location && 
+          pos.location !== "any" && 
           pos.location !== emp.location
         ) {
           req.warn(
-            `Внимание: Локация сотрудника (${emp.location}) не совпадает с локацией проекта (${pos.location})`
+            `Warning: Employee location (${emp.location}) does not match project location (${pos.location})`
           );
         }
       }
     }
 
-    await INSERT.into(Candidates).entries({
-      ID: cds.utils.uuid(),
-      position_ID: positionId,
-      employee_ID: employee_ID,
-      cost: cost,
-      status: "Proposed",
-      startDate: startDate,
-      endDate: endDate,
-    });
+    await tx.run(
+      INSERT.into(Candidates).entries({
+        ID: cds.utils.uuid(),
+        position_ID: positionId,
+        employee_ID: employee_ID,
+        cost: cost,
+        status: "Proposed",
+        startDate: startDate,
+        endDate: endDate,
+      })
+    );
 
     // --- 1. МЕНЯЕМ СТАТУС ПОЗИЦИИ ---
-    if (pos && pos.status === 'Open') {
-        await UPDATE(Positions).set({ status: 'In review' }).where({ ID: positionId });
+    if (pos.status === 'Open') {
+        await tx.run(
+          UPDATE(Positions).set({ status: 'In review' }).where({ ID: positionId })
+        );
     }
 
     // --- 2. ЯДЕРНЫЙ СБРОС КЭША ПРОЕКТА ---
-    if (pos && pos.project_ID) {
+    if (pos.project_ID) {
         // Пересчитываем статусы проекта (на всякий случай)
         await autoUpdateProjectStatus(pos.project_ID, req); 
         
         // ИСКУССТВЕННО меняем таймстемп проекта. 
         // Это ломает ETag во Fiori и заставляет его перезапросить данные при нажатии "Назад"
-        await UPDATE(Projects)
+        await tx.run(
+          UPDATE(Projects)
             .set({ modifiedAt: new Date().toISOString() })
-            .where({ ID: pos.project_ID });
+            .where({ ID: pos.project_ID })
+        );
     }
 
-    req.info("Кандидат успешно добавлен в позицию!");
+    req.info("Candidate successfully added to the position!");
 
     if (global.io) {
-      global.io.emit('data_updated');
+      req.on('succeeded', () => {
+        global.io.emit('data_updated');
+      });
     }
-    // --- 3. ВОЗВРАЩАЕМ ТОЛЬКО ПРОСТУЮ ПОЗИЦИЮ ---
-    // (SideEffects со слэшами во frontend-аннотациях сами сделают GET-запрос для таблиц)
-    return await cds.tx(req).run(
-        SELECT.one.from(req.target).where({ ID: positionId })
-    );
+    
+    return;
 });
 
   srv.on("addPosition", async (req) => {
@@ -1134,7 +1354,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
     await autoUpdateProjectStatus(proj.ID, req);
 
-    req.info("Позиция успешно добавлена с финансовой картой периодов!");
+    req.info("Position successfully added with monthly finance schedule!");
   });
 
   srv.on("quickEditCandidate", [Candidates, Candidates.drafts], async (req) => {
@@ -1165,7 +1385,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
 
     const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
-    if (!candidate) return req.error(404, "Кандидат не найден.");
+    if (!candidate) return req.error(404, "Candidate not found.");
 
     const posId = candidate.position_ID;
 
@@ -1180,14 +1400,14 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       }
     }
 
-    req.info("Кандидат удален с позиции.");
+    req.info("Candidate removed from the position.");
   });
 
   srv.on("removeCandidate", [Candidates, Candidates.drafts], async (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
 
     const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
-    if (!candidate) return req.error(404, "Кандидат не найден.");
+    if (!candidate) return req.error(404, "Candidate not found.");
 
     const posId = candidate.position_ID;
 
@@ -1200,7 +1420,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       }
     }
 
-    req.info("Кандидат удален с позиции.");
+    req.info("Candidate removed from the position.");
   });
 
   srv.on("quickEditFinance", "PositionMonthlyFinance", async (req) => {
@@ -1328,13 +1548,13 @@ async function executeGoogleSync(projectId, req = null) {
     try {
       parsedUrl = new URL(project.googleSheetLink);
     } catch (e) {
-      throw new Error("Некорректный формат ссылки. Проверьте поле Google Sheet URL.");
+      throw new Error("Invalid URL format. Please check the Google Sheet URL field.");
     }
 
     const match = parsedUrl.pathname.match(/\/d\/([a-zA-Z0-9-_]+)/);
     if (!match) {
       if (!req) await tx.rollback();
-      throw new Error("Не удалось найти ID таблицы в ссылке.");
+      throw new Error("Could not find spreadsheet ID in the URL.");
     }
     const spreadsheetId = match[1];
 
@@ -1349,7 +1569,7 @@ async function executeGoogleSync(projectId, req = null) {
     }
 
     if (!process.env.GOOGLE_CREDENTIALS) {
-      throw new Error("Переменная окружения GOOGLE_CREDENTIALS не задана. Проверьте .env файл.");
+      throw new Error("Environment variable GOOGLE_CREDENTIALS is not set. Check your .env file.");
     }
 
     let auth;
@@ -1360,7 +1580,7 @@ async function executeGoogleSync(projectId, req = null) {
         scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
       });
     } catch (err) {
-      throw new Error("Ошибка парсинга GOOGLE_CREDENTIALS. Убедитесь, что переменная содержит валидный JSON (сжат в одну строку).");
+      throw new Error("Failed to parse GOOGLE_CREDENTIALS. Ensure the variable contains valid JSON (single-line).");
     }
 
     const sheets = google.sheets({ version: 'v4', auth });
@@ -1376,7 +1596,7 @@ async function executeGoogleSync(projectId, req = null) {
           sheetTitle = targetSheet.properties.title;
         }
       } catch (metaErr) {
-        console.warn(`[Sync] Не удалось получить метаданные таба по gid ${targetGid}, используем default '${sheetTitle}'`);
+        console.warn(`[Sync] Could not fetch sheet metadata for gid ${targetGid}, using default '${sheetTitle}'`);
       }
     }
 
@@ -1394,9 +1614,9 @@ async function executeGoogleSync(projectId, req = null) {
         valueRenderOption: 'FORMULA'
       });
     } catch (apiError) {
-      if (apiError.code === 403) throw new Error(`Нет доступа к таблице. Убедитесь, что вы выдали права на чтение (Viewer) сервисному аккаунту.`);
-      if (apiError.code === 404) throw new Error(`Таблица или лист '${sheetTitle}' не найдены.`);
-      throw new Error(`Ошибка API Google Sheets: ${apiError.message}`);
+      if (apiError.code === 403) throw new Error(`No access to the spreadsheet. Ensure you granted read (Viewer) access to the service account.`);
+      if (apiError.code === 404) throw new Error(`Spreadsheet or sheet '${sheetTitle}' not found.`);
+      throw new Error(`Google Sheets API error: ${apiError.message}`);
     }
 
     const rawValues = valuesResp.data.values || [];
@@ -1512,11 +1732,11 @@ async function fetchGoogleSheetData(project, tx) {
   try {
     parsedUrl = new URL(project.googleSheetLink);
   } catch (e) {
-    throw new Error("Некорректный формат ссылки. Проверьте поле Google Sheet URL.");
+    throw new Error("Invalid URL format. Please check the Google Sheet URL field.");
   }
 
   const match = parsedUrl.pathname.match(/\/d\/([a-zA-Z0-9-_]+)/);
-  if (!match) throw new Error("Не удалось найти ID таблицы в ссылке.");
+  if (!match) throw new Error("Could not find spreadsheet ID in the URL.");
   const spreadsheetId = match[1];
 
   let targetGid = null;
@@ -1529,7 +1749,7 @@ async function fetchGoogleSheetData(project, tx) {
   }
 
   if (!process.env.GOOGLE_CREDENTIALS) {
-    throw new Error("Переменная окружения GOOGLE_CREDENTIALS не задана.");
+    throw new Error("Environment variable GOOGLE_CREDENTIALS is not set.");
   }
 
   const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS);
@@ -1550,7 +1770,7 @@ async function fetchGoogleSheetData(project, tx) {
         sheetTitle = targetSheet.properties.title;
       }
     } catch (metaErr) {
-      console.warn(`[Sync] Не удалось получить метаданные таба по gid ${targetGid}, используем default '${sheetTitle}'`);
+      console.warn(`[Sync] Could not fetch sheet metadata for gid ${targetGid}, using default '${sheetTitle}'`);
     }
   }
 

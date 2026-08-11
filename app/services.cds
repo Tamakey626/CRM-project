@@ -326,7 +326,11 @@ annotate service.Projects with actions {
 annotate service.Positions with @(
     Capabilities.DeleteRestrictions : {
         Deletable : true
-    }
+    },
+    UI.DeleteHidden: { $edmJson: { $Or: [
+        { $Eq: [ { $Path: 'isRM' }, true ] },
+        { $Eq: [ { $Path: 'isDeletable' }, false ] }
+    ]}}
 );
 annotate service.Positions with {
     @Common.ValueListWithFixedValues : true
@@ -418,6 +422,20 @@ annotate service.Positions with @(
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.cancelRequest',
             Label : 'Cancel Request',
+            InvocationGrouping: #ChangeSet,
+            @UI.Hidden: project.isRM
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.cancelPosition',
+            Label : 'Cancel Position',
+            InvocationGrouping: #ChangeSet,
+            @UI.Hidden: project.isRM
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.cancelPosition',
+            Label : 'Cancel Position',
             InvocationGrouping: #ChangeSet,
             @UI.Hidden: project.isRM
         }
@@ -908,12 +926,14 @@ annotate service.PositionMonthlyFinance with @(UI.LineItem: [
         @UI.Hidden: position.isRM,
         @HTML5.CssDefaults : {width : '8%'}
     }
-]);
+],
+);
 
 annotate service.PositionMonthlyFinance with @(
     Capabilities.InsertRestrictions: {Insertable: false},
     Capabilities.DeleteRestrictions: {Deletable: false},
     UI.PresentationVariant         : {
+        MaxItems      : 12,
         SortOrder     : [{
             $Type     : 'Common.SortOrderType',
             Property  : month,
@@ -1005,7 +1025,7 @@ annotate service.Projects with actions {
 
 annotate service.Projects with @(UI.DataPoint #Profitability: {
     Value                 : profitCoefficient,
-    Title                 : 'Profitability Coefficient (ROI)',
+    Title                 : 'ROI (Profit / Cost)',
     TargetValue           : 1.00,
     // Benchmark target (100% return)
     CriticalityCalculation: {
@@ -1177,14 +1197,29 @@ annotate service.Positions with actions {
         TargetEntities: [
             'in',
             'in/project'
-        ]
-    });
+        ],
+        TargetProperties: [
+                'in/positionStatus',
+                'in/criticality',
+                'in/isSendRequestEnabled',
+                'in/isCancelRequestEnabled'
+            ]
+        }
+    );
+    
     cancelRequest @(Common.SideEffects: {
         TargetEntities: [
             'in',
             'in/project'
-        ]
-    });
+        ],
+        TargetProperties: [
+                'in/positionStatus',
+                'in/criticality',
+                'in/isSendRequestEnabled',
+                'in/isCancelRequestEnabled'
+            ]
+        }
+    );
 };
 
 annotate service.Projects with @(   
@@ -1215,6 +1250,36 @@ annotate service.Positions with {
     endDate         @(Common.FieldControl: editControl);
 };
 
+
+annotate service.Positions with actions {
+    cancelPosition @(Common.SideEffects: {
+        TargetEntities: [
+            'in/candidates',                 // Обновляет таблицу кандидатов внутри позиции
+            'in/monthlyFinance',             // Обновляет таблицу финансов
+            'in/project',                    // Обновляет шапку проекта
+            'in/project/candidatesList',     // Обновляет кастомную таблицу всех кандидатов в проекте
+            'in/project/positions'           // Обновляет список позиций в проекте
+        ],
+        TargetProperties: [
+            'in/status',
+            'in/criticality',
+            'in/isDeletable',
+            'in/isCancelPositionEnabled',
+            'in/isActionEnabled'
+        ]
+    });
+};
+
+annotate service.Positions with {
+    status @(
+        Core.Computed,
+        Common.FieldControl : #ReadOnly
+    );
+};
+
 annotate service.Candidates with {
-    status @(Common.FieldControl: #ReadOnly);
+    status @(
+        Core.Computed,
+        Common.FieldControl : #ReadOnly
+    );
 };
