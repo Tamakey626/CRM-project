@@ -23,11 +23,11 @@ const ROLE_MAPPING = {
     'CGDO': 'Admin',
     'EXECUTIVE_DIRECTOR': 'Admin',
     'HEAD_OF_IT_INFRASTRUCTURE': 'Admin',
-    'ACCOUNT_MANAGER': 'Observer',
-    'HR_BUSINESS_PARTNER': 'Observer',
-    'HEAD_OF_JAVA': 'Observer',
-    'HEAD_OF_BA': 'Observer',
-    'VP_OF_SALES_EUROPE': 'Observer',
+    'ACCOUNT_MANAGER': 'ResourceManager',
+    'HR_BUSINESS_PARTNER': 'ResourceManager',
+    'HEAD_OF_JAVA': 'ResourceManager',
+    'HEAD_OF_BA': 'ResourceManager',
+    'VP_OF_SALES_EUROPE': 'ResourceManager',
     'PROJECT_MANAGER': 'ProjectManager',
     'DELIVERY_MANAGER': 'ProjectManager',
     'PROJECT_COORDINATOR': 'ProjectManager',
@@ -83,7 +83,6 @@ module.exports = (req, res, next) => {
             if (appRoles.has('ADMIN') || appRoles.has('admin')) appRoles.add('Admin');
             if (appRoles.has('PROJECT_MANAGER')) appRoles.add('ProjectManager');
             if (appRoles.has('RESOURCE_MANAGER')) appRoles.add('ResourceManager');
-            if (appRoles.has('OBSERVER')) appRoles.add('Observer');
 
             // === ИСПРАВЛЕНИЕ №1: Нормализация строки должности из Keycloak ===
             const jobTitle = decoded.jobTitle || decoded.job_title || decoded.title || decoded.jobtitle;
@@ -95,15 +94,30 @@ module.exports = (req, res, next) => {
             }
 
             // === ИСПРАВЛЕНИЕ №2: ФОЛБЕК НА ЛОКАЛЬНУЮ БАЗУ ДАННЫХ ===
-            // Если в токене пусто, проверяем, кем этот человек является в нашей таблице Employees
+            // Проверяем, кем этот человек является в нашей таблице Employees и нет ли у него выданных доступов
             try {
                 if (cds.db) {
                     const dbUser = await cds.db.run(
                         SELECT.one.from('my.hrms.Employees').where({ email: userEmail })
                     );
+
                     if (dbUser) {
+                        // 1. Проверяем базовые флаги в карточке сотрудника
                         if (dbUser.isProjectManager) appRoles.add('ProjectManager');
                         if (dbUser.isResourceManager) appRoles.add('ResourceManager');
+
+                        // 2. ДИНАМИЧЕСКАЯ ВЫДАЧА ПРАВ ПО ТАБЛИЦЕ ДОСТУПОВ
+                        // Если у него еще нет роли RM, проверим, не дали ли ему доступ к конкретным позициям
+                        if (!appRoles.has('ResourceManager')) {
+                            const delegatedAccess = await cds.db.run(
+                                SELECT.one.from('my.hrms.PositionAccesses').where({ employee_ID: dbUser.ID })
+                            );
+
+                            // Если нашлась хоть одна запись - делаем его Ресурсным Менеджером
+                            if (delegatedAccess) {
+                                appRoles.add('ResourceManager');
+                            }
+                        }
                     }
                 }
             } catch (dbErr) {
@@ -136,6 +150,8 @@ module.exports = (req, res, next) => {
                 id: userEmail,
                 roles: finalRoles
             });
+
+            console.log(`Authenticated user: ${userEmail}, Roles: ${finalRoles.join(', ')}`);
 
             next();
         });

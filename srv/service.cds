@@ -9,7 +9,6 @@ type PnLPreview {
 
 @requires: [
     'Admin',
-    'Observer',
     'ProjectManager',
     'ResourceManager'
 ]
@@ -26,10 +25,6 @@ service HRService {
         {
             grant: '*',
             to   : 'Admin'
-        },
-        {
-            grant: 'READ',
-            to   : 'Observer'
         },
         {
             grant: '*',
@@ -141,10 +136,6 @@ service HRService {
         {
             grant: '*',
             to   : 'Admin'
-        },
-        {
-            grant: 'READ',
-            to   : 'Observer'
         },
         {
             grant: '*',
@@ -266,10 +257,6 @@ service HRService {
             to   : 'Admin'
         },
         {
-            grant: 'READ',
-            to   : 'Observer'
-        },
-        {
             grant: '*',
             to   : 'ProjectManager',
             where: 'position.project.ownerEmail = $user'
@@ -299,10 +286,6 @@ service HRService {
         {
             grant: '*',
             to   : 'Admin'
-        },
-        {
-            grant: 'READ',
-            to   : 'Observer'
         },
         {
             grant: '*',
@@ -461,10 +444,6 @@ service HRService {
         {
             grant: '*',
             to   : 'Admin'
-        },
-        {
-            grant: 'READ',
-            to   : 'Observer'
         },
         {
             grant: '*',

@@ -30,15 +30,6 @@ const hrServiceHandler = (srv) => {
   });
 
   // ==========================================
-  // ГЛОБАЛЬНАЯ ЗАЩИТА: Наблюдателям (Observer) запрещены ЛЮБЫЕ действия (Actions)
-  // ==========================================
-  srv.before(["addPosition", "addCandidate", "approve", "rejectCandidate", "quickEditFinance", "sendRequest", "cancelRequest", "quickEditCandidate", "removeCandidate", "startProject", "syncPnL"], async (req) => {
-    if (req.user.is("Observer") && !req.user.is("Admin") && !req.user.is("ProjectManager") && !req.user.is("ResourceManager")) {
-      return req.error(403, "Observers are not allowed to perform actions in the system.");
-    }
-  });
-
-  // ==========================================
   // ПРОВЕРКИ ПРАВ (FIELD-LEVEL SECURITY)
   // ==========================================
     // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
