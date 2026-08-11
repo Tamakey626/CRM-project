@@ -10,7 +10,8 @@ sap.ui.define([
 
     var oDialogController = {
         _oAccessDialog: null,
-        _oProjectContext: null, // <-- ДОБАВЛЕНО: Явное хранение контекста проекта
+        _oProjectContext: null,
+        _oEmpVHDialg: null,
 
         onCancelAccess: function() {
             if (this._oAccessDialog) {
@@ -18,26 +19,62 @@ sap.ui.define([
             }
         },
 
+        onEmployeeValueHelp: function(oEvent) {
+            var oDialog = this._oAccessDialog;
+            
+            if (!this._oEmpVHDialg) {
+                Fragment.load({
+                    id: "empVHFrag",
+                    name: "projectmanager.ext.fragment.EmployeeValueHelp", // путь к новому фрагменту
+                    controller: this
+                }).then(function(oVHDialog) {
+                    this._oEmpVHDialg = oVHDialog;
+                    oDialog.addDependent(oVHDialog); // Привязываем модели
+                    oVHDialog.open();
+                }.bind(this));
+            } else {
+                this._oEmpVHDialg.open();
+            }
+        },
+
+        onEmployeeSearch: function(oEvent) {
+            var sValue = oEvent.getParameter("value");
+            // Поиск по имени
+            var oFilter = new Filter("fullName", FilterOperator.Contains, sValue);
+            var oBinding = oEvent.getSource().getBinding("items");
+            oBinding.filter([oFilter]);
+        },
+
+        onEmployeeConfirm: function(oEvent) {
+            var oSelectedItem = oEvent.getParameter("selectedItem");
+            var oInput = Fragment.byId("giveAccessFrag", "empSelect");
+            
+            if (oSelectedItem) {
+                // Показываем пользователю имя
+                oInput.setValue(oSelectedItem.getTitle());
+                
+                // Сохраняем реальный ID (Integer) в customData инпута
+                var iId = oSelectedItem.getBindingContext().getProperty("ID");
+                oInput.data("employeeId", iId);
+            }
+        },
+
         onGrantAccess: function(oEvent) {
             var oDialog = this._oAccessDialog;
-            var oProjectContext = this._oProjectContext; 
+            var oProjectContext = this._oProjectContext;
             
-            var oEmpSelect = Fragment.byId("giveAccessFrag", "empSelect");
+            var oEmpInput = Fragment.byId("giveAccessFrag", "empSelect");
             var oPosSelect = Fragment.byId("giveAccessFrag", "posSelect");
             
-            // 1. Берем сами физические элементы, а не их текстовые ключи
-            var oSelectedEmpItem = oEmpSelect.getSelectedItem();
+            // Забираем сохраненный ID сотрудника
+            var iEmployeeId = oEmpInput.data("employeeId");
             var aSelectedPosItems = oPosSelect.getSelectedItems();
             
-            if (!oSelectedEmpItem || aSelectedPosItems.length === 0) {
+            if (!iEmployeeId || aSelectedPosItems.length === 0) {
                 MessageToast.show("Please select a valid Employee from the list and at least one Position.");
                 return;
             }
 
-            // 2. Бронебойное извлечение реальных ID напрямую из кэша OData V4
-            // Это гарантирует, что мы получим именно Integer ID того человека, на которого кликнули
-            var iEmployeeId = oSelectedEmpItem.getBindingContext().getProperty("ID");
-            
             var aPositionIds = aSelectedPosItems.map(function(oItem) {
                 return oItem.getBindingContext().getProperty("ID");
             });
@@ -46,15 +83,14 @@ sap.ui.define([
             
             var oModel = oProjectContext.getModel();
             var oActionCtx = oModel.bindContext("HRService.giveAccess(...)", oProjectContext);
-            
-            // Передаем готовый Integer, без parseInt
-            oActionCtx.setParameter("employee_ID", iEmployeeId);
+            oActionCtx.setParameter("employee_ID", parseInt(iEmployeeId, 10));
             oActionCtx.setParameter("position_IDs", aPositionIds);
 
             oActionCtx.execute().then(function () {
                 MessageToast.show("Access granted successfully!");
                 
-                oEmpSelect.setSelectedItem(null);
+                oEmpInput.setValue("");
+                oEmpInput.data("employeeId", null);
                 oPosSelect.setSelectedItems([]);
                 
                 Fragment.byId("giveAccessFrag", "accessTable").getBinding("items").refresh();

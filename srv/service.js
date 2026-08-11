@@ -1164,12 +1164,15 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const tx = cds.tx(req);
     const positionId = req.params[req.params.length - 1].ID;
     const { employee_ID, cost, startDate, endDate } = req.data;
+    
+    const dbPositions = cds.entities('my.hrms').Positions;
+    const dbProjects = cds.entities('my.hrms').Projects;
 
     if (!employee_ID || !cost || cost <= 0) {
       return req.error(400, "Please select an Employee and specify a valid Cost.");
     }
     const pos = await tx.run(
-      SELECT.one.from(Positions)
+      SELECT.one.from(dbPositions)
         .where({ ID: positionId })
         .forUpdate() 
     );
@@ -1198,7 +1201,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     if (pos.project_ID) {
       // Блокируем проект, чтобы безопасно пересчитать бюджет и статусы
       const proj = await tx.run(
-        SELECT.one.from(Projects)
+        SELECT.one.from(dbProjects)
           .where({ ID: pos.project_ID })
           .forUpdate() 
       );
