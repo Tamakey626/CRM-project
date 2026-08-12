@@ -679,6 +679,11 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     req.info("Project started! Good luck, team.");
   });
 
+  srv.on("finishProject", [Projects, Projects.drafts], async (req) => {
+    await UPDATE(req.subject).with({ status: "Finished" });
+    req.info("Project marked as Finished!");
+  });
+
   srv.on("cancelPosition", [Positions, Positions.drafts], async (req) => {
     const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
     if (!posId) return req.error(400, "Position ID is missing");
