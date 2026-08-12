@@ -674,7 +674,8 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
-    await UPDATE(req.subject).with({ status: "Active" });
+    // При старте ставим статус Active и запоминаем, что проект был начат
+    await UPDATE(req.subject).with({ status: "Active", isStarted: true });
     req.info("Project started! Good luck, team.");
   });
 
