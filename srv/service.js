@@ -14,9 +14,12 @@ const hrServiceHandler = (srv) => {
     return req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin");
   };
 
-  // Запуск фоновой синхронизации со справочниками HRM
+  // Запуск фоновой синхронизации со справочниками HRM и других фоновых задач
   cds.once('served', async () => {
-    // Запускаем полную синхронизацию ТОЛЬКО на проде или если явно попросили в .env
+    
+    // ==========================================
+    // 1. ТВОЙ СТАРЫЙ КОД (Синхронизация HRM)
+    // ==========================================
     if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HRM_SYNC === 'true') {
       console.log('--- Starting HRM Sync... ---');
       try {
@@ -27,6 +30,41 @@ const hrServiceHandler = (srv) => {
     } else {
       console.log('--- Local Dev Mode: Skipping heavy HRM Sync. Using mock Employees from CSV ---');
     }
+
+    // ==========================================
+    // 2. НАШ НОВЫЙ КОД (Авто-закрытие проектов)
+    // ==========================================
+    setInterval(async () => {
+      try {
+        console.log('--- Checking for expired projects ---');
+        const tx = cds.tx();
+        // Получаем сегодняшнюю дату в формате YYYY-MM-DD
+        const today = new Date().toISOString().split('T')[0];
+        
+        // Ищем проекты со статусом Active, у которых endDate наступил вчера или раньше
+        const expiredProjects = await tx.run(
+          SELECT.from('my.hrms.Projects')
+            .where({ status: 'Active', endDate: { '<': today } })
+        );
+
+        if (expiredProjects.length > 0) {
+          const ids = expiredProjects.map(p => p.ID);
+          await tx.run(
+            UPDATE('my.hrms.Projects')
+              .set({ status: 'Finished' })
+              .where({ ID: { 'in': ids } })
+          );
+          console.log(`[Auto-Finish] Successfully moved ${expiredProjects.length} projects to Finished status.`);
+          
+          // Обновляем фронтенд по вебсокету
+          if (global.io) global.io.emit('data_updated');
+        }
+        await tx.commit();
+      } catch (err) {
+        console.error('Error in auto-finish cron job:', err);
+      }
+    }, 24 * 60 * 60 * 1000); // Таймер сработает через 24 часа после старта и будет крутиться каждый день
+
   });
 
   // ==========================================
