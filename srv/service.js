@@ -1050,7 +1050,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
       // --- ДОБАВЛЯЕМ ЯДЕРНЫЙ СБРОС КЭША ---
       await tx.run(UPDATE(Projects)
-          .set({ modifiedAt: new Date().toISOStrаing() })
+          .set({ modifiedAt: new Date().toISOString() })
           .where({ ID: projectId }));
       // ------------------------------------
 
