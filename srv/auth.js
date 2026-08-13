@@ -124,23 +124,19 @@ module.exports = (req, res, next) => {
                 console.error("Fallback DB role check error:", dbErr.message);
             }
 
-            // === ХАКИ ДЛЯ РАЗРАБОТКИ ===
-            const HACK_USERS = {
-                'michael.labutin@innowise.com': ['Admin'],
-                'eldar.bruverys@innowise.com': ['Admin'],
-                'uladzislau.pundalau@innowise.com': ['Admin'],
-                'andrei.papou@innowise.com': ['Admin'],
-                'ilya.karaleu@innowise.com': ['Admin'],
-                'ksenia.gvozdeva@innowise.com': ['Admin'],
-                'yahor.senatarau@innowise.com': ['Admin'],
-                'lizaveta.loseva@innowise.com': ['Admin'],
-                'maksim.lebedzeu@innowise.com': ['Admin'],
-                'anton.oparienko@innowise.com': ['Admin'],
-                'liza.bykhankova@innowise.com': ['Admin']
-            };
+            // === ДИНАМИЧЕСКИЕ ПРАВА ИЗ .ENV ===
+            let envHackUsers = {};
+            try {
+                if (process.env.HACK_USERS) {
+                    envHackUsers = JSON.parse(process.env.HACK_USERS);
+                }
+            } catch (e) {
+                console.error("Ошибка парсинга HACK_USERS из .env:", e.message);
+            }
 
-            if (HACK_USERS[userEmail]) {
-                HACK_USERS[userEmail].forEach(role => appRoles.add(role));
+            // Выдаем роли, если пользователь найден в JSON-строке
+            if (envHackUsers[userEmail]) {
+                envHackUsers[userEmail].forEach(role => appRoles.add(role));
             }
 
             const finalRoles = Array.from(appRoles);
