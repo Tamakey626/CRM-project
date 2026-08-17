@@ -17,4 +17,4 @@ jobs:
         run: |
           rsync -a --exclude='.git' ./ /home/adm650/Outsource-calc/
           cd /home/adm650/Outsource-calc
-          docker compose up -d --build app
+          docker compose up -d --build
