@@ -14,9 +14,12 @@ const hrServiceHandler = (srv) => {
     return req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin");
   };
 
-  // Запуск фоновой синхронизации со справочниками HRM
+  // Запуск фоновой синхронизации со справочниками HRM и других фоновых задач
   cds.once('served', async () => {
-    // Запускаем полную синхронизацию ТОЛЬКО на проде или если явно попросили в .env
+    
+    // ==========================================
+    // 1. ТВОЙ СТАРЫЙ КОД (Синхронизация HRM)
+    // ==========================================
     if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HRM_SYNC === 'true') {
       console.log('--- Starting HRM Sync... ---');
       try {
@@ -27,6 +30,41 @@ const hrServiceHandler = (srv) => {
     } else {
       console.log('--- Local Dev Mode: Skipping heavy HRM Sync. Using mock Employees from CSV ---');
     }
+
+    // ==========================================
+    // 2. НАШ НОВЫЙ КОД (Авто-закрытие проектов)
+    // ==========================================
+    setInterval(async () => {
+      try {
+        console.log('--- Checking for expired projects ---');
+        const tx = cds.tx();
+        // Получаем сегодняшнюю дату в формате YYYY-MM-DD
+        const today = new Date().toISOString().split('T')[0];
+        
+        // Ищем проекты со статусом Active, у которых endDate наступил вчера или раньше
+        const expiredProjects = await tx.run(
+          SELECT.from('my.hrms.Projects')
+            .where({ status: 'Active', endDate: { '<': today } })
+        );
+
+        if (expiredProjects.length > 0) {
+          const ids = expiredProjects.map(p => p.ID);
+          await tx.run(
+            UPDATE('my.hrms.Projects')
+              .set({ status: 'Finished' })
+              .where({ ID: { 'in': ids } })
+          );
+          console.log(`[Auto-Finish] Successfully moved ${expiredProjects.length} projects to Finished status.`);
+          
+          // Обновляем фронтенд по вебсокету
+          if (global.io) global.io.emit('data_updated');
+        }
+        await tx.commit();
+      } catch (err) {
+        console.error('Error in auto-finish cron job:', err);
+      }
+    }, 24 * 60 * 60 * 1000); // Таймер сработает через 24 часа после старта и будет крутиться каждый день
+
   });
 
   // ==========================================
@@ -466,13 +504,10 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     if (!project) return;
 
     const allPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
-
-    // --- IMPORTANT: Completely exclude Cancelled positions from calculations ---
     const relevantPositions = allPositions.filter(p => p.status !== 'Cancelled');
 
-    // CHECK: If there are no positions at all OR ALL relevant positions are 'Draft'
+    // Проверка на тотальный Draft (или пустоту)
     const allDrafts = relevantPositions.length > 0 && relevantPositions.every(p => p.status === 'Draft');
-
     if (relevantPositions.length === 0 || allDrafts) {
       if (project.status !== 'Draft') {
         await tx.run(UPDATE(Projects).set({ status: 'Draft' }).where({ ID: projectId }));
@@ -480,54 +515,49 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       return;
     }
 
-    // For staffing calculations, take only positions that are actively in work
+    // Собираем кандидатов для активных позиций
     const activePositions = relevantPositions.filter(p => p.status !== 'Draft');
     const posIds = activePositions.map(p => p.ID);
+    
+    let approvedPosIds = new Set();
+    if (posIds.length > 0) {
+        const approvedCandidates = await tx.run(
+          SELECT.from(Candidates)
+            .columns('position_ID')
+            .where({ position_ID: { in: posIds }, status: 'Approved' })
+        );
+        approvedPosIds = new Set(approvedCandidates.map(c => c.position_ID));
+    }
 
-    // Find approved candidates only for active positions
-    const approvedCandidates = await tx.run(
-      SELECT.from(Candidates)
-        .columns('position_ID')
-        .where({ position_ID: { in: posIds }, status: 'Approved' })
-    );
-
-    const approvedPosIds = new Set(approvedCandidates.map(c => c.position_ID));
-
-    // State flags
     let hasOpen = false;
-    let hasDraft = false;
-    let allFilled = true;
+    let hasFilled = false;
 
-    // Calculate the effective status of each position
-    for (const pos of relevantPositions) {
+    // Считаем флаги ТОЛЬКО по не-Draft позициям
+    for (const pos of activePositions) {
       let effectiveStatus = pos.status;
-
       if (approvedPosIds.has(pos.ID)) {
         effectiveStatus = 'Filled';
       }
 
       if (effectiveStatus === 'Open' || effectiveStatus === 'In review') {
         hasOpen = true;
-        allFilled = false;
-      } else if (effectiveStatus === 'Draft') {
-        hasDraft = true;
-        allFilled = false;
+      } else if (effectiveStatus === 'Filled') {
+        hasFilled = true;
       }
     }
 
-    // Apply logic in strict priority order:
     let newStatus = project.status;
 
+    // Логика приоритетов (Draft уже отсеяли выше)
     if (hasOpen) {
       newStatus = 'OpenStaffing';
-    } else if (hasDraft) {
-      newStatus = 'Draft';
-    } else if (allFilled) {
-      newStatus = (project.status === 'Active') ? 'Active' : 'ClosedStaffing';
+    } else if (hasFilled) {
+      // Если все открытые закрыты, смотрим: стартовал ли проект ранее?
+      newStatus = project.isStarted ? 'Active' : 'ClosedStaffing';
     }
 
-    // Update the status in the database if it changed
-    if (project.status !== newStatus) {
+    // Если статус изменился и это не Finished (Finished меняется только кнопкой или временем)
+    if (project.status !== newStatus && project.status !== 'Finished') {
       await tx.run(UPDATE(Projects).set({ status: newStatus }).where({ ID: projectId }));
     }
   }
@@ -682,8 +712,14 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
-    await UPDATE(req.subject).with({ status: "Active" });
+    // При старте ставим статус Active и запоминаем, что проект был начат
+    await UPDATE(req.subject).with({ status: "Active", isStarted: true });
     req.info("Project started! Good luck, team.");
+  });
+
+  srv.on("finishProject", [Projects, Projects.drafts], async (req) => {
+    await UPDATE(req.subject).with({ status: "Finished" });
+    req.info("Project marked as Finished!");
   });
 
   srv.on("cancelPosition", [Positions, Positions.drafts], async (req) => {
