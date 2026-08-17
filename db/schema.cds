@@ -111,3 +111,8 @@ entity PositionAccesses : managed {
     position     : Association to Positions;
     employee     : Association to Employees;
 }
+
+entity SystemAdmins : managed {
+    key ID       : UUID;
+    employee     : Association to Employees @mandatory;
+}

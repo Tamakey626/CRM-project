@@ -6,7 +6,7 @@ const { parsePnLData } = require('./pnl-parser');
 const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
 
 const hrServiceHandler = (srv) => {
-  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
+  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
     srv.entities;
 
   const checkIsRMOnly = (req) => {
@@ -562,6 +562,31 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   srv.after("DELETE", "Positions", async (data, req) => {
     if (req.context._deletedProjectId) {
       await autoUpdateProjectStatus(req.context._deletedProjectId, req);
+    }
+  });
+
+  // ==========================================
+  // ВАЛИДАЦИЯ АДМИНИСТРАТОРОВ (ЗАЩИТА ОТ ДУБЛИКАТОВ)
+  // ==========================================
+  srv.before("SAVE", "SystemAdmins", async (req) => {
+    const { employee_ID, ID } = req.data;
+    if (!employee_ID) return;
+
+    // Запрашиваем напрямую сущность БД из пространства имен my.hrms
+    const { SystemAdmins: SystemAdminsDB } = cds.entities('my.hrms');
+
+    // Базовая таблица в БД содержит ТОЛЬКО сохраненные активные записи
+    const existing = await SELECT.one.from(SystemAdminsDB).where({
+      employee_ID: employee_ID,
+      ID: { '!=': ID }
+    });
+
+    if (existing) {
+      return req.error(
+        400,
+        "Этот сотрудник уже добавлен в список администраторов.",
+        "in/employee_ID"
+      );
     }
   });
 
