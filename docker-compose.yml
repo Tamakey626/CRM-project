@@ -4,60 +4,43 @@ networks:
   osm-net:
     driver: bridge
 
-volumes:
-  pgdata-dev:
-  pgdata-prod:
-
 services:
-  db-dev:
+  db:
     image: postgres:15-alpine
-    container_name: outsource-staff-manager-dev-db
+    container_name: outsource-staff-manager-db
     restart: unless-stopped
     env_file:
-      - .env.dev
+      - .env
     ports:
       - "5432:5432"
     volumes:
-      - pgdata-dev:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     networks:
       - osm-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
-  app-dev:
+  app:
     build: .
-    container_name: outsource-staff-manager-dev-app
+    container_name: outsource-staff-manager-app
     restart: unless-stopped
     depends_on:
-      - db-dev
+      db:
+        condition: service_healthy
     env_file:
-      - .env.dev # Передает HACK_USERS разработчиков
+      - .env
     environment:
       - NODE_ENV=production
-      - CDS_REQUIRES_DB_CREDENTIALS_HOST=db-dev # Натравливаем на базу dev
-    networks:
-      - osm-net
-
-  db-prod:
-    image: postgres:15-alpine
-    container_name: outsource-staff-manager-prod-db
-    restart: unless-stopped
-    env_file:
-      - .env.prod
-    volumes:
-      - pgdata-prod:/var/lib/postgresql/data
-    networks:
-      - osm-net
-
-  app-prod:
-    build: .
-    container_name: outsource-staff-manager-prod-app
-    restart: unless-stopped
-    depends_on:
-      - db-prod
-    env_file:
-      - .env.prod
-    environment:
-      - NODE_ENV=production
-      - CDS_REQUIRES_DB_CREDENTIALS_HOST=db-prod
+      - CDS_REQUIRES_DB_KIND=postgres
+      - CDS_REQUIRES_DB_CREDENTIALS_HOST=db
+      - CDS_REQUIRES_DB_CREDENTIALS_PORT=5432
+      - CDS_REQUIRES_DB_CREDENTIALS_DATABASE=${POSTGRES_DB}
+      - CDS_REQUIRES_DB_CREDENTIALS_USER=${POSTGRES_USER}
+      - CDS_REQUIRES_DB_CREDENTIALS_PASSWORD=${POSTGRES_PASSWORD}
+      - CDS_REQUIRES_DB_POOL_MAX=100
     networks:
       - osm-net
 
@@ -73,8 +56,7 @@ services:
       - ./certbot/conf:/etc/letsencrypt:ro
       - ./certbot/www:/var/www/certbot:ro
     depends_on:
-      - app-dev
-      - app-prod
+      - app
     networks:
       - osm-net
 
@@ -88,3 +70,6 @@ services:
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
     networks:
       - osm-net
+
+volumes:
+  pgdata:
