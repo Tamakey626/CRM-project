@@ -9,7 +9,6 @@ type PnLPreview {
 
 @requires: [
     'Admin',
-    'Observer',
     'ProjectManager',
     'ResourceManager'
 ]
@@ -28,10 +27,6 @@ service HRService {
             to   : 'Admin'
         },
         {
-            grant: 'READ',
-            to   : 'Observer'
-        },
-        {
             grant: '*',
             to   : 'ProjectManager',
             where: 'ownerEmail = $user'
@@ -47,23 +42,17 @@ service HRService {
             *,
             virtual null as positionStatus : String,
             case
-                when status = 'Draft'
-                     then 0
-                when status = 'OpenStaffing'
-                     then 2
-                when status = 'ClosedStaffing'
-                     then 3
-                when status = 'Active'
-                     then 3
+                when status = 'Draft' then 0
+                when status = 'OpenStaffing' then 2
+                when status = 'ClosedStaffing' then 3
+                when status = 'Active' then 3
+                when status = 'Finished' then 5 
                 else 1
-            end as criticality           : Integer,
-            (
-                   status = 'Draft'
-                or status = 'OpenStaffing'
-            )   as isSendRequestEnabled  : Boolean,
-            (
-                status = 'ClosedStaffing'
-            )   as isStartProjectEnabled : Boolean,
+            end as criticality : Integer,
+            
+            (status = 'Draft' or status = 'OpenStaffing') as isSendRequestEnabled : Boolean,
+            (status = 'ClosedStaffing' or status = 'Finished') as isStartProjectEnabled : Boolean,
+            (status = 'Active') as isFinishProjectEnabled : Boolean,
             cast(
                 case
                     when googleSheetLink is not null
@@ -86,6 +75,10 @@ service HRService {
             @Core.OperationAvailable        : in.isStartProjectEnabled
             @cds.odata.bindingparameter.name: 'in'
             action startProject();
+
+            @Core.OperationAvailable        : in.isFinishProjectEnabled
+            @cds.odata.bindingparameter.name: 'in'
+            action finishProject();
 
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
@@ -141,10 +134,6 @@ service HRService {
         {
             grant: '*',
             to   : 'Admin'
-        },
-        {
-            grant: 'READ',
-            to   : 'Observer'
         },
         {
             grant: '*',
@@ -266,10 +255,6 @@ service HRService {
             to   : 'Admin'
         },
         {
-            grant: 'READ',
-            to   : 'Observer'
-        },
-        {
             grant: '*',
             to   : 'ProjectManager',
             where: 'position.project.ownerEmail = $user'
@@ -299,10 +284,6 @@ service HRService {
         {
             grant: '*',
             to   : 'Admin'
-        },
-        {
-            grant: 'READ',
-            to   : 'Observer'
         },
         {
             grant: '*',
@@ -461,10 +442,6 @@ service HRService {
         {
             grant: '*',
             to   : 'Admin'
-        },
-        {
-            grant: 'READ',
-            to   : 'Observer'
         },
         {
             grant: '*',
