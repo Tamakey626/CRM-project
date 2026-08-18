@@ -572,10 +572,19 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const { employee_ID, ID } = req.data;
     if (!employee_ID) return;
 
-    // Запрашиваем напрямую сущность БД из пространства имен my.hrms
-    const { SystemAdmins: SystemAdminsDB } = cds.entities('my.hrms');
+    const { SystemAdmins: SystemAdminsDB, Employees } = cds.entities('my.hrms');
 
-    // Базовая таблица в БД содержит ТОЛЬКО сохраненные активные записи
+    // 1. Проверяем, не является ли он уже администратором в самой таблице Employees
+    const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
+    if (emp && emp.isAdmin) {
+      return req.error(
+        400,
+        "Этот сотрудник уже обладает правами администратора по умолчанию (из HRM).",
+        "in/employee_ID"
+      );
+    }
+
+    // 2. Проверяем дубликаты в реестре SystemAdmins
     const existing = await SELECT.one.from(SystemAdminsDB).where({
       employee_ID: employee_ID,
       ID: { '!=': ID }

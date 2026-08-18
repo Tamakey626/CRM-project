@@ -155,24 +155,45 @@
         };
 
         // 5. ЗАПУСК ИНТЕРФЕЙСА FIORI
-        function launchFiori(email) {
+        async function launchFiori(email) {
             document.getElementById('custom-login-overlay').style.display = 'none';
 
             let isAdmin = false;
-                if (currentAuthType === 'TECH') {
-                    isAdmin = true;
-                } else if (keycloak && keycloak.tokenParsed) {
-                    let appRoles = keycloak.tokenParsed.realm_access?.roles || [];
-                    if (appRoles.includes('ADMIN') || appRoles.includes('admin')) {
-                        isAdmin = true;
-                    }
-                };
 
-                if (!isAdmin) {
-                    var style = document.createElement('style');
-                    style.innerHTML = 'a[href="#adminmanager-display"] { display: none !important; }';
-                    document.head.appendChild(style);
-                };
+            // 1. Проверка тех-пользователя
+            if (currentAuthType === 'TECH') {
+                isAdmin = true;
+            } 
+            // 2. Проверка ролей в Keycloak
+            else if (keycloak && keycloak.tokenParsed) {
+                let appRoles = keycloak.tokenParsed.realm_access?.roles || [];
+                if (appRoles.includes('ADMIN') || appRoles.includes('admin')) {
+                    isAdmin = true;
+                }
+            }
+
+            // 3. Если в Keycloak роли нет — проверяем реестр SystemAdmins через CAP
+            if (!isAdmin) {
+                try {
+                    const checkAdminRes = await window.fetch('/odata/v4/hr/SystemAdmins?$top=0');
+                    isAdmin = checkAdminRes.ok;
+                } catch (e) {
+                    isAdmin = false;
+                }
+            }
+
+            // 4. Скрытие ТОЛЬКО плитки администрирования (без затрагивания соседних элементов)
+            if (!isAdmin) {
+                var style = document.createElement('style');
+                style.innerHTML = `
+                    .sapUshellTile:has(a[href*="adminmanager-display"]),
+                    .sapUshellTileWrapper:has(a[href*="adminmanager-display"]),
+                    .sapUshellGenericTile:has(a[href*="adminmanager-display"]) {
+                        display: none !important;
+                    }
+                `;
+                document.head.appendChild(style);
+            }
 
             sap.ui.getCore().attachInit(function() {
                 sap.ushell.Container.getServiceAsync("UserInfo").then(function(UserInfoService) {
