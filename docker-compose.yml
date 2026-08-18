@@ -22,7 +22,7 @@ services:
     networks:
       - osm-net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -41,10 +41,12 @@ services:
       - CDS_REQUIRES_DB_KIND=postgres
       - CDS_REQUIRES_DB_CREDENTIALS_HOST=db-dev
       - CDS_REQUIRES_DB_CREDENTIALS_PORT=5432
-      - CDS_REQUIRES_DB_CREDENTIALS_DATABASE=${POSTGRES_DB}
-      - CDS_REQUIRES_DB_CREDENTIALS_USER=${POSTGRES_USER}
-      - CDS_REQUIRES_DB_CREDENTIALS_PASSWORD=${POSTGRES_PASSWORD}
       - CDS_REQUIRES_DB_POOL_MAX=100
+    command: >
+      sh -c "export CDS_REQUIRES_DB_CREDENTIALS_DATABASE=$$POSTGRES_DB &&
+      export CDS_REQUIRES_DB_CREDENTIALS_USER=$$POSTGRES_USER &&
+      export CDS_REQUIRES_DB_CREDENTIALS_PASSWORD=$$POSTGRES_PASSWORD &&
+      npm run start"
     networks:
       - osm-net
 
@@ -59,7 +61,7 @@ services:
     networks:
       - osm-net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -78,10 +80,12 @@ services:
       - CDS_REQUIRES_DB_KIND=postgres
       - CDS_REQUIRES_DB_CREDENTIALS_HOST=db-prod
       - CDS_REQUIRES_DB_CREDENTIALS_PORT=5432
-      - CDS_REQUIRES_DB_CREDENTIALS_DATABASE=${POSTGRES_DB}
-      - CDS_REQUIRES_DB_CREDENTIALS_USER=${POSTGRES_USER}
-      - CDS_REQUIRES_DB_CREDENTIALS_PASSWORD=${POSTGRES_PASSWORD}
       - CDS_REQUIRES_DB_POOL_MAX=100
+    command: >
+      sh -c "export CDS_REQUIRES_DB_CREDENTIALS_DATABASE=$$POSTGRES_DB &&
+      export CDS_REQUIRES_DB_CREDENTIALS_USER=$$POSTGRES_USER &&
+      export CDS_REQUIRES_DB_CREDENTIALS_PASSWORD=$$POSTGRES_PASSWORD &&
+      npm run start"
     networks:
       - osm-net
       
