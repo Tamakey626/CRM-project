@@ -3,7 +3,13 @@ const { google } = require('googleapis');
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
 const { parsePnLData } = require('./pnl-parser');
-const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
+const { 
+    sendGroupedEmailNotification, 
+    sendProjectChatNotification,
+    sendCandidateAddedNotification,
+    sendCandidateApprovedNotification,
+    sendCandidateRejectedNotification
+} = require('./notifications');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
@@ -637,11 +643,12 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
         // 2. Ключ группировки: email RM + ID проекта
         const key = `${pos.responsible}|${proj.ID}`;
-
+        const rmEmp = await SELECT.one.from(Employees).where({ email: pos.responsible });
         if (!req.context._emailQueue.has(key)) {
           // Если для этого RM еще нет корзины, создаем её
           req.context._emailQueue.set(key, {
             rmEmail: pos.responsible,
+            rmGoogleId: rmEmp ? rmEmp.googleId : null,
             project: proj,
             positions: []
           });
@@ -673,6 +680,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
               }
               chatProjects.get(group.project.ID).rmGroups.push({
                 rmEmail: group.rmEmail,
+                rmGoogleId: group.rmGoogleId,
                 positions: group.positions
               });
             }
@@ -943,12 +951,12 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
   srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
     const candidateId = req.params[req.params.length - 1].ID;
-    const tx = cds.tx(req); // Создаем единый контекст транзакции
+    const tx = cds.tx(req);
 
-    const candidate = await tx.run(SELECT.one.from(req.target).columns("position_ID").where({ ID: candidateId }));
+    // FIX: Include employee_ID in the query
+    const candidate = await tx.run(SELECT.one.from(req.target).columns("position_ID", "employee_ID").where({ ID: candidateId }));
     if (!candidate) return req.error(404, "Candidate not found");
 
-    // Ищем ID проекта
     let projectId = null;
     if (candidate.position_ID) {
       const PosEntity = req.target.name.includes('drafts') ? Positions.drafts : Positions;
@@ -961,7 +969,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       return req.error(400, "This position is already filled with 2 candidates.");
     }
 
-    // Обновляем статус кандидата строго через tx.run
     await tx.run(UPDATE(req.target).set({ status: "Approved" }).where({ ID: candidateId }));
 
     await UPDATE(Positions)
@@ -969,17 +976,32 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       .where({ ID: candidate.position_ID });
 
     if (projectId) {
+      const proj = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
+      const pos = await tx.run(SELECT.one.from(Positions).where({ ID: candidate.position_ID }));
       await autoUpdateProjectStatus(projectId, req); 
+      const emp = await tx.run(SELECT.one.from(Employees).where({ ID: candidate.employee_ID }));
+
+      if (proj && pos && emp) {
+        const rmEmp = await tx.run(SELECT.one.from(Employees).where({ email: pos.responsible }));
+        const pmEmp = await tx.run(SELECT.one.from(Employees).where({ email: proj.ownerEmail }));
+        sendCandidateApprovedNotification(
+          pos.responsible, 
+          proj.ownerEmail, 
+          emp, 
+          pos, 
+          proj,
+          rmEmp ? rmEmp.googleId : null,
+          pmEmp ? pmEmp.googleId : null
+        ).catch(console.error);
+      }
       
-      // --- ДОБАВЛЯЕМ ЯДЕРНЫЙ СБРОС КЭША ---
       await tx.run(UPDATE(Projects)
           .set({ modifiedAt: new Date().toISOString() })
           .where({ ID: projectId }));
-      // ------------------------------------
 
       req.info("Candidate approved successfully.");
       if (global.io) {
-      global.io.emit('data_updated');
+        global.io.emit('data_updated');
       }
       return await tx.run(SELECT.one.from(req.target).where({ ID: candidateId }));
     }
@@ -994,10 +1016,10 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       return req.error(400, "A rejection reason is required.");
     }
 
-    const tx = cds.tx(req); // Создаем единый контекст транзакции
+    const tx = cds.tx(req);
 
-    // Ищем кандидата с учетом черновиков (drafts)
-    const candidate = await tx.run(SELECT.one.from(req.target).columns("position_ID").where({ ID: candidateId }));
+    // FIX: Include employee_ID in the query
+    const candidate = await tx.run(SELECT.one.from(req.target).columns("position_ID", "employee_ID").where({ ID: candidateId }));
     let projectId = null;
 
     if (candidate && candidate.position_ID) {
@@ -1006,26 +1028,38 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       if (pos) projectId = pos.project_ID;
     }
 
-    // Обновляем статус кандидата строго через tx.run
     await tx.run(UPDATE(req.target)
       .set({ status: "Rejected", rejectReason: reason })
       .where({ ID: candidateId })
     );
 
-    // Проверяем и откатываем статус позиции (из ветки main)
     if (candidate && candidate.position_ID) {
       await checkAndRevertPositionStatus(candidate.position_ID, tx);
+
+      const pos = await tx.run(SELECT.one.from(Positions).where({ ID: candidate.position_ID }));
+      const proj = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
+      const emp = await tx.run(SELECT.one.from(Employees).where({ ID: candidate.employee_ID }));
+
+      if (pos && proj && emp) {
+        const rmEmp = await tx.run(SELECT.one.from(Employees).where({ email: pos.responsible }));
+        const pmEmp = await tx.run(SELECT.one.from(Employees).where({ email: proj.ownerEmail }));
+        sendCandidateRejectedNotification(
+          pos.responsible,
+          reason,
+          emp,
+          pos,
+          proj,
+          rmEmp ? rmEmp.googleId : null
+        ).catch(console.error);
+      }
     }
 
-    // Запускаем пересчет проекта (из ветки feature)
     if (projectId) {
       await autoUpdateProjectStatus(projectId, req);
 
-      // --- ДОБАВЛЯЕМ ЯДЕРНЫЙ СБРОС КЭША ---
       await tx.run(UPDATE(Projects)
           .set({ modifiedAt: new Date().toISOString() })
           .where({ ID: projectId }));
-      // ------------------------------------
 
       return await tx.run(SELECT.one.from(req.target).where({ ID: candidateId }));
     }
@@ -1280,18 +1314,29 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
 
     // --- 2. ЯДЕРНЫЙ СБРОС КЭША ПРОЕКТА ---
-    if (pos.project_ID) {
-        // Пересчитываем статусы проекта (на всякий случай)
-        await autoUpdateProjectStatus(pos.project_ID, req); 
-        
-        // ИСКУССТВЕННО меняем таймстемп проекта. 
-        // Это ломает ETag во Fiori и заставляет его перезапросить данные при нажатии "Назад"
-        await tx.run(
-          UPDATE(Projects)
-            .set({ modifiedAt: new Date().toISOString() })
-            .where({ ID: pos.project_ID })
-        );
+
+    if (pos && pos.project_ID) {
+    const proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
+    const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
+    
+    // Ensure we fetch the full position object including the title!
+    const fullPos = await SELECT.one.from(Positions).where({ ID: pos.ID });
+
+    if (proj && emp && fullPos) {
+        const pmEmp = await SELECT.one.from(Employees).where({ email: proj.ownerEmail });
+        const pmGoogleId = pmEmp ? pmEmp.googleId : null;
+
+        sendCandidateAddedNotification(proj.ownerEmail, emp, fullPos, proj, pmGoogleId).catch(console.error);
     }
+
+    await autoUpdateProjectStatus(pos.project_ID, req); 
+    
+    await tx.run(
+        UPDATE(Projects)
+        .set({ modifiedAt: new Date().toISOString() })
+        .where({ ID: pos.project_ID })
+    );
+};
 
     req.info("Candidate successfully added to the position!");
 
