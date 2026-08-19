@@ -117,6 +117,11 @@ annotate service.Projects with @(
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.startProject',
             Label : 'Start Project'
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.finishProject',
+            Label : 'Finish Project'
         }
     ],
 
@@ -134,8 +139,19 @@ annotate service.Projects with @(
             Action: 'HRService.startProject',
             Label : 'Start Project',
             @UI.Hidden: {$edmJson: {$Or: [
-                {$Eq: [{$Path: 'isRM'}, true]}, // Исправлено
-                {$Eq: [{$Path: 'IsActiveEntity'}, false]}
+                {$Eq: [{$Path: 'isRM'}, true]}, 
+                {$Eq: [{$Path: 'IsActiveEntity'}, false]},
+                {$Eq: [{$Path: 'status'}, 'Active']} // Прячем Start, если уже Active
+            ]}}
+        },
+        {
+            $Type : 'UI.DataFieldForAction',
+            Action: 'HRService.finishProject',
+            Label : 'Finish Project',
+            @UI.Hidden: {$edmJson: {$Or: [
+                {$Eq: [{$Path: 'isRM'}, true]}, 
+                {$Eq: [{$Path: 'IsActiveEntity'}, false]},
+                {$Ne: [{$Path: 'status'}, 'Active']} // Прячем Finish, если НЕ Active
             ]}}
         },
         {
@@ -305,8 +321,18 @@ annotate service.Projects with actions {
     startProject @(Common.SideEffects: {TargetProperties: [
         'in/status',
         'in/criticality',
-        'in/isStartProjectEnabled'
+        'in/isStartProjectEnabled',
+        'in/isFinishProjectEnabled' // Добавили, чтобы переключать кнопки
     ]});
+
+    // --- ДОБАВЛЯЕМ СЮДА ---
+    finishProject @(Common.SideEffects: {TargetProperties: [
+        'in/status',
+        'in/criticality',
+        'in/isStartProjectEnabled',
+        'in/isFinishProjectEnabled'
+    ]});
+    // ----------------------
 
     syncPnL      @(Common.SideEffects: {
         TargetEntities  : [

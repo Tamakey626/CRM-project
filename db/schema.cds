@@ -10,7 +10,8 @@ entity Projects : managed {
     duration        : Integer;
     startDate       : Date @title : 'Start Date';
     endDate         : Date @title : 'End Date';
-    status          : String enum { Draft; OpenStaffing; ClosedStaffing; Active } default 'Draft';
+    status          : String enum { Draft; OpenStaffing; ClosedStaffing; Active; Finished } default 'Draft';
+    isStarted       : Boolean default false;
     googleSheetLink : String @title : 'Google Sheet URL' @assert.format: '^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9-_]+.*$';   
     googleChatWebhook : String(500) @title : 'Google Chat Webhook' @mandatory;
     isAutoParser    : Boolean default true @title : 'Automatic Parser';
