@@ -186,6 +186,7 @@ async function syncEmployees() {
     await saveGrades(gradesMap);
     await saveToDataBase(allEmployees, officeMap, jobTitlesMap, gradesMap, departmentsSet);
     await saveDepartments(departmentsSet);
+    await initDepartmentStakeholders(departmentsSet);
 
     console.log(`[HRM Sync] Finished successfully!`);
   } catch (error) {
@@ -336,6 +337,36 @@ async function saveGrades(gradesMap) {
   } catch (error) {
     await tx.rollback();
     console.error('HRM Sync grades ERROR: ', error);
+  }
+}
+
+async function initDepartmentStakeholders(departmentsSet) {
+  const db = await cds.connect.to("db");
+  const { DepartmentStakeholders } = db.entities("my.hrms");
+
+  const uniqueDepts = [...departmentsSet].filter(Boolean);
+  if (uniqueDepts.length === 0) return;
+
+  const tx = db.tx();
+  try {
+    const existingConfigs = await tx.run(SELECT.from(DepartmentStakeholders).columns('department'));
+    const existingDeptNames = existingConfigs.map(c => c.department);
+    const newDepts = uniqueDepts.filter(d => !existingDeptNames.includes(d));
+
+    if (newDepts.length > 0) {
+      const entries = newDepts.map(deptName => ({
+        department: deptName,
+        rmEmail: ""
+      }));
+
+      await tx.run(INSERT.into(DepartmentStakeholders).entries(entries));
+      console.log(`[HRM Sync] ${entries.length} new department stakeholder configs initialized.`);
+    }
+
+    await tx.commit();
+  } catch (error) {
+    await tx.rollback();
+    console.error('HRM Sync initDepartmentStakeholders ERROR: ', error);
   }
 }
 
