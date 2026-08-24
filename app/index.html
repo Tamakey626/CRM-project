@@ -24,6 +24,13 @@
                     additionalInformation: "SAPUI5.Component=accessmanager",
                     applicationType: "URL",
                     url: "/accessmanager/webapp/"
+                },
+                "adminmanager-display": {
+                    title: "Manage System Admins",
+                    description: "System Administrators",
+                    additionalInformation: "SAPUI5.Component=adminmanager",
+                    applicationType: "URL",
+                    url: "/adminmanager/webapp/"
                 }
             }
         };
@@ -159,7 +166,7 @@
         };
 
         // 5. ЗАПУСК ИНТЕРФЕЙСА FIORI
-        function launchFiori(email) {
+        async function launchFiori(email) {
             document.getElementById('custom-login-overlay').style.display = 'none';
 
             let isAdmin = false;
@@ -176,13 +183,26 @@
                 }
             }
 
-            // 3. Скрытие ТОЛЬКО плитки Access Management для не-админов
+            // 3. Если в Keycloak роли нет — проверяем реестр SystemAdmins через CAP
+            if (!isAdmin) {
+                try {
+                    const checkAdminRes = await window.fetch('/odata/v4/hr/SystemAdmins?$top=0');
+                    isAdmin = checkAdminRes.ok;
+                } catch (e) {
+                    isAdmin = false;
+                }
+            }
+
+            // 4. Скрытие плиток Access Management и администрирования для не-админов
             if (!isAdmin) {
                 var style = document.createElement('style');
                 style.innerHTML = `
                     .sapUshellTile:has(a[href*="accessmanager-display"]),
                     .sapUshellTileWrapper:has(a[href*="accessmanager-display"]),
-                    .sapUshellGenericTile:has(a[href*="accessmanager-display"]) {
+                    .sapUshellGenericTile:has(a[href*="accessmanager-display"]),
+                    .sapUshellTile:has(a[href*="adminmanager-display"]),
+                    .sapUshellTileWrapper:has(a[href*="adminmanager-display"]),
+                    .sapUshellGenericTile:has(a[href*="adminmanager-display"]) {
                         display: none !important;
                     }
                 `;

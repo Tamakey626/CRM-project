@@ -97,23 +97,32 @@ module.exports = (req, res, next) => {
             // Проверяем, кем этот человек является в нашей таблице Employees и нет ли у него выданных доступов
             try {
                 if (cds.db) {
+                    // Сначала находим сотрудника в БД по email
                     const dbUser = await cds.db.run(
                         SELECT.one.from('my.hrms.Employees').where({ email: userEmail })
                     );
 
                     if (dbUser) {
-                        // 1. Проверяем базовые флаги в карточке сотрудника
+                        // Проверяем, назначен ли он Админом через SystemAdmins
+                        const manualAdmin = await cds.db.run(
+                            SELECT.one.from('my.hrms.SystemAdmins').where({ employee_ID: dbUser.ID })
+                        );
+
+                        if (manualAdmin) {
+                            appRoles.add('Admin');
+                        }
+                        // ------------------------------------------------------------------------
+
+                        // Проверяем базовые флаги в карточке
                         if (dbUser.isProjectManager) appRoles.add('ProjectManager');
                         if (dbUser.isResourceManager) appRoles.add('ResourceManager');
 
-                        // 2. ДИНАМИЧЕСКАЯ ВЫДАЧА ПРАВ ПО ТАБЛИЦЕ ДОСТУПОВ
-                        // Если у него еще нет роли RM, проверим, не дали ли ему доступ к конкретным позициям
+                        // Проверяем динамические доступы RM
                         if (!appRoles.has('ResourceManager')) {
                             const delegatedAccess = await cds.db.run(
                                 SELECT.one.from('my.hrms.PositionAccesses').where({ employee_ID: dbUser.ID })
                             );
 
-                            // Если нашлась хоть одна запись - делаем его Ресурсным Менеджером
                             if (delegatedAccess) {
                                 appRoles.add('ResourceManager');
                             }

@@ -131,4 +131,8 @@ entity StakeholdersList : managed {
     key ID : UUID;
     parent : Association to DepartmentStakeholders;
     email : String;
+
+entity SystemAdmins : managed {
+    key ID       : UUID;
+    employee     : Association to Employees @mandatory;
 }

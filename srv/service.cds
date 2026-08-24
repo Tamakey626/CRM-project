@@ -31,6 +31,91 @@ service HRService {
         {
             grant: '*',
             to   : 'Admin'
+        }
+    ]
+    @UI.HeaderInfo: {
+        TypeName: 'System Administrator',
+        TypeNamePlural: 'System Administrators',
+        Title: { Value: employee.lastName },
+        Description: { Value: employee.firstName }
+    }
+    @UI.LineItem: [
+        { $Type: 'UI.DataField', Value: employee.firstName, Label: 'First Name' },
+        { $Type: 'UI.DataField', Value: employee.lastName, Label: 'Last Name' },
+        { $Type: 'UI.DataField', Value: employee.email, Label: 'Email' },
+        { $Type: 'UI.DataField', Value: employee.department, Label: 'Department' },
+        { $Type: 'UI.DataField', Value: createdBy },
+        { $Type: 'UI.DataField', Value: createdAt }
+    ]
+    @UI.Facets: [
+        {
+            $Type: 'UI.ReferenceFacet',
+            Label: 'Employee Details',
+            Target: '@UI.FieldGroup#EmployeeDetails'
+        },
+        {
+            $Type: 'UI.ReferenceFacet',
+            Label: 'Administrative Info',
+            Target: '@UI.FieldGroup#AuditDetails'
+        }
+    ]
+    @UI.FieldGroup #EmployeeDetails: {
+        Data: [
+            { $Type: 'UI.DataField', Value: employee_ID, Label: 'Employee / Email' },
+            { $Type: 'UI.DataField', Value: employee.department, Label: 'Department' },
+            { $Type: 'UI.DataField', Value: employee.location, Label: 'Location' },
+            { $Type: 'UI.DataField', Value: employee.grade, Label: 'Grade' }
+        ]
+    }
+    @UI.FieldGroup #AuditDetails: {
+        Data: [
+            { $Type: 'UI.DataField', Value: createdBy },
+            { $Type: 'UI.DataField', Value: createdAt }
+        ]
+    }
+    entity SystemAdmins as projection on my.SystemAdmins {
+        *,
+        employee : redirected to Employees
+    };
+
+    annotate SystemAdmins with {
+        employee @(
+            title: 'Employee / Email',
+            Common.Text: employee.email,
+            Common.TextArrangement: #TextOnly,
+            Common.ValueList: {
+                Label: 'Select Employee',
+                CollectionPath: 'Employees',
+                Parameters: [
+                    {
+                        $Type: 'Common.ValueListParameterInOut',
+                        LocalDataProperty: employee_ID,
+                        ValueListProperty: 'ID'
+                    },
+                    {
+                        $Type: 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'email'
+                    },
+                    {
+                        $Type: 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'department'
+                    }
+                ]
+            }
+        );
+    };
+
+    annotate HRService.Employees with {
+        ID         @title: 'Full Name';
+        email      @title: 'Email';
+        department @title: 'Department';
+    };
+
+    @odata.draft.enabled
+    @restrict: [
+        {
+            grant: '*',
+            to   : 'Admin'
         },
         {
             grant: '*',
