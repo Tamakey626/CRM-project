@@ -45,18 +45,22 @@ const ROLE_MAPPING = {
 module.exports = (req, res, next) => {
     const authHeader = req.headers.authorization;
 
-    // === БЕЗ ТОКЕНА ===
-    if (!authHeader) {
-        req.user = new cds.User({ id: 'local-dev', roles: ['Admin', 'ProjectManager', 'ResourceManager'] });
-        return next();
-    }
-
     // === ТЕХНИЧЕСКИЕ ПОЛЬЗОВАТЕЛИ (TechBearer) ===
     if (authHeader.startsWith("TechBearer ")) {
         const token = authHeader.split(' ')[1];
         try {
             const decoded = jwt.verify(token, process.env.TECH_JWT_SECRET);
-            const roles = decoded.role === 'PM' ? ['ProjectManager'] : ['ResourceManager'];
+            
+            let roles = [];
+            if (decoded.role === 'Admin') {
+                roles = ['Admin'];
+            } else if (decoded.role === 'PM' && decoded.email === process.env.TECH_PM_USER) {
+                roles = ['ProjectManager'];
+            } else if (decoded.role === 'RM' && decoded.email === process.env.TECH_RM_USER) {
+                roles = ['ResourceManager'];
+            } else {
+                roles = [];
+            }
 
             req.user = new cds.User({ id: decoded.email, roles: roles });
             return next();

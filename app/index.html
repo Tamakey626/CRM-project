@@ -144,7 +144,17 @@
             }
 
             options.headers = headersList;
-            return origFetch.call(this, resource, options);
+            
+            const response = await origFetch.call(this, resource, options);
+            
+            // Если бэкенд ответил 401 (Токен невалиден / просрочен) - сбрасываем сессию
+            if (response.status === 401) {
+                console.warn("Получен 401 Unauthorized. Сброс сессии...");
+                sessionStorage.clear();
+                window.location.reload();
+            }
+            
+            return response;
         };
 
         // 4. ПЕРЕХВАТЧИК XHR (Критически важно для Fiori OData V4)
@@ -162,6 +172,16 @@
             } else if (currentAuthType === 'KEYCLOAK' && keycloak.token) {
                 this.setRequestHeader('Authorization', 'Bearer ' + keycloak.token);
             }
+            
+            // Слушаем ответ сервера
+            this.addEventListener('load', function() {
+                if (this.status === 401) {
+                    console.warn("XHR получил 401 Unauthorized. Сброс сессии...");
+                    sessionStorage.clear();
+                    window.location.reload();
+                }
+            });
+
             origSend.apply(this, arguments);
         };
 
@@ -171,26 +191,15 @@
 
             let isAdmin = false;
 
-            // 1. Проверка тех-пользователя
-            if (currentAuthType === 'TECH') {
-                isAdmin = true;
-            } 
-            // 2. Проверка ролей в Keycloak
-            else if (keycloak && keycloak.tokenParsed) {
-                let appRoles = keycloak.tokenParsed.realm_access?.roles || [];
-                if (appRoles.includes('ADMIN') || appRoles.includes('admin')) {
-                    isAdmin = true;
+            try {
+                const res = await window.fetch('/odata/v4/hr/getUserInfo()');
+                if (res.ok) {
+                    const data = await res.json();
+                    const info = data.value || data;
+                    isAdmin = !!info.isAdmin;
                 }
-            }
-
-            // 3. Если в Keycloak роли нет — проверяем реестр SystemAdmins через CAP
-            if (!isAdmin) {
-                try {
-                    const checkAdminRes = await window.fetch('/odata/v4/hr/SystemAdmins?$top=0');
-                    isAdmin = checkAdminRes.ok;
-                } catch (e) {
-                    isAdmin = false;
-                }
+            } catch (e) {
+                isAdmin = false;
             }
 
             // 4. Скрытие плиток Access Management и администрирования для не-админов
