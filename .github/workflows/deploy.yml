@@ -1,9 +1,17 @@
 name: Deploy to Production
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
+    inputs:
+      target_env:
+        description: 'Where to deploy? (Choose an environment)'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - prod
+          - dev & prod
 
 jobs:
   deploy:
@@ -13,8 +21,18 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Build and Restart
+      - name: Sync Files to Server
         run: |
           rsync -a --exclude='.git' ./ /home/adm650/Outsource-calc/
+
+      - name: 🛠 Build and Deploy DEV
+        if: ${{ github.event.inputs.target_env == 'dev' || github.event.inputs.target_env == 'both' }}
+        run: |
           cd /home/adm650/Outsource-calc
-          docker compose up -d --build
+          docker compose up -d --build app-dev
+
+      - name: 🚀 Build and Deploy PROD
+        if: ${{ github.event.inputs.target_env == 'prod' || github.event.inputs.target_env == 'both' }}
+        run: |
+          cd /home/adm650/Outsource-calc
+          docker compose up -d --build app-prod
