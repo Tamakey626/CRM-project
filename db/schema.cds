@@ -32,6 +32,7 @@ entity ProjectStatuses {
 entity Positions : managed {
     key ID          : UUID;
     title           : String;
+    departmentConfig : Association to DepartmentStakeholders;
     tasks        : LargeString @UI.MultiLineText: true;
     requirements : LargeString @UI.MultiLineText: true;
     notes        : LargeString @UI.MultiLineText: true;
@@ -112,6 +113,24 @@ entity PositionAccesses : managed {
     position     : Association to Positions;
     employee     : Association to Employees;
 }
+
+entity PositionDepartments : managed {
+    key ID : UUID;
+    positionTitle : String;
+    defaultDepartment : Association to DepartmentStakeholders;
+}
+
+entity DepartmentStakeholders : managed {
+    key ID : UUID;
+    department : String;
+    rmEmail : String;
+    stakeholders : Composition of many StakeholdersList on stakeholders.parent = $self;
+}
+
+entity StakeholdersList : managed {
+    key ID : UUID;
+    parent : Association to DepartmentStakeholders;
+    email : String;
 
 entity SystemAdmins : managed {
     key ID       : UUID;

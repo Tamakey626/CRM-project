@@ -1262,7 +1262,21 @@ annotate service.Projects with {
 };
 
 annotate service.Positions with {
-    title           @(Common.FieldControl: editControl);
+    title           @(
+        Common.FieldControl: editControl,
+        Common.ValueListWithFixedValues: true,
+        Common.ValueList: {
+            Label: 'Select Position',
+            CollectionPath: 'PositionDepartments',
+            Parameters: [
+                {
+                    $Type: 'Common.ValueListParameterInOut',
+                    LocalDataProperty: title,
+                    ValueListProperty: 'positionTitle'
+                }
+            ]
+        }
+    );
     stack           @(Common.FieldControl: editControl);
     grade           @(Common.FieldControl: editControl);
     tasks           @(Common.FieldControl: editControl);
@@ -1308,4 +1322,137 @@ annotate service.Candidates with {
         Core.Computed,
         Common.FieldControl : #ReadOnly
     );
+};
+
+annotate service.PositionDepartments with @(
+    UI.HeaderInfo : {
+        TypeName : 'Position to Department',
+        TypeNamePlural : 'Positions to Departments',
+        Title : { Value : positionTitle }
+    },
+    UI.SelectionVariant #AllPositions : {
+        Text : 'All Default Positions'
+    },
+    UI.LineItem : [
+        { Value : positionTitle, Label : 'Position Title', @HTML5.CssDefaults : {width : '50%'} },
+        { Value : defaultDepartment.department, Label : 'Default Department', @HTML5.CssDefaults : {width : '50%'} }
+    ],
+    UI.SelectionFields : [ positionTitle ],
+
+    Capabilities.InsertRestrictions : { Insertable : true },
+    Capabilities.UpdateRestrictions : { Updatable : true },
+    Capabilities.DeleteRestrictions : { Deletable : true },
+
+    UI.Facets : [
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'General Information',
+            Target: '@UI.FieldGroup#PositionDeptDetails'
+        }
+    ],
+    UI.FieldGroup #PositionDeptDetails : {
+        Data : [
+            { Value : defaultDepartment_ID, Label : 'Department' }
+        ]
+    }
+);
+
+annotate service.PositionDepartments with {
+    positionTitle @Common.FieldControl: #Mandatory;
+
+    // 1. Аннотируем саму ассоциацию (без _ID)
+    defaultDepartment @(
+        Common.FieldControl: #Mandatory,
+        Common.Label: 'Department',
+        Common.Text: defaultDepartment.department,
+        Common.TextArrangement: #TextOnly,
+        Common.ValueListWithFixedValues: true,
+        Common.ValueList: {
+            Label: 'Select Department',
+            CollectionPath: 'DepartmentStakeholders',
+            Parameters: [
+                {
+                    $Type: 'Common.ValueListParameterInOut',
+                    LocalDataProperty: defaultDepartment_ID, 
+                    ValueListProperty: 'ID'
+                },
+                {
+                    $Type: 'Common.ValueListParameterDisplayOnly',
+                    ValueListProperty: 'department'
+                }
+            ]
+        }
+    );
+};
+
+annotate service.DepartmentStakeholders with {
+    ID @(
+        UI.Hidden : true,
+        Common.Text : department,
+        Common.TextArrangement : #TextOnly
+    );
+};
+// ==========================================
+// 2. DEPARTMENT STAKEHOLDERS
+// ==========================================
+annotate service.DepartmentStakeholders with @(
+    UI.HeaderInfo : {
+        TypeName : 'Department Configuration',
+        TypeNamePlural : 'Departments Configurations',
+        Title : { Value : department }
+    },
+    UI.SelectionVariant #AllDepartments : {
+        Text : 'All Departments'
+    },
+    UI.LineItem : [
+        { Value : department, Label : 'Department', @HTML5.CssDefaults : {width : '50%'} },
+        { Value : rmEmail, Label : 'RM Email', @HTML5.CssDefaults : {width : '50%'} }
+    ],
+    UI.SelectionFields : [ department, rmEmail ],
+
+    Capabilities.InsertRestrictions : { Insertable : true },
+    Capabilities.UpdateRestrictions : { Updatable : true },
+    Capabilities.DeleteRestrictions : { Deletable : true },
+
+    UI.Facets : [
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Stakeholder Information',
+            Target: '@UI.FieldGroup#DeptStakeDetails'
+        },
+        // Добавляем новую таблицу со стейхолдерами на страницу департамента
+        {
+            $Type : 'UI.ReferenceFacet',
+            Label : 'Stakeholders',
+            Target: 'stakeholders/@UI.LineItem'
+        }
+    ],
+    UI.FieldGroup #DeptStakeDetails : {
+        Data : [
+            { Value : rmEmail, Label : 'RM Email' }
+        ]
+    }
+);
+
+annotate service.DepartmentStakeholders with {
+    department          @Common.FieldControl: #Mandatory;
+    rmEmail             @Common.FieldControl: #Mandatory;
+};
+
+// ==========================================
+// 3. STAKEHOLDERS LIST (Новые аннотации)
+// ==========================================
+annotate service.StakeholdersList with @(
+    UI.HeaderInfo : {
+        TypeName : 'Stakeholder',
+        TypeNamePlural : 'Stakeholders',
+        Title : { Value : email }
+    },
+    UI.LineItem : [
+        { Value : email, Label : 'Stakeholder Email', @HTML5.CssDefaults: {width: '100%'}}
+    ]
+);
+
+annotate service.StakeholdersList with {
+    email @Common.FieldControl: #Mandatory ;
 };
