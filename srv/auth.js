@@ -120,14 +120,26 @@ module.exports = (req, res, next) => {
             // Фолбэк на локальную базу данных (Employees и PositionAccesses)
             try {
                 if (cds.db) {
+                    // Сначала находим сотрудника в БД по email
                     const dbUser = await cds.db.run(
                         SELECT.one.from('my.hrms.Employees').where({ email: userEmail })
                     );
 
                     if (dbUser) {
+                        // Проверяем, назначен ли он Админом через SystemAdmins
+                        const manualAdmin = await cds.db.run(
+                            SELECT.one.from('my.hrms.SystemAdmins').where({ employee_ID: dbUser.ID })
+                        );
+
+                        if (manualAdmin) {
+                            appRoles.add('Admin');
+                        }
+
+                        // Проверяем базовые флаги в карточке
                         if (dbUser.isProjectManager) appRoles.add('ProjectManager');
                         if (dbUser.isResourceManager) appRoles.add('ResourceManager');
 
+                        // Проверяем динамические доступы RM
                         if (!appRoles.has('ResourceManager')) {
                             const delegatedAccess = await cds.db.run(
                                 SELECT.one.from('my.hrms.PositionAccesses').where({ employee_ID: dbUser.ID })

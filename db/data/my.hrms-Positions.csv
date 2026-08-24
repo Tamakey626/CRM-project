@@ -1,34 +1,8 @@
-ID;title;tasks;requirements;notes;responsible;stack;grade;status;location;project_ID
-22222222-2222-2222-2222-222222222201;Business Analyst;Tasks for Business Analyst;Azure;Notes;tech_rm@innowise.com;Azure;Junior;Open;GE;11111111-1111-1111-1111-111111111111
-22222222-2222-2222-2222-222222222202;DevOps Engineer;Tasks for DevOps Engineer;Java;Notes;tech_rm@innowise.com;Java;Junior;In_review;PL;11111111-1111-1111-1111-111111111111
-22222222-2222-2222-2222-222222222203;Backend Developer;Tasks for Backend Developer;Python;Notes;tech_rm@innowise.com;Python;Junior;Filled;GE;11111111-1111-1111-1111-111111111111
-22222222-2222-2222-2222-222222222204;Backend Developer;Tasks for Backend Developer;Azure;Notes;tech_rm@innowise.com;Azure;Lead;Cancelled;Remote;11111111-1111-1111-1111-111111111111
-22222222-2222-2222-2222-222222222205;DevOps Engineer;Tasks for DevOps Engineer;AWS;Notes;tech_rm@innowise.com;AWS;Senior;Filled;PL;22222222-2222-2222-2222-222222222222
-22222222-2222-2222-2222-222222222206;Data Scientist;Tasks for Data Scientist;Node.js;Notes;tech_rm@innowise.com;Node.js;Middle;Filled;LT;22222222-2222-2222-2222-222222222222
-22222222-2222-2222-2222-222222222207;QA Engineer;Tasks for QA Engineer;React;Notes;tech_rm@innowise.com;React;Middle;Cancelled;Remote;22222222-2222-2222-2222-222222222222
-22222222-2222-2222-2222-222222222208;Data Scientist;Tasks for Data Scientist;React;Notes;tech_rm@innowise.com;React;Junior;Draft;PL;33333333-3333-3333-3333-333333333333
-22222222-2222-2222-2222-222222222209;DevOps Engineer;Tasks for DevOps Engineer;Java;Notes;tech_rm@innowise.com;Java;Senior;Draft;5;33333333-3333-3333-3333-333333333333
-22222222-2222-2222-2222-222222222210;Project Manager;Tasks for Project Manager;React;Notes;tech_rm@innowise.com;React;Junior;Filled;LT;44444444-4444-4444-4444-444444444444
-22222222-2222-2222-2222-222222222211;Project Manager;Tasks for Project Manager;Java;Notes;tech_rm@innowise.com;Java;Lead;Filled;PL;44444444-4444-4444-4444-444444444444
-22222222-2222-2222-2222-222222222212;Project Manager;Tasks for Project Manager;React;Notes;tech_rm@innowise.com;React;Senior;Cancelled;GE;44444444-4444-4444-4444-444444444444
-22222222-2222-2222-2222-222222222213;Backend Developer;Tasks for Backend Developer;Azure;Notes;tech_rm@innowise.com;Azure;Junior;Open;PL;55555555-5555-5555-5555-555555555500
-22222222-2222-2222-2222-222222222214;Business Analyst;Tasks for Business Analyst;Python;Notes;tech_rm@innowise.com;Python;Senior;In_review;PL;55555555-5555-5555-5555-555555555500
-22222222-2222-2222-2222-222222222215;Data Scientist;Tasks for Data Scientist;Python;Notes;tech_rm@innowise.com;Python;Junior;Filled;LT;55555555-5555-5555-5555-555555555500
-22222222-2222-2222-2222-222222222216;QA Engineer;Tasks for QA Engineer;Angular;Notes;tech_rm@innowise.com;Angular;Senior;Cancelled;Remote;55555555-5555-5555-5555-555555555500
-22222222-2222-2222-2222-222222222217;QA Engineer;Tasks for QA Engineer;React;Notes;tech_rm@innowise.com;React;Middle;Filled;5;55555555-5555-5555-5555-555555555501
-22222222-2222-2222-2222-222222222218;Business Analyst;Tasks for Business Analyst;Azure;Notes;tech_rm@innowise.com;Azure;Junior;Filled;GE;55555555-5555-5555-5555-555555555501
-22222222-2222-2222-2222-222222222219;Business Analyst;Tasks for Business Analyst;Python;Notes;tech_rm@innowise.com;Python;Middle;Cancelled;Remote;55555555-5555-5555-5555-555555555501
-22222222-2222-2222-2222-222222222220;DevOps Engineer;Tasks for DevOps Engineer;Angular;Notes;tech_rm@innowise.com;Angular;Senior;Filled;GE;55555555-5555-5555-5555-555555555502
-22222222-2222-2222-2222-222222222221;Backend Developer;Tasks for Backend Developer;Azure;Notes;tech_rm@innowise.com;Azure;Senior;Filled;PL;55555555-5555-5555-5555-555555555502
-22222222-2222-2222-2222-222222222222;Backend Developer;Tasks for Backend Developer;Node.js;Notes;tech_rm@innowise.com;Node.js;Junior;Cancelled;5;55555555-5555-5555-5555-555555555502
-22222222-2222-2222-2222-222222222223;DevOps Engineer;Tasks for DevOps Engineer;React;Notes;tech_rm@innowise.com;React;Junior;Open;Remote;55555555-5555-5555-5555-555555555503
-22222222-2222-2222-2222-222222222224;Project Manager;Tasks for Project Manager;Azure;Notes;tech_rm@innowise.com;Azure;Senior;In_review;Remote;55555555-5555-5555-5555-555555555503
-22222222-2222-2222-2222-222222222225;Business Analyst;Tasks for Business Analyst;Angular;Notes;tech_rm@innowise.com;Angular;Lead;Filled;LT;55555555-5555-5555-5555-555555555503
-22222222-2222-2222-2222-222222222226;Backend Developer;Tasks for Backend Developer;React;Notes;tech_rm@innowise.com;React;Middle;Cancelled;Remote;55555555-5555-5555-5555-555555555503
-22222222-2222-2222-2222-222222222227;Business Analyst;Tasks for Business Analyst;AWS;Notes;tech_rm@innowise.com;AWS;Senior;Filled;GE;55555555-5555-5555-5555-555555555504
-22222222-2222-2222-2222-222222222228;DevOps Engineer;Tasks for DevOps Engineer;AWS;Notes;tech_rm@innowise.com;AWS;Lead;Filled;5;55555555-5555-5555-5555-555555555504
-22222222-2222-2222-2222-222222222229;Backend Developer;Tasks for Backend Developer;Python;Notes;tech_rm@innowise.com;Python;Lead;Cancelled;PL;55555555-5555-5555-5555-555555555504
-22222222-2222-2222-2222-222222222230;Data Scientist;Tasks for Data Scientist;Java;Notes;tech_rm@innowise.com;Java;Junior;Open;Remote;55555555-5555-5555-5555-555555555505
-22222222-2222-2222-2222-222222222231;Business Analyst;Tasks for Business Analyst;Python;Notes;tech_rm@innowise.com;Python;Lead;In_review;GE;55555555-5555-5555-5555-555555555505
-22222222-2222-2222-2222-222222222232;Frontend Developer;Tasks for Frontend Developer;Angular;Notes;tech_rm@innowise.com;Angular;Lead;Filled;GE;55555555-5555-5555-5555-555555555505
-22222222-2222-2222-2222-222222222233;DevOps Engineer;Tasks for DevOps Engineer;AWS;Notes;tech_rm@innowise.com;AWS;Senior;Cancelled;GE;55555555-5555-5555-5555-555555555505
+ID;title;tasks;requirements;notes;responsible;stack;grade;status;location;project_ID;departmentConfig_ID
+22222222-2222-2222-2222-222222222221;Frontend Developer (React);UI components development;React, SAPUI5, TypeScript;Urgent position;tech_rm@innowise.com;React / SAPUI5;Middle;Filled;PL;11111111-1111-1111-1111-111111111111;11111111-0000-0000-0000-000000000007
+22222222-2222-2222-2222-222222222222;Backend Developer (Node.js);CAP microservices development;Node.js, CDS, PostgreSQL;;tech_rm@innowise.com;Node.js / CAP;Senior;Open;Remote;11111111-1111-1111-1111-111111111111;11111111-0000-0000-0000-000000000010
+22222222-2222-2222-2222-222222222223;DevOps Engineer;CI/CD pipeline setup in BTP;Docker, Kubernetes, BTP Cloud Foundry;;tech_rm@innowise.com;DevOps;Senior;Cancelled;PL;11111111-1111-1111-1111-111111111111;11111111-0000-0000-0000-000000000005
+22222222-2222-2222-2222-222222222224;SAP ABAP Developer;Custom ERP extension development;ABAP OO, RAP, Fiori;;tech_rm@innowise.com;ABAP;Senior;Filled;PL;22222222-2222-2222-2222-222222222222;11111111-0000-0000-0000-000000000022
+22222222-2222-2222-2222-222222222225;Fullstack Developer (CAP);Integration services development;Node.js, Vue.js, OData;Search in progress;tech_rm@innowise.com;Node.js / Vue;Middle;In_review;Remote;22222222-2222-2222-2222-222222222222;11111111-0000-0000-0000-000000000010
+22222222-2222-2222-2222-222222222226;Mobile Developer (React Native);Mobile client UI development;React Native, Redux;;tech_rm@innowise.com;React Native;Middle;Draft;Remote;33333333-3333-3333-3333-333333333333;11111111-0000-0000-0000-000000000007
+22222222-2222-2222-2222-222222222227;BI Analytics Expert;Data mart & dashboard modeling;SAP Analytics Cloud, SQL;;tech_rm@innowise.com;SAC / BI;Senior;Filled;PL;44444444-4444-4444-4444-444444444444;11111111-0000-0000-0000-000000000016

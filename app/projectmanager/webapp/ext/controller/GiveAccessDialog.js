@@ -149,18 +149,30 @@ sap.ui.define([
                     oDialog.setBindingContext(oContext);
                     oDialog.open();
 
-                    // Фильтруем абсолютную таблицу по ID проекта
                     var oTable = Fragment.byId("giveAccessFrag", "accessTable");
-                    var oFilter = new Filter("project_ID", FilterOperator.EQ, sProjectId);
-                    oTable.getBinding("items").filter(oFilter);
+                    oTable.getBinding("items").filter(
+                        new Filter("project_ID", FilterOperator.EQ, sProjectId)
+                    );
+
+                    var oPosSelect = Fragment.byId("giveAccessFrag", "posSelect");
+                    oPosSelect.getBinding("items").filter([
+                        new Filter("project_ID", FilterOperator.EQ, sProjectId),
+                        new Filter("positionStatus", FilterOperator.NE, "Draft")
+                    ]);
                 });
             } else {
                 oDialogController._oAccessDialog.setBindingContext(oContext);
                 
-                // Фильтруем абсолютную таблицу по ID проекта при повторном открытии
                 var oTable = Fragment.byId("giveAccessFrag", "accessTable");
-                var oFilter = new Filter("project_ID", FilterOperator.EQ, sProjectId);
-                oTable.getBinding("items").filter(oFilter);
+                oTable.getBinding("items").filter(
+                    new Filter("project_ID", FilterOperator.EQ, sProjectId)
+                );
+
+                var oPosSelect = Fragment.byId("giveAccessFrag", "posSelect");
+                oPosSelect.getBinding("items").filter([
+                    new Filter("project_ID", FilterOperator.EQ, sProjectId),
+                    new Filter("positionStatus", FilterOperator.NE, "Draft")
+                ]);
 
                 oDialogController._oAccessDialog.open();
             }

@@ -8,7 +8,7 @@ const NodeCache = require("node-cache");
 const sheetCache = new NodeCache({ stdTTL: 180 }); // Кэш Google-таблиц на 3 минуты
 
 const hrServiceHandler = (srv) => {
-  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
+  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
     srv.entities;
 
   const checkIsRMOnly = (req) => {
@@ -75,7 +75,7 @@ const hrServiceHandler = (srv) => {
     // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
 srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}']) and positionStatus != 'Draft'`);
+      req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}'] or departmentConfig.rmEmail = '${req.user.id}' or exists departmentConfig.stakeholders[email = '${req.user.id}']) and positionStatus != 'Draft'`);
     }
     if (req.query && req.query.SELECT && req.query.SELECT.where) {
       neutralizeFilter(req.query.SELECT.where, 'status');
@@ -397,9 +397,15 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       }
     }
   });
+
   srv.on("getUserInfo", async (req) => {
     const isRM = checkIsRMOnly(req);
-    return { isRM: isRM, canCreate: !isRM };
+    const isAdmin = req.user.is("Admin");
+    return { 
+        isRM: isRM, 
+        canCreate: !isRM, 
+        isAdmin: isAdmin
+    };
   });
 
   // ==========================================
@@ -593,6 +599,40 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   srv.after("DELETE", "Positions", async (data, req) => {
     if (req.context._deletedProjectId) {
       await autoUpdateProjectStatus(req.context._deletedProjectId, req);
+    }
+  });
+
+  // ==========================================
+  // ВАЛИДАЦИЯ АДМИНИСТРАТОРОВ (ЗАЩИТА ОТ ДУБЛИКАТОВ)
+  // ==========================================
+  srv.before("SAVE", "SystemAdmins", async (req) => {
+    const { employee_ID, ID } = req.data;
+    if (!employee_ID) return;
+
+    const { SystemAdmins: SystemAdminsDB, Employees } = cds.entities('my.hrms');
+
+    // 1. Проверяем, не является ли он уже администратором в самой таблице Employees
+    const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
+    if (emp && emp.isAdmin) {
+      return req.error(
+        400,
+        "Этот сотрудник уже обладает правами администратора по умолчанию (из HRM).",
+        "in/employee_ID"
+      );
+    }
+
+    // 2. Проверяем дубликаты в реестре SystemAdmins
+    const existing = await SELECT.one.from(SystemAdminsDB).where({
+      employee_ID: employee_ID,
+      ID: { '!=': ID }
+    });
+
+    if (existing) {
+      return req.error(
+        400,
+        "Этот сотрудник уже добавлен в список администраторов.",
+        "in/employee_ID"
+      );
     }
   });
 
@@ -837,10 +877,13 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         }).where({ ID: projectId }));
       }
 
+      const allPosDepts = await tx.run(SELECT.from('my.hrms.PositionDepartments'));
       const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
       const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
 
       for (const parsed of positionsToImport) {
+        const posDept = allPosDepts.find(pd => (pd.positionTitle || '').toLowerCase() === (parsed.position || '').toLowerCase());
+        const deptId = posDept ? posDept.defaultDepartment_ID : null;
         let dbPos = dbPositions.find(p => p.parserCell === parsed.parserCell);
         if (!dbPos) {
           dbPos = dbPositions.find(p => (p.title || '').toLowerCase() === parsed.position.toLowerCase());
@@ -851,6 +894,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
           posId = dbPos.ID;
           await tx.run(UPDATE(Positions).set({
             title: parsed.position,
+            departmentConfig_ID: deptId,
             grade: parsed.grade || dbPos.grade,
             responsible: parsed.responsibleRM || dbPos.responsible,
             parserCell: parsed.parserCell,
@@ -864,6 +908,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
             ID: posId,
             project_ID: projectId,
             title: parsed.position,
+            departmentConfig_ID: deptId,
             grade: parsed.grade,
             location: "any",
             responsible: parsed.responsibleRM || "",
@@ -1365,12 +1410,16 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         netProfit: 0.0,
       });
     }
+    const posDept = await SELECT.one.from('my.hrms.PositionDepartments').where({ positionTitle: title });
+    const deptId = posDept ? posDept.defaultDepartment_ID : null;
+    const posId = cds.utils.uuid(); // <-- СОХРАНЯЕМ СГЕНЕРИРОВАННЫЙ ID
 
     await INSERT.into(Positions).entries({
-      ID: cds.utils.uuid(),
+      ID: posId, // <-- Используем переменную
       IsActiveEntity: isActive,
       project: { ID: proj.ID },
       title: title,
+      departmentConfig_ID: deptId,
       tasks: tasks,
       requirements: requirements,
       notes: notes,
@@ -1671,9 +1720,13 @@ async function executeGoogleSync(projectId, req = null) {
       }).where({ ID: projectId }));
     }
 
+    const allPosDepts = await tx.run(SELECT.from('my.hrms.PositionDepartments'));
     const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
 
     for (const parsed of positionsData) {
+
+      const posDept = allPosDepts.find(pd => (pd.positionTitle || '').toLowerCase() === (parsed.position || '').toLowerCase());
+      const deptId = posDept ? posDept.defaultDepartment_ID : null;
       // Ищем существующую позицию по ячейке или по названию
       let dbPos = dbPositions.find(p => p.parserCell === parsed.parserCell);
       if (!dbPos) {
@@ -1685,6 +1738,7 @@ async function executeGoogleSync(projectId, req = null) {
         posId = dbPos.ID;
         await tx.run(UPDATE(Positions).set({
           title: parsed.position || dbPos.title,
+          departmentConfig_ID: deptId,
           grade: parsed.grade || dbPos.grade,
           responsible: parsed.responsibleRM || dbPos.responsible,
           parserCell: parsed.parserCell,
@@ -1698,6 +1752,7 @@ async function executeGoogleSync(projectId, req = null) {
           ID: posId,
           project_ID: projectId,
           title: parsed.position,
+          departmentConfig_ID: deptId,
           grade: parsed.grade,
           responsible: parsed.responsibleRM || "",
           parserCell: parsed.parserCell,
