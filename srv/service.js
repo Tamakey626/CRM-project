@@ -4,6 +4,8 @@ const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
 const { parsePnLData } = require('./pnl-parser');
 const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
+const NodeCache = require("node-cache");
+const sheetCache = new NodeCache({ stdTTL: 180 }); // Кэш Google-таблиц на 3 минуты
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
@@ -412,6 +414,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     const isRMOnly = checkIsRMOnly(req);
     const projects = Array.isArray(data) ? data : [data];
+
     for (const project of projects) {
       project.isRM = isRMOnly;
       project.editControl = isRMOnly ? 1 : 3;
@@ -426,9 +429,11 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         project.isStartProjectEnabled = false;
       }
     }
+
     const projectIds = projects.map(p => p.ID).filter(Boolean);
     if (projectIds.length === 0) return;
 
+    // 1. Пополнение длительности (при отсутствии дат)
     const projectsMissingDuration = projects.filter(p => p.duration === undefined && !(p.startDate && p.endDate));
     if (projectsMissingDuration.length > 0) {
       const missingIds = projectsMissingDuration.map(p => p.ID);
@@ -442,53 +447,49 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       }
     }
 
-    const allPositions = await SELECT.from(Positions)
-      .where({ project_ID: { in: projectIds } })
-      .columns("ID", "project_ID");
+    // 2. Параллельная SQL-агрегация через GROUP BY (без выкачивания всех строк в Node.js)
+    const [financeRows, candidateRows] = await Promise.all([
+      SELECT.from(PositionMonthlyFinance)
+        .columns(
+          'position.project_ID as project_ID',
+          'sum(paid) as totalPaid',
+          'sum(worked) as totalWorked',
+          'sum(netProfit) as totalNetProfit'
+        )
+        .where({ 'position.project_ID': { in: projectIds } })
+        .groupBy('position.project_ID'),
 
-    const positionIds = allPositions.map(p => p.ID);
+      SELECT.from(Candidates)
+        .columns(
+          'position.project_ID as project_ID',
+          'sum(cost) as totalCost'
+        )
+        .where({ 'position.project_ID': { in: projectIds }, status: 'Approved' })
+        .groupBy('position.project_ID')
+    ]);
 
-    if (positionIds.length > 0) {
-      const allFinance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: { in: positionIds } });
-      const approvedCandidates = await SELECT.from(Candidates).where({ position_ID: { in: positionIds }, status: "Approved" }).columns("position_ID", "cost");
+    const finMap = new Map(financeRows.map(f => [f.project_ID, f]));
+    const candMap = new Map(candidateRows.map(c => [c.project_ID, c]));
 
-      const positionsByProject = Object.groupBy(allPositions, p => p.project_ID);
-      const financeByPosition = Object.groupBy(allFinance, f => f.position_ID);
-      const candidatesByPosition = Object.groupBy(approvedCandidates, c => c.position_ID);
+    // 3. Заполнение объектов проекта за один быстрый проход O(N)
+    for (const project of projects) {
+      if (!project.ID) continue;
 
-      for (const project of projects) {
-        if (!project.ID) continue;
+      const fin = finMap.get(project.ID);
+      if (fin) {
+        project.totalPaid = parseFloat((Number(fin.totalPaid) || 0).toFixed(2));
+        project.totalWorked = parseFloat((Number(fin.totalWorked) || 0).toFixed(2));
+        project.totalNetProfit = parseFloat((Number(fin.totalNetProfit) || 0).toFixed(2));
+      }
 
-        let calcUsedBudget = 0;
-        let calcTotalPaid = 0;
-        let calcTotalWorked = 0;
-        let calcTotalNetProfit = 0;
+      let currentDuration = project.duration || (project.startDate && project.endDate ? calculateDurationInMonths(project.startDate, project.endDate) : 0);
+      const cand = candMap.get(project.ID);
+      if (cand && currentDuration > 0) {
+        project.usedBudget = parseFloat(((Number(cand.totalCost) || 0) * currentDuration).toFixed(2));
+      }
 
-        const projPositions = positionsByProject[project.ID] || [];
-
-        for (const pos of projPositions) {
-          const posFinance = financeByPosition[pos.ID] || [];
-          calcTotalPaid += posFinance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
-          calcTotalWorked += posFinance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
-          calcTotalNetProfit += posFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
-
-          let currentDuration = project.duration || (project.startDate && project.endDate ? calculateDurationInMonths(project.startDate, project.endDate) : 0);
-
-          if (currentDuration > 0) {
-            const posCandidates = candidatesByPosition[pos.ID] || [];
-            calcUsedBudget += posCandidates.reduce((sum, cand) => sum + (Number(cand.cost || 0) * currentDuration), 0);
-          }
-        }
-
-        project.usedBudget = parseFloat(calcUsedBudget.toFixed(2));
-        project.totalPaid = parseFloat(calcTotalPaid.toFixed(2));
-        project.totalWorked = parseFloat(calcTotalWorked.toFixed(2));
-        project.totalNetProfit = parseFloat(calcTotalNetProfit.toFixed(2));
-        if (calcTotalWorked > 0) {
-          project.profitCoefficient = parseFloat((calcTotalNetProfit / calcTotalWorked).toFixed(2));
-        } else {
-          project.profitCoefficient = 0.00;
-        }
+      if (project.totalWorked > 0) {
+        project.profitCoefficient = parseFloat((project.totalNetProfit / project.totalWorked).toFixed(2));
       }
     }
   });
@@ -1813,6 +1814,16 @@ async function executeGoogleSync(projectId, req = null) {
 // ВСПОМОГАТЕЛЬНАЯ ФУНКЦИЯ ДЛЯ ЧТЕНИЯ И ПАРСИНГА GOOGLE SHEETS
 // ==========================================
 async function fetchGoogleSheetData(project, tx) {
+  if (!project || !project.googleSheetLink) return null;
+
+  // 1. Проверяем кэш по ссылке на таблицу
+  const cacheKey = `pnl_${project.googleSheetLink}`;
+  const cachedSheet = sheetCache.get(cacheKey);
+  if (cachedSheet) {
+    console.log(`[Google Cache Hit] Returning cached P&L for project ${project.ID}`);
+    return cachedSheet;
+  }
+
   let parsedUrl;
   try {
     parsedUrl = new URL(project.googleSheetLink);
@@ -1873,7 +1884,12 @@ async function fetchGoogleSheetData(project, tx) {
   if (rawValues.length === 0) return null;
 
   const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
-  return parsePnLData(rawValues, rawFormulas, currentYear); // Возвращает { positions, projectDates }
+  const parsedData = parsePnLData(rawValues, rawFormulas, currentYear);
+
+  // 2. Сохраняем разобранные данные в кэш
+  sheetCache.set(cacheKey, parsedData);
+
+  return parsedData;
 }
 
 hrServiceHandler.executeGoogleSync = executeGoogleSync;
