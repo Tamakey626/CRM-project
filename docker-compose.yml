@@ -1,49 +1,92 @@
-version: '3.8'
-
 networks:
   osm-net:
     driver: bridge
 
+volumes:
+  pgdata-dev:
+  pgdata-prod:
+
 services:
-  db:
+  db-dev:
     image: postgres:15-alpine
-    container_name: outsource-staff-manager-db
+    container_name: outsource-staff-manager-dev-db
     restart: unless-stopped
     env_file:
-      - .env
+      - .env.dev
     ports:
       - "5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata-dev:/var/lib/postgresql/data
     networks:
       - osm-net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  app:
+  app-dev:
     build: .
-    container_name: outsource-staff-manager-app
+    container_name: outsource-staff-manager-dev-app
     restart: unless-stopped
     depends_on:
-      db:
+      db-dev:
         condition: service_healthy
     env_file:
-      - .env
+      - .env.dev
     environment:
       - NODE_ENV=production
       - CDS_REQUIRES_DB_KIND=postgres
-      - CDS_REQUIRES_DB_CREDENTIALS_HOST=db
+      - CDS_REQUIRES_DB_CREDENTIALS_HOST=db-dev
       - CDS_REQUIRES_DB_CREDENTIALS_PORT=5432
-      - CDS_REQUIRES_DB_CREDENTIALS_DATABASE=${POSTGRES_DB}
-      - CDS_REQUIRES_DB_CREDENTIALS_USER=${POSTGRES_USER}
-      - CDS_REQUIRES_DB_CREDENTIALS_PASSWORD=${POSTGRES_PASSWORD}
       - CDS_REQUIRES_DB_POOL_MAX=100
+    command: >
+      sh -c "export CDS_REQUIRES_DB_CREDENTIALS_DATABASE=$$POSTGRES_DB &&
+      export CDS_REQUIRES_DB_CREDENTIALS_USER=$$POSTGRES_USER &&
+      export CDS_REQUIRES_DB_CREDENTIALS_PASSWORD=$$POSTGRES_PASSWORD &&
+      npm run start"
     networks:
       - osm-net
 
+  db-prod:
+    image: postgres:15-alpine
+    container_name: outsource-staff-manager-prod-db
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    volumes:
+      - pgdata-prod:/var/lib/postgresql/data
+    networks:
+      - osm-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app-prod:
+    build: .
+    container_name: outsource-staff-manager-prod-app
+    restart: unless-stopped
+    depends_on:
+      db-prod:
+        condition: service_healthy
+    env_file:
+      - .env.prod
+    environment:
+      - NODE_ENV=production
+      - CDS_REQUIRES_DB_KIND=postgres
+      - CDS_REQUIRES_DB_CREDENTIALS_HOST=db-prod
+      - CDS_REQUIRES_DB_CREDENTIALS_PORT=5432
+      - CDS_REQUIRES_DB_POOL_MAX=100
+    command: >
+      sh -c "export CDS_REQUIRES_DB_CREDENTIALS_DATABASE=$$POSTGRES_DB &&
+      export CDS_REQUIRES_DB_CREDENTIALS_USER=$$POSTGRES_USER &&
+      export CDS_REQUIRES_DB_CREDENTIALS_PASSWORD=$$POSTGRES_PASSWORD &&
+      npm run start"
+    networks:
+      - osm-net
+      
   nginx:
     image: nginx:1.25-alpine
     container_name: outsource-staff-manager-proxy
@@ -56,7 +99,8 @@ services:
       - ./certbot/conf:/etc/letsencrypt:ro
       - ./certbot/www:/var/www/certbot:ro
     depends_on:
-      - app
+      - app-dev
+      - app-prod
     networks:
       - osm-net
 
@@ -70,6 +114,3 @@ services:
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
     networks:
       - osm-net
-
-volumes:
-  pgdata:
