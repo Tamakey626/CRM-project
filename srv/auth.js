@@ -1,6 +1,7 @@
 const cds = require('@sap/cds');
 const jwt = require("jsonwebtoken");
 const jwksClient = require("jwks-rsa");
+const LOG = cds.log('auth');
 
 // Подключаемся к Keycloak для проверки подписи
 const client = jwksClient({
@@ -43,6 +44,9 @@ module.exports = (req, res, next) => {
 
     // === 1. БЕЗ ТОКЕНА ===
     if (!authHeader) {
+        LOG.warn('Request without Authorization header — granting local-dev Admin access', {
+          payload: { path: req.path }
+        });
         req.user = new cds.User({ id: 'local-dev', roles: ['Admin', 'ProjectManager', 'ResourceManager'] });
         return next();
     }
@@ -57,6 +61,7 @@ module.exports = (req, res, next) => {
             req.user = new cds.User({ id: decoded.email, roles: roles });
             return next();
         } catch (e) {
+            LOG.warn('Invalid technical token rejected', { reason: e.message });
             return res.status(401).send("Invalid Tech Token");
         }
     }
@@ -68,7 +73,7 @@ module.exports = (req, res, next) => {
         // Делаем коллбэк асинхронным (async), чтобы иметь возможность читать базу данных
         jwt.verify(token, getKey, {}, async (err, decoded) => {
             if (err) {
-                console.error("Keycloak token verification error:", err.message);
+                LOG.warn('Keycloak token verification failed', { reason: err.message });
                 return res.status(401).send("Invalid Token");
             }
 
@@ -121,7 +126,12 @@ module.exports = (req, res, next) => {
                     }
                 }
             } catch (dbErr) {
-                console.error("Fallback DB role check error:", dbErr.message);
+                LOG.error('Fallback DB role check failed', {
+                  entity: 'Employees',
+                  payload: { userEmail },
+                  reason: dbErr.message,
+                  stack: dbErr.stack
+                });
             }
 
             // === ДИНАМИЧЕСКИЕ ПРАВА ИЗ .ENV ===
@@ -131,7 +141,7 @@ module.exports = (req, res, next) => {
                     envHackUsers = JSON.parse(process.env.HACK_USERS);
                 }
             } catch (e) {
-                console.error("Ошибка парсинга HACK_USERS из .env:", e.message);
+                LOG.error('Failed to parse HACK_USERS env variable', { reason: e.message });
             }
 
             // Выдаем роли, если пользователь найден в JSON-строке
@@ -147,7 +157,7 @@ module.exports = (req, res, next) => {
                 roles: finalRoles
             });
 
-            console.log(`Authenticated user: ${userEmail}, Roles: ${finalRoles.join(', ')}`);
+            LOG.info('User authenticated', { userId: userEmail, payload: { roles: finalRoles } });
 
             next();
         });

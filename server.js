@@ -2,25 +2,39 @@ const cds = require('@sap/cds')
 const express = require('express')
 const jwt = require('jsonwebtoken')
 
+const LOG_UI = cds.log('ui')
+const LOG_AUTH = cds.log('auth')
+const LOG_DB = cds.log('db')
+const { AsyncLocalStorage } = require('async_hooks')
+const requestContext = new AsyncLocalStorage()
+
 // Extend the $fiori-preview for Projects to support 3-level navigation:
 // Projects -> Positions -> Candidates
 cds.on('bootstrap', app => {
     app.use(express.json());
+
+    app.use((req, res, next) => {
+        requestContext.run({ uiPage: req.headers['x-ui-page'] || null }, next)
+    })
+    
     app.post('/api/tech-login', (req, res) => {
         const { username, password } = req.body;
 
         // Проверяем Project Manager
         if (username === process.env.TECH_PM_USER && password === process.env.TECH_PM_PASS) {
             const token = jwt.sign({ email: username, role: 'PM' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'PM' } })
             return res.json({ token });
         }
         
         // Проверяем Resource Manager
         if (username === process.env.TECH_RM_USER && password === process.env.TECH_RM_PASS) {
             const token = jwt.sign({ email: username, role: 'RM' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'RM' } })
             return res.json({ token });
         }
 
+        LOG_AUTH.warn('Technical login failed', { userId: username, reason: 'Invalid credentials' })
         res.status(401).json({ error: 'Invalid username or password' });
     });
 
@@ -215,6 +229,23 @@ jQuery.sap.registerPreloadedModules({
     app.get('/\\$fiori-preview/HRService/Projects/app/manifest.json', (req, res) => {
         res.json(MANIFEST)
     })
+
+    app.get('/api/test-logs', (req, res) => {
+    cds.log('ui').info('Test UI log: page opened', { payload: { page: 'TestPage' } });
+    cds.log('db').error('Test DB error', {
+        entity: 'TestEntity',
+        payload: { ID: 123, name: 'sample object that failed' },
+        reason: 'Simulated DB failure for testing',
+        stack: 'fake-stack-trace'
+    });
+    cds.log('auth').warn('Test auth warning', { payload: { userId: 'test@example.com' } });
+    cds.log('hrm-sync').info('Test HRM sync log');
+    cds.log('pnl').warn('Test P&L warning');
+    cds.log('notifications').info('Test notification log');
+    cds.log('cron').info('Test cron log');
+
+    res.json({ status: 'Test logs fired, check DB / console' });
+    });
 });
 
 cds.on('listening', ({ server }) => {

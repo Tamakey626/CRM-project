@@ -112,3 +112,18 @@ entity PositionAccesses : managed {
     position     : Association to Positions;
     employee     : Association to Employees;
 }
+
+entity AppLogs {
+  key ID          : UUID;
+  timestamp       : Timestamp @cds.on.insert: $now;
+  level           : String(10);   // info | warn | error
+  tag             : String(30);   // db | ui | auth | ...
+  uiPage          : String(100);
+  correlationId   : String(50);
+  userId          : String(100);
+  message         : String(1000); 
+  entity_         : String(100);  // на что упало (Invoices, Orders...)
+  payload         : LargeString;  // JSON объекта, с которым была ошибка
+  errorReason     : String(2000);
+  stack           : LargeString;
+}

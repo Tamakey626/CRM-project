@@ -203,71 +203,87 @@ function toStartEndDates(range, year) {
  * @returns {Array} Массив готовых объектов с позициями
  */
 function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
-    const sheet = new SheetWrapper(rawValues, rawFormulas);
+    try{
+        const sheet = new SheetWrapper(rawValues, rawFormulas);
     
-    let norm = null;
-    if (includeFte) {
-        // Защита от пустой/короткой строки нормочасов
-        const normData = sheet.getValues(NORM_HOURS_ROW, NORM_HOURS_COL_START, 1, MONTH_COL_COUNT);
-        if (normData && normData[0]) norm = normData[0];
-    }
-    
-    const parsedPositions = parseRoleBlocks(sheet).map((b) => {
-        const range = activeMonthRange(b.paid);
-        const dates = toStartEndDates(range, projectYear);
+        let norm = null;
+        if (includeFte) {
+            // Защита от пустой/короткой строки нормочасов
+            const normData = sheet.getValues(NORM_HOURS_ROW, NORM_HOURS_COL_START, 1, MONTH_COL_COUNT);
+            if (normData && normData[0]) norm = normData[0];
+        }
         
-        // Маппинг из справочника
-        const mapping = DIRECTORY[b.position] || { department: 'Unknown', rm: '' };
-        
-        // --- ИСПРАВЛЕНИЕ: Перепаковываем массивы в объект по месяцам (1..12) ---
-        const monthlyObj = {};
-        for (let m = 0; m < MONTH_COL_COUNT; m++) {
-            monthlyObj[m + 1] = {
-                paid: Number(b.paid[m]) || 0,
-                worked: Number(b.worked[m]) || 0,
-                netProfit: Number(b.netProfit[m]) || 0
+        const parsedPositions = parseRoleBlocks(sheet).map((b) => {
+            const range = activeMonthRange(b.paid);
+            const dates = toStartEndDates(range, projectYear);
+            
+            // Маппинг из справочника
+            const mapping = DIRECTORY[b.position] || { department: 'Unknown', rm: '' };
+            
+            if (!DIRECTORY[b.position]) {
+                LOG.warn('Position not found in DIRECTORY mapping, using "Unknown"', {
+                payload: { position: b.position, blockStartRow: b.blockStartRow }
+                });
+            }
+
+            // --- ИСПРАВЛЕНИЕ: Перепаковываем массивы в объект по месяцам (1..12) ---
+            const monthlyObj = {};
+            for (let m = 0; m < MONTH_COL_COUNT; m++) {
+                monthlyObj[m + 1] = {
+                    paid: Number(b.paid[m]) || 0,
+                    worked: Number(b.worked[m]) || 0,
+                    netProfit: Number(b.netProfit[m]) || 0
+                };
+            }
+            
+            const rec = {
+                position: b.position,
+                grade: b.grade,
+                department: mapping.department,
+                responsibleRM: mapping.rm,
+                salaryGross: b.salaryGross,
+                startDate: dates.startDate,
+                endDate: dates.endDate,
+                parserCell: `C${b.blockStartRow}`,
+                monthly: monthlyObj
             };
-        }
-        
-        const rec = {
-            position: b.position,
-            grade: b.grade,
-            department: mapping.department,
-            responsibleRM: mapping.rm,
-            salaryGross: b.salaryGross,
-            startDate: dates.startDate,
-            endDate: dates.endDate,
-            parserCell: `C${b.blockStartRow}`,
-            monthly: monthlyObj
+            
+            if (includeFte && norm) {
+                rec.fte = deriveFte(b.paid, norm);
+            }
+            
+            return rec;
+        });
+
+        let projectMinStart = null;
+        let projectMaxEnd = null;
+
+        parsedPositions.forEach(p => {
+            if (p.startDate) {
+                if (!projectMinStart || p.startDate < projectMinStart) projectMinStart = p.startDate;
+            }
+            if (p.endDate) {
+                if (!projectMaxEnd || p.endDate > projectMaxEnd) projectMaxEnd = p.endDate;
+            }
+        });
+
+        // Возвращаем объект вместо массива
+        return {
+            positions: parsedPositions,
+            projectDates: {
+                startDate: projectMinStart,
+                endDate: projectMaxEnd
+            }
         };
-        
-        if (includeFte && norm) {
-            rec.fte = deriveFte(b.paid, norm);
-        }
-        
-        return rec;
-    });
-
-    let projectMinStart = null;
-    let projectMaxEnd = null;
-
-    parsedPositions.forEach(p => {
-        if (p.startDate) {
-            if (!projectMinStart || p.startDate < projectMinStart) projectMinStart = p.startDate;
-        }
-        if (p.endDate) {
-            if (!projectMaxEnd || p.endDate > projectMaxEnd) projectMaxEnd = p.endDate;
-        }
-    });
-
-    // Возвращаем объект вместо массива
-    return {
-        positions: parsedPositions,
-        projectDates: {
-            startDate: projectMinStart,
-            endDate: projectMaxEnd
-        }
-    };
+    } catch(error){
+        LOG.error('Failed to parse P&L sheet data', {
+        payload: { projectYear, includeFte },  // сам rawValues логировать не стоит — 
+                                                // это огромный массив всей таблицы,
+                                                // раздует лог и БД
+        reason: error.message,
+        stack: error.stack
+        });
+    }
 }
 
 module.exports = {
