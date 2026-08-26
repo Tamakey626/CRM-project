@@ -1474,28 +1474,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     await DELETE.from(Candidates).where({ ID: candidateId });
 
     if (posId) {
-      await checkAndRevertPositionStatus(posId, cds.tx(req));
-
-      const pos = await SELECT.one.from(Positions).where({ ID: posId });
-      if (pos && pos.project_ID) {
-        await autoUpdateProjectStatus(pos.project_ID, req);
-      }
-    }
-
-    req.info("Candidate removed from the position.");
-  });
-
-  srv.on("removeCandidate", [Candidates, Candidates.drafts], async (req) => {
-    const candidateId = req.params[req.params.length - 1].ID;
-
-    const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
-    if (!candidate) return req.error(404, "Candidate not found.");
-
-    const posId = candidate.position_ID;
-
-    await DELETE.from(Candidates).where({ ID: candidateId });
-
-    if (posId) {
       const pos = await SELECT.one.from(Positions).where({ ID: posId });
       if (pos && pos.project_ID) {
         await autoUpdateProjectStatus(pos.project_ID, req);

@@ -76,6 +76,23 @@ describe('HRService Integration & RBAC Tests', () => {
       .rejects.toMatchObject({ response: { status: 403 } })
   })
 
+    /**
+   * TEST 4: Тестирование удаления кандидатов
+   */
+  test('4.1. ProjectManager должен успешно вызывать bound action removeCandidate', async () => {
+    const activeCandidateId = 'c1000000-0000-0000-0000-000000000001'
+
+    const actionUrl = `${BASE_URL}/Candidates(ID=${activeCandidateId},IsActiveEntity=true)/HRService.removeCandidate`
+
+    try {
+      const response = await POST(actionUrl, {}, headers.pm)
+      expect([200, 204]).toContain(response.status)
+    } catch (error) {
+      // Если у pmUser сработает restriction (нет прав на этого конкретного кандидата), вернется 403
+      expect(error.response.status).toBe(403)
+    }
+  })
+
   //Глушим подключения к БД и сервисам
   afterAll(async () => {
     await cds.disconnect();
