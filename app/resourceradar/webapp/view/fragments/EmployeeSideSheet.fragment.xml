@@ -7,7 +7,8 @@
         id="employeeSideSheet"
         contentWidth="540px"
         contentHeight="100%"
-        horizontalScrolling="false">
+        horizontalScrolling="false"
+        initialFocus="btnCloseSideSheet">
         
         <!-- НАДЕЖНАЯ ШАПКА ДИАЛОГА -->
         <customHeader>
@@ -16,7 +17,7 @@
                     <Title text="{radarModel>/selectedEmployee/role}" level="H5" class="sapUiTinyMarginBegin" />
                 </contentLeft>
                 <contentRight>
-                    <Button icon="sap-icon://decline" type="Transparent" press=".onCloseSideSheet" tooltip="Close" />
+                    <Button id="btnCloseSideSheet" icon="sap-icon://decline" type="Transparent" press=".onCloseSideSheet" tooltip="Close" />
                 </contentRight>
             </Bar>
         </customHeader>
@@ -40,50 +41,14 @@
                     <Label text="LOAD ACROSS EVERY PROJECT" design="Bold" class="sapUiTinyMarginBottom" />
                     <Text text="DASHED LINE = 1.0 FTE, THAT MONTH'S NORM" class="sapUiTinyMarginBottom" />
                     
-                    <HBox justifyContent="SpaceBetween" alignItems="End" class="sapUiSmallMarginTop">
-                        <!-- Month 0 -->
-                        <VBox alignItems="Center" width="16%">
-                            <ObjectStatus text="{radarModel>/selectedEmployee/m_0/fte}" state="{= ${radarModel>/selectedEmployee/m_0/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>/selectedEmployee/m_0/isOver} ? true : false}" />
-                            <Text text="{radarModel>/selectedEmployee/m_0/hoursText}" class="sapUiTinyMarginBottom" />
-                            <Label text="{radarModel>/monthHeaders/0}" design="Bold" />
-                        </VBox>
-                        <!-- Month 1 -->
-                        <VBox alignItems="Center" width="16%">
-                            <ObjectStatus text="{radarModel>/selectedEmployee/m_1/fte}" state="{= ${radarModel>/selectedEmployee/m_1/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>/selectedEmployee/m_1/isOver} ? true : false}" />
-                            <Text text="{radarModel>/selectedEmployee/m_1/hoursText}" class="sapUiTinyMarginBottom" />
-                            <Label text="{radarModel>/monthHeaders/1}" design="Bold" />
-                        </VBox>
-                        <!-- Month 2 -->
-                        <VBox alignItems="Center" width="16%">
-                            <ObjectStatus text="{radarModel>/selectedEmployee/m_2/fte}" state="{= ${radarModel>/selectedEmployee/m_2/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>/selectedEmployee/m_2/isOver} ? true : false}" />
-                            <Text text="{radarModel>/selectedEmployee/m_2/hoursText}" class="sapUiTinyMarginBottom" />
-                            <Label text="{radarModel>/monthHeaders/2}" design="Bold" />
-                        </VBox>
-                        <!-- Month 3 -->
-                        <VBox alignItems="Center" width="16%">
-                            <ObjectStatus text="{radarModel>/selectedEmployee/m_3/fte}" state="{= ${radarModel>/selectedEmployee/m_3/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>/selectedEmployee/m_3/isOver} ? true : false}" />
-                            <Text text="{radarModel>/selectedEmployee/m_3/hoursText}" class="sapUiTinyMarginBottom" />
-                            <Label text="{radarModel>/monthHeaders/3}" design="Bold" />
-                        </VBox>
-                        <!-- Month 4 -->
-                        <VBox alignItems="Center" width="16%">
-                            <ObjectStatus text="{radarModel>/selectedEmployee/m_4/fte}" state="{= ${radarModel>/selectedEmployee/m_4/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>/selectedEmployee/m_4/isOver} ? true : false}" />
-                            <Text text="{radarModel>/selectedEmployee/m_4/hoursText}" class="sapUiTinyMarginBottom" />
-                            <Label text="{radarModel>/monthHeaders/4}" design="Bold" />
-                        </VBox>
-                        <!-- Month 5 -->
-                        <VBox alignItems="Center" width="16%">
-                            <ObjectStatus text="{radarModel>/selectedEmployee/m_5/fte}" state="{= ${radarModel>/selectedEmployee/m_5/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>/selectedEmployee/m_5/isOver} ? true : false}" />
-                            <Text text="{radarModel>/selectedEmployee/m_5/hoursText}" class="sapUiTinyMarginBottom" />
-                            <Label text="{radarModel>/monthHeaders/5}" design="Bold" />
-                        </VBox>
-                    </HBox>
+                    <!-- SVG ГИСТОГРАММА -->
+                    <core:HTML content="{radarModel>/selectedEmployee/chartSvgHtml}" class="sapUiSmallMarginTopBottom" />
 
-                    <!-- Легенда -->
-                    <HBox items="{radarModel>/selectedEmployee/uniqueProjects}" class="sapUiSmallMarginTop">
-                        <HBox alignItems="Center" class="sapUiTinyMarginEnd">
-                            <core:Icon src="sap-icon://square" color="#5c8a8a" size="0.75rem" class="sapUiTinyMarginEnd" />
-                            <Text text="{radarModel>name}" />
+                    <!-- ЛЕГЕНДА ПРОЕКТОВ (КОМПАКТНАЯ С ПЕРЕНОСОМ СТРОК) -->
+                    <HBox items="{radarModel>/selectedEmployee/uniqueProjects}" wrap="Wrap" alignItems="Center" class="sapUiSmallMarginTop">
+                        <HBox alignItems="Center" class="sapUiSmallMarginEnd sapUiTinyMarginBottom">
+                            <core:HTML content="&lt;span style='display:inline-block; width:10px; height:10px; background-color:{radarModel>color}; border-radius:2px; margin-right:6px; flex-shrink:0;'&gt;&lt;/span&gt;" />
+                            <Text text="{radarModel>name}" wrapping="true" />
                         </HBox>
                     </HBox>
                 </VBox>
@@ -102,9 +67,7 @@
                 <VBox items="{radarModel>/selectedEmployee/assignments}" class="sapUiTinyMarginTop">
                     <f:Card class="sapUiSmallMarginBottom">
                         <f:content>
-                            <!-- Отступы сверху и по бокам выталкивают содержимое из-под рамки -->
                             <VBox class="sapUiSmallMarginTop sapUiMediumMarginBeginEnd sapUiMediumMarginBottom">
-                                <!-- Шапка карточки -->
                                 <HBox justifyContent="SpaceBetween" alignItems="Start" class="sapUiTinyMarginBottom">
                                     <VBox>
                                         <Title text="{radarModel>project/name}" level="H4" wrapping="true" class="sapUiTinyMarginTop" />
@@ -116,7 +79,6 @@
                                     </VBox>
                                 </HBox>
 
-                                <!-- Бейджи How We Know & Date on Plan -->
                                 <HBox class="sapUiTinyMarginTopBottom">
                                     <ObjectStatus 
                                         text="{= ${radarModel>hasNoEndDate} ? 'ESTIMATED FROM HOURS' : 'PM SET IT' }" 
@@ -130,14 +92,12 @@
                                         inverted="true" />
                                 </HBox>
 
-                                <!-- Баннер -->
                                 <MessageStrip 
                                     text="{= ${radarModel>hasNoEndDate} ? 'No end date set. Hours run to ' + ${radarModel>lastMonth} + ', so that is the estimate.' : 'End date and booked hours agree.' }" 
                                     type="{= ${radarModel>hasNoEndDate} ? 'Warning' : 'Success' }" 
                                     showIcon="false" 
                                     class="sapUiSmallMarginTopBottom" />
 
-                                <!-- Оставшиеся часы и обновление -->
                                 <HBox justifyContent="SpaceBetween" class="sapUiTinyMarginTopBottom">
                                     <Text text="{radarModel>bookedHours}h left from this month on" />
                                     <Text text="Plan touched 9 days ago" />

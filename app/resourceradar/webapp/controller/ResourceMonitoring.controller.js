@@ -125,6 +125,7 @@ sap.ui.define([
                         role: `${emp.grade || 'Specialist'} - ${emp.location || 'Any'}`,
                         aliases: new Set([fullName]),
                         projectsSet: new Set(),
+                        rawAllocations: [],
                         assignments: [],
                         monthsData: {},
                         soonestEnd: null
@@ -135,6 +136,8 @@ sap.ui.define([
                 }
 
                 const empRec = mEmployees[empId];
+                empRec.rawAllocations.push(alloc);
+
                 if (alloc.parserRawName) empRec.aliases.add(alloc.parserRawName);
                 
                 if (alloc.project) {
@@ -251,9 +254,89 @@ sap.ui.define([
             this.byId("kpiComingFreeCount").setValue(aComingFree.length);
         },
 
+        _generateEmployeeChartSvg: function (oEmpData, aMonthHeaders, aMonthKeys, mProjectColors) {
+            const SVG_WIDTH = 480;
+            const SVG_HEIGHT = 195;
+            const BASE_Y = 125;
+            const NORM_HEIGHT = 70; // 1.0 FTE = 70px
+            const NORM_Y = BASE_Y - NORM_HEIGHT; // 55px (высота пунктирной линии)
+
+            const aRawAllocs = oEmpData.rawAllocations || [];
+
+            // Подготовка помесячных данных с разбивкой по проектам
+            const aMonthsBreakdown = aMonthKeys.map((sKey, idx) => {
+                const mProjFte = {};
+                let totalFte = 0;
+                let totalHours = 0;
+
+                aRawAllocs.forEach(alloc => {
+                    if (alloc.yearMonth === sKey) {
+                        const projName = (alloc.project && alloc.project.name) ? alloc.project.name : "Project";
+                        const fte = Number(alloc.fte) || 0;
+                        const hrs = Number(alloc.bookedHours) || 0;
+                        mProjFte[projName] = (mProjFte[projName] || 0) + fte;
+                        totalFte += fte;
+                        totalHours += hrs;
+                    }
+                });
+
+                return {
+                    header: aMonthHeaders[idx],
+                    totalFte: totalFte,
+                    totalHours: totalHours,
+                    projFte: mProjFte
+                };
+            });
+
+            // Пунктирная линия нормы (1.0 FTE)
+            let svgContent = `
+                <line x1="5" y1="${NORM_Y}" x2="${SVG_WIDTH - 5}" y2="${NORM_Y}" stroke="#aaa" stroke-width="1.5" stroke-dasharray="4,3" />
+            `;
+
+            const colWidth = 55;
+            const spacing = (SVG_WIDTH - 10 - (6 * colWidth)) / 5;
+
+            aMonthsBreakdown.forEach((m, i) => {
+                const cx = 5 + i * (colWidth + spacing);
+                const xCenter = cx + (colWidth / 2);
+
+                // Отрисовка составного (stacked) столбца
+                let currentY = BASE_Y;
+                Object.keys(m.projFte).forEach(projName => {
+                    const fte = m.projFte[projName];
+                    if (fte <= 0) return;
+                    const barH = fte * NORM_HEIGHT;
+                    currentY -= barH;
+                    const color = mProjectColors[projName] || "#5c8a8a";
+                    svgContent += `
+                        <rect x="${cx}" y="${currentY}" width="${colWidth}" height="${barH}" fill="${color}" rx="2" ry="2" />
+                    `;
+                });
+
+                // Метки под столбцом
+                const fteVal = m.totalFte > 0 ? parseFloat(m.totalFte.toFixed(2)) : "0";
+                const fteColor = m.totalFte > 1.0 ? "#d9381e" : "#555";
+                const fteWeight = m.totalFte > 1.0 ? "bold" : "normal";
+                const hrsText = m.totalHours > 0 ? `${Math.round(m.totalHours)}h` : "0h";
+
+                svgContent += `
+                    <text x="${xCenter}" y="${BASE_Y + 16}" text-anchor="middle" font-family="sans-serif" font-size="11px" font-weight="bold" fill="#666">${m.header}</text>
+                    <text x="${xCenter}" y="${BASE_Y + 31}" text-anchor="middle" font-family="sans-serif" font-size="11px" font-weight="${fteWeight}" fill="${fteColor}">${fteVal}</text>
+                    <text x="${xCenter}" y="${BASE_Y + 45}" text-anchor="middle" font-family="sans-serif" font-size="10px" fill="#888">${hrsText}</text>
+                `;
+            });
+
+            return `
+                <div style="width:100%; overflow:hidden;">
+                    <svg viewBox="0 0 ${SVG_WIDTH} ${SVG_HEIGHT}" width="100%" height="${SVG_HEIGHT}px" xmlns="http://www.w3.org/2000/svg" style="background:transparent;">
+                        ${svgContent}
+                    </svg>
+                </div>
+            `;
+        },
+
         _generateTimelineSvg: function (aComingFreeList) {
             const NOW = new Date();
-            // Окно таймлайна: [-30 дней ... +60 дней]
             const START_DATE = new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000);
             const END_DATE = new Date(NOW.getTime() + 60 * 24 * 60 * 60 * 1000);
             const TOTAL_MS = END_DATE.getTime() - START_DATE.getTime();
@@ -272,11 +355,7 @@ sap.ui.define([
             const mGroups = {};
             (aComingFreeList || []).forEach(item => {
                 if (!item.untilDate) return;
-                
-                // Отображаем только тех, кто входит в диапазон от -30 дней до +60 дней
-                if (item.untilDate < START_DATE || item.untilDate > END_DATE) {
-                    return;
-                }
+                if (item.untilDate < START_DATE || item.untilDate > END_DATE) return;
 
                 const dStr = item.untilFormatted || item.lastMonth;
                 if (!mGroups[dStr]) {
@@ -307,7 +386,6 @@ sap.ui.define([
                 const dateY = isTop ? Y_AXIS - 20 : Y_AXIS + 48;
                 const lineY2 = isTop ? Y_AXIS - 10 : Y_AXIS + 10;
 
-                // ВАЖНО: Тег <title> удален, чтобы не появлялся тултип браузера
                 nodeElementsHtml += `
                     <g class="timeline-node" data-date="${group.dateStr}" style="cursor: pointer;">
                         <line x1="${cx}" y1="${Y_AXIS}" x2="${cx}" y2="${lineY2}" stroke="#ccc" stroke-width="1" />
@@ -332,18 +410,11 @@ sap.ui.define([
                             .timeline-node:hover text { fill: #0a6ed1; }
                         </style>
 
-                        <!-- Основная ось -->
                         <line x1="20" y1="${Y_AXIS}" x2="${SVG_WIDTH - 20}" y2="${Y_AXIS}" stroke="#d0d0d0" stroke-width="2" />
-                        
-                        <!-- Линия TODAY -->
                         <line x1="${todayX}" y1="20" x2="${todayX}" y2="${SVG_HEIGHT - 20}" stroke="#5c8a8a" stroke-width="2" stroke-dasharray="4" />
                         <text x="${todayX}" y="15" text-anchor="middle" font-family="sans-serif" font-size="11px" font-weight="bold" fill="#5c8a8a">TODAY</text>
-                        
-                        <!-- Метки границ -->
                         <text x="20" y="${SVG_HEIGHT - 10}" font-family="sans-serif" font-size="10px" fill="#aaa">30 DAYS AGO</text>
                         <text x="${SVG_WIDTH - 110}" y="${SVG_HEIGHT - 10}" font-family="sans-serif" font-size="10px" fill="#aaa">60 DAYS AHEAD</text>
-                        
-                        <!-- Точки и подписи -->
                         ${nodeElementsHtml}
                     </svg>
                 </div>
@@ -383,7 +454,6 @@ sap.ui.define([
                     ele.releasePointerCapture(evt.pointerId);
                 } catch (err) {}
 
-                // Определение кликнутого элемента по координатам мыши
                 if (!this._isDraggingTimeline) {
                     const actualTarget = document.elementFromPoint(evt.clientX, evt.clientY);
                     if (actualTarget) {
@@ -458,10 +528,24 @@ sap.ui.define([
             const oContext = oItem.getBindingContext("radarModel");
             
             const oEmpData = Object.assign({}, oContext.getObject());
+            const oRadarModel = this.getView().getModel("radarModel");
+            const aMonthKeys = oRadarModel.getProperty("/_monthKeys");
+            const aMonthHeaders = oRadarModel.getProperty("/monthHeaders");
+
+            // Цветовая палитра для проектов
+            const aPalette = ["#5c8a8a", "#7ea4a4", "#b08535", "#4a7c59", "#8d5b4c"];
+            const mProjectColors = {};
+            let iColorIdx = 0;
 
             const mGroupedProjects = {};
-            (oEmpData.assignments || []).forEach(alloc => {
+            (oEmpData.rawAllocations || oEmpData.assignments || []).forEach(alloc => {
                 const projId = (alloc.project && alloc.project.ID) ? alloc.project.ID : "unknown";
+                const projName = (alloc.project && alloc.project.name) ? alloc.project.name : "Project";
+
+                if (!mProjectColors[projName]) {
+                    mProjectColors[projName] = aPalette[iColorIdx % aPalette.length];
+                    iColorIdx++;
+                }
 
                 if (!mGroupedProjects[projId]) {
                     mGroupedProjects[projId] = {
@@ -488,7 +572,13 @@ sap.ui.define([
 
             oEmpData.assignments = aUniqueAssignments;
             oEmpData.activeAssignmentsCount = aUniqueAssignments.filter(a => a.bookedHours > 0).length;
-            oEmpData.uniqueProjects = aUniqueAssignments.map(a => ({ name: a.project ? a.project.name : "Project" }));
+            oEmpData.uniqueProjects = aUniqueAssignments.map(a => ({
+                name: a.project ? a.project.name : "Project",
+                color: mProjectColors[a.project ? a.project.name : "Project"] || "#5c8a8a"
+            }));
+
+            // Генерация SVG гистограммы с пунктирной линией нормы 1.0 FTE
+            oEmpData.chartSvgHtml = this._generateEmployeeChartSvg(oEmpData, aMonthHeaders, aMonthKeys, mProjectColors);
 
             this.getView().getModel("radarModel").setProperty("/selectedEmployee", oEmpData);
 
