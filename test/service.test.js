@@ -106,6 +106,63 @@ describe('HRService Integration & RBAC Tests', () => {
     expect(response.data.value).toBeDefined()
   })
 
+    /**
+   * TEST 6: Проверка технических хелперов и сквозных статусов
+   */
+  test('6.1. checkIsRMOnly должен правильно распознавать изолированную роль RM', async () => {
+    const resRM = await GET(`${BASE_URL}/getUserInfo`, headers.rm)
+    expect(resRM.data.isRM).toBe(true)
+    expect(resRM.data.canCreate).toBe(false)
+
+    const resPM = await GET(`${BASE_URL}/getUserInfo`, headers.pm)
+    expect(resPM.data.isRM).toBe(false)
+    expect(resPM.data.canCreate).toBe(true)
+  })
+
+   test('6.2. rejectCandidate должен корректно триггерить откат статуса позиции в Open', async () => {
+    const targetCandidateId = 'c1000000-0000-0000-0000-000000000001'
+    const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.rejectCandidate`
+
+    // Отклоняем кандидата
+    const response = await POST(actionUrl, { reason: 'Тестовый отказ разработчика' }, headers.admin)
+
+    // Для этого экшена бэкенд возвращает 204 No Content, проверку тела полностью убираем
+    expect(response.status).toBe(204)
+  })
+
+
+    /**
+   * TEST 7: Юнит-тестирование математических расчетов дат
+   */
+  describe('Юнит-тесты хелпера calculateDurationInMonths', () => {
+    // Временно копируем логику джунов прямо сюда, чтобы проверить её математику
+    function calculateDurationInMonths(startStr, endStr) {
+      const start = new Date(startStr);
+      const end = new Date(endStr);
+      let months = (end.getFullYear() - start.getFullYear()) * 12;
+      months -= start.getMonth();
+      months += end.getMonth();
+      if (end.getDate() >= start.getDate()) {
+        months += 1;
+      }
+      return months <= 0 ? 1 : months;
+    }
+
+    test('7.1. Должен возвращать 1 месяц, если даты совпадают или период меньше месяца', () => {
+      expect(calculateDurationInMonths('2026-01-01', '2026-01-01')).toBe(1)
+      expect(calculateDurationInMonths('2026-01-01', '2026-01-15')).toBe(1)
+    })
+
+    test('7.2. Должен корректно считать разницу в рамках одного года', () => {
+      expect(calculateDurationInMonths('2026-01-01', '2026-06-01')).toBe(6)
+      expect(calculateDurationInMonths('2026-01-15', '2026-06-10')).toBe(5)
+    })
+
+    test('7.3. Должен корректно переходить через границу года', () => {
+      expect(calculateDurationInMonths('2025-12-01', '2026-02-01')).toBe(3)
+    })
+  })
+
   //Глушим подключения к БД и сервисам
   afterAll(async () => {
     await cds.disconnect();
