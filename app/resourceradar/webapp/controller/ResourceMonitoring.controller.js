@@ -243,6 +243,14 @@ sap.ui.define([
             this.byId("kpiComingFreeCount").setValue(aComingFree.length);
         },
 
+        onCloseSideSheet: function () {
+            if (this._pSideSheet) {
+                this._pSideSheet.then(function (oDialog) {
+                    oDialog.close();
+                });
+            }
+        },
+
         _formatDate: function (sDate) {
             if (!sDate) return "";
             const d = new Date(sDate);
@@ -253,7 +261,48 @@ sap.ui.define([
         onEmployeeSelect: function (oEvent) {
             const oItem = oEvent.getParameter("listItem");
             const oContext = oItem.getBindingContext("radarModel");
-            this.getView().getModel("radarModel").setProperty("/selectedEmployee", oContext.getObject());
+            
+            // Клонируем данные сотрудника для редактирования в модели
+            const oEmpData = Object.assign({}, oContext.getObject());
+
+            // 1. Агрегация помесячных аллокаций в ЕДИНУЮ карточку на один проект
+            const mGroupedProjects = {};
+            (oEmpData.assignments || []).forEach(alloc => {
+                const projId = (alloc.project && alloc.project.ID) ? alloc.project.ID : "unknown";
+
+                if (!mGroupedProjects[projId]) {
+                    mGroupedProjects[projId] = {
+                        project: alloc.project,
+                        endDate: alloc.endDate || null,
+                        hasNoEndDate: !!alloc.hasNoEndDate,
+                        lastMonth: alloc.yearMonth,
+                        bookedHours: 0
+                    };
+                }
+
+                // Суммируем часы по проекту за весь период
+                mGroupedProjects[projId].bookedHours += Number(alloc.bookedHours || 0);
+
+                // Находим самый поздний месяц с запланированными часами
+                if (alloc.yearMonth && alloc.yearMonth > mGroupedProjects[projId].lastMonth) {
+                    mGroupedProjects[projId].lastMonth = alloc.yearMonth;
+                }
+
+                // Берем дату окончания проекта из плана, если она есть
+                if (alloc.endDate && (!mGroupedProjects[projId].endDate || alloc.endDate > mGroupedProjects[projId].endDate)) {
+                    mGroupedProjects[projId].endDate = alloc.endDate;
+                }
+            });
+
+            const aUniqueAssignments = Object.values(mGroupedProjects);
+
+            // 2. Обновляем списки в объекте сотрудника
+            oEmpData.assignments = aUniqueAssignments;
+            oEmpData.activeAssignmentsCount = aUniqueAssignments.filter(a => a.bookedHours > 0).length;
+            oEmpData.uniqueProjects = aUniqueAssignments.map(a => ({ name: a.project ? a.project.name : "Project" }));
+
+            // 3. Записываем подготовленные данные в модель
+            this.getView().getModel("radarModel").setProperty("/selectedEmployee", oEmpData);
 
             if (!this._pSideSheet) {
                 this._pSideSheet = Fragment.load({
@@ -268,12 +317,6 @@ sap.ui.define([
 
             this._pSideSheet.then(function (oDialog) {
                 oDialog.open();
-            });
-        },
-
-        onCloseSideSheet: function () {
-            this._pSideSheet.then(function (oDialog) {
-                oDialog.close();
             });
         }
     });

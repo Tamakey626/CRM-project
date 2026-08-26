@@ -19,19 +19,49 @@
                 <VBox id="headerVBox">
                     <MessageStrip text="No production-calendar norm is set for future months. FTE figures are calculated against default 168h." type="Warning" showIcon="true" class="sapUiTinyMarginBottom" />
                     
-                    <HBox id="kpiHBox" class="sapUiMediumMarginTopBottom" justifyContent="SpaceBetween">
-                        <GenericTile header="PEOPLE WITH HOURS" subheader="Booked recently">
-                            <TileContent><NumericContent id="kpiPeopleCount" value="0" valueColor="Neutral" /></TileContent>
-                        </GenericTile>
-                        <GenericTile header="BOOKED OVER 1.0 FTE" subheader="Exceeding norm">
-                            <TileContent><NumericContent id="kpiOverFteCount" value="0" valueColor="Error" /></TileContent>
-                        </GenericTile>
-                        <GenericTile header="COMING FREE" subheader="Within 60 days">
-                            <TileContent><NumericContent id="kpiComingFreeCount" value="0" valueColor="Critical" /></TileContent>
-                        </GenericTile>
-                        <GenericTile header="DATES TO FIX" subheader="Schedule conflicts">
-                            <TileContent><NumericContent id="kpiDatesToFixCount" value="0" valueColor="Critical" /></TileContent>
-                        </GenericTile>
+                    <!-- ИНТЕГРИРОВАННЫЙ БЛОК: Растягивающиеся KPI-карточки -->
+                    <HBox id="kpiHBox" class="sapUiMediumMarginTopBottom" width="100%">
+                        
+                        <!-- Tile 1 -->
+                        <Panel class="sapUiSmallMarginEnd" width="auto">
+                            <layoutData><FlexItemData growFactor="1" baseSize="0" /></layoutData>
+                            <VBox alignItems="Start">
+                                <Text text="PEOPLE WITH HOURS" class="sapUiTinyMarginBottom" />
+                                <NumericContent id="kpiPeopleCount" value="0" valueColor="Neutral" withMargin="false" class="sapUiSmallMarginBottom" />
+                                <Text text="Booked recently" wrapping="true" />
+                            </VBox>
+                        </Panel>
+
+                        <!-- Tile 2 -->
+                        <Panel class="sapUiSmallMarginEnd" width="auto">
+                            <layoutData><FlexItemData growFactor="1" baseSize="0" /></layoutData>
+                            <VBox alignItems="Start">
+                                <Text text="BOOKED OVER 1.0 FTE" class="sapUiTinyMarginBottom" />
+                                <NumericContent id="kpiOverFteCount" value="0" valueColor="Error" withMargin="false" class="sapUiSmallMarginBottom" />
+                                <Text text="Exceeding norm" wrapping="true" />
+                            </VBox>
+                        </Panel>
+
+                        <!-- Tile 3 -->
+                        <Panel class="sapUiSmallMarginEnd" width="auto">
+                            <layoutData><FlexItemData growFactor="1" baseSize="0" /></layoutData>
+                            <VBox alignItems="Start">
+                                <Text text="COMING FREE" class="sapUiTinyMarginBottom" />
+                                <NumericContent id="kpiComingFreeCount" value="0" valueColor="Critical" withMargin="false" class="sapUiSmallMarginBottom" />
+                                <Text text="Within 60 days" wrapping="true" />
+                            </VBox>
+                        </Panel>
+
+                        <!-- Tile 4 -->
+                        <Panel width="auto">
+                            <layoutData><FlexItemData growFactor="1" baseSize="0" /></layoutData>
+                            <VBox alignItems="Start">
+                                <Text text="DATES TO FIX" class="sapUiTinyMarginBottom" />
+                                <NumericContent id="kpiDatesToFixCount" value="0" valueColor="Critical" withMargin="false" class="sapUiSmallMarginBottom" />
+                                <Text text="Schedule conflicts" wrapping="true" />
+                            </VBox>
+                        </Panel>
+
                     </HBox>
                 </VBox>
             </f:DynamicPageHeader>
@@ -66,31 +96,31 @@
 
                                         <!-- Dynamic Months Data -->
                                         <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_0/fte}" state="{= ${radarModel>m_0/isOver} ? 'Error' : 'None'}" class="sapUiTinyMarginEnd" />
+                                            <ObjectStatus text="{radarModel>m_0/fte}" state="{= ${radarModel>m_0/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_0/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
                                             <Text text="{radarModel>m_0/hoursText}" />
                                         </HBox>
                                         <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_1/fte}" state="{= ${radarModel>m_1/isOver} ? 'Error' : 'None'}" class="sapUiTinyMarginEnd" />
+                                            <ObjectStatus text="{radarModel>m_1/fte}" state="{= ${radarModel>m_1/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_1/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
                                             <Text text="{radarModel>m_1/hoursText}" />
                                         </HBox>
                                         <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_2/fte}" state="{= ${radarModel>m_2/isOver} ? 'Error' : 'None'}" class="sapUiTinyMarginEnd" />
+                                            <ObjectStatus text="{radarModel>m_2/fte}" state="{= ${radarModel>m_2/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_2/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
                                             <Text text="{radarModel>m_2/hoursText}" />
                                         </HBox>
                                         <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_3/fte}" state="{= ${radarModel>m_3/isOver} ? 'Error' : 'None'}" class="sapUiTinyMarginEnd" />
+                                            <ObjectStatus text="{radarModel>m_3/fte}" state="{= ${radarModel>m_3/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_3/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
                                             <Text text="{radarModel>m_3/hoursText}" />
                                         </HBox>
                                         <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_4/fte}" state="{= ${radarModel>m_4/isOver} ? 'Error' : 'None'}" class="sapUiTinyMarginEnd" />
+                                            <ObjectStatus text="{radarModel>m_4/fte}" state="{= ${radarModel>m_4/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_4/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
                                             <Text text="{radarModel>m_4/hoursText}" />
                                         </HBox>
                                         <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_5/fte}" state="{= ${radarModel>m_5/isOver} ? 'Error' : 'None'}" class="sapUiTinyMarginEnd" />
+                                            <ObjectStatus text="{radarModel>m_5/fte}" state="{= ${radarModel>m_5/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_5/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
                                             <Text text="{radarModel>m_5/hoursText}" />
                                         </HBox>
 
-                                        <ObjectStatus text="{radarModel>overMonthsText}" state="{= ${radarModel>hasOver} ? 'Error' : 'None'}" />
+                                        <ObjectStatus text="{radarModel>overMonthsText}" state="{= ${radarModel>hasOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>hasOver} ? true : false}" />
                                         <Text text="{radarModel>soonestEndFormatted}" />
                                     </cells>
                                 </ColumnListItem>
