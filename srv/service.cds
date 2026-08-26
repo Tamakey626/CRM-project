@@ -588,7 +588,7 @@ service HRService {
             status = 'Open' or status = 'In review';
 
     @readonly
-    @restrict: [{ grant: 'READ', to: ['Admin', 'ProjectManager', 'ResourceManager'] }]
+    //@restrict: [{ grant: 'READ', to: ['Admin', 'ProjectManager', 'ResourceManager'] }]
     entity EmployeeAllocations as projection on my.EmployeeAllocations;
 
     @readonly

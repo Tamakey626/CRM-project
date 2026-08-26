@@ -4,15 +4,20 @@ sap.ui.define([
     "sap/ui/model/FilterOperator",
     "sap/ui/model/json/JSONModel",
     "sap/ui/core/Fragment",
+    "sap/m/Popover",
+    "sap/m/List",
+    "sap/m/StandardListItem",
+    "sap/m/PlacementType",
     "my/hrms/resourceradar/model/formatter"
-], function (Controller, Filter, FilterOperator, JSONModel, Fragment, formatter) {
+], function (Controller, Filter, FilterOperator, JSONModel, Fragment, Popover, List, StandardListItem, PlacementType, formatter) {
     "use strict";
 
     return Controller.extend("my.hrms.resourceradar.controller.ResourceMonitoring", {
         formatter: formatter,
 
         onInit: function () {
-            // Динамическая генерация 6 месяцев
+            window._initTimelineDrag = this._initTimelineDrag.bind(this);
+
             const aDynamicMonths = this._generateSixMonths(new Date());
             
             const oRadarModel = new JSONModel({
@@ -21,12 +26,15 @@ sap.ui.define([
                 comingFreeList: [],
                 allComingFreeList: [],
                 timelinePoints: [],
-                monthHeaders: aDynamicMonths.map(m => m.label), // Заголовки для View
-                _monthKeys: aDynamicMonths.map(m => m.key),     // Внутренние ключи 'YYYY-MM'
+                monthHeaders: aDynamicMonths.map(m => m.label),
+                _monthKeys: aDynamicMonths.map(m => m.key),
                 myPeopleTabTitle: "My people",
                 comingFreeTabTitle: "Coming free",
                 datesToFixTabTitle: "Dates to fix",
-                selectedEmployee: null
+                selectedEmployee: null,
+                timelineSvgHtml: "",
+                selectedTimelineDate: "",
+                selectedTimelinePeople: []
             });
             this.getView().setModel(oRadarModel, "radarModel");
 
@@ -55,6 +63,8 @@ sap.ui.define([
             const oModel = this.getOwnerComponent().getModel();
             const oDeptCombo = this.byId("deptFilter");
 
+            if (!oDeptCombo) return;
+
             const oOperation = oModel.bindContext("/getAvailableDepartments(...)");
             oOperation.execute().then(() => {
                 const aDepts = oOperation.getBoundContext().getValue();
@@ -71,7 +81,6 @@ sap.ui.define([
             const oRadarModel = this.getView().getModel("radarModel");
             const aMonthKeys = oRadarModel.getProperty("/_monthKeys");
             
-            // Фильтруем данные только для наших 6 месяцев
             const sMinMonth = aMonthKeys[0];
             const sMaxMonth = aMonthKeys[5];
 
@@ -120,7 +129,6 @@ sap.ui.define([
                         monthsData: {},
                         soonestEnd: null
                     };
-                    // Инициализация пустых месяцев (m_0 до m_5)
                     aMonthKeys.forEach((key, idx) => {
                         mEmployees[empId].monthsData[`m_${idx}`] = { fte: 0, hours: 0, projects: [] };
                     });
@@ -131,7 +139,7 @@ sap.ui.define([
                 
                 if (alloc.project) {
                     empRec.projectsSet.add(alloc.project.ID);
-                    empRec.assignments.push(alloc); // Сохраняем для сайд-бара
+                    empRec.assignments.push(alloc);
                 }
 
                 const monthIdx = aMonthKeys.indexOf(alloc.yearMonth);
@@ -186,7 +194,7 @@ sap.ui.define([
         _buildComingFreeData: function (aAllocations) {
             const today = new Date();
             const aComingFree = [];
-            const mKeyMap = {}; // Дедупликация
+            const mKeyMap = {};
 
             aAllocations.forEach(alloc => {
                 if (!alloc.endDate) return;
@@ -194,7 +202,6 @@ sap.ui.define([
                 const proj = alloc.project || {};
                 const key = `${emp.ID}_${proj.ID}`;
 
-                // Берем самую свежую запись аллокации для проекта
                 if (!mKeyMap[key] || (alloc.yearMonth > mKeyMap[key].yearMonth)) {
                     mKeyMap[key] = alloc;
                 }
@@ -203,7 +210,6 @@ sap.ui.define([
             Object.values(mKeyMap).forEach(alloc => {
                 const endDate = new Date(alloc.endDate);
                 
-                // Логика HOW WE KNOW
                 let howWeKnow = "ESTIMATED FROM HOURS";
                 let howWeKnowState = "Warning";
 
@@ -221,10 +227,10 @@ sap.ui.define([
                 }
 
                 aComingFree.push({
-                    personName: `${alloc.employee.firstName} ${alloc.employee.lastName}`,
+                    personName: `${alloc.employee.firstName || ''} ${alloc.employee.lastName || ''}`.trim(),
                     personRole: alloc.employee.grade || "Specialist",
-                    projectName: alloc.project.name,
-                    pmName: alloc.project.ownerEmail,
+                    projectName: alloc.project ? alloc.project.name : "",
+                    pmName: alloc.project ? alloc.project.ownerEmail : "",
                     untilDate: endDate,
                     untilFormatted: this._formatDate(alloc.endDate),
                     howWeKnow: howWeKnow,
@@ -235,12 +241,201 @@ sap.ui.define([
 
             aComingFree.sort((a, b) => a.untilDate - b.untilDate);
 
-            // Построение Таймлайна
             const oRadarModel = this.getView().getModel("radarModel");
+            const sTimelineSvg = this._generateTimelineSvg(aComingFree);
+            
             oRadarModel.setProperty("/comingFreeList", aComingFree);
             oRadarModel.setProperty("/allComingFreeList", aComingFree);
+            oRadarModel.setProperty("/timelineSvgHtml", sTimelineSvg);
             oRadarModel.setProperty("/comingFreeTabTitle", `Coming free ${aComingFree.length}`);
             this.byId("kpiComingFreeCount").setValue(aComingFree.length);
+        },
+
+        _generateTimelineSvg: function (aComingFreeList) {
+            const NOW = new Date();
+            // Окно таймлайна: [-30 дней ... +60 дней]
+            const START_DATE = new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000);
+            const END_DATE = new Date(NOW.getTime() + 60 * 24 * 60 * 60 * 1000);
+            const TOTAL_MS = END_DATE.getTime() - START_DATE.getTime();
+
+            const SVG_WIDTH = 1200;
+            const SVG_HEIGHT = 170;
+            const Y_AXIS = 95;
+
+            const PADDING_LEFT = 100;
+            const PADDING_RIGHT = 120;
+            const USABLE_WIDTH = SVG_WIDTH - PADDING_LEFT - PADDING_RIGHT;
+
+            const todayPct = ((NOW.getTime() - START_DATE.getTime()) / TOTAL_MS) * 100;
+            const todayX = PADDING_LEFT + (todayPct * USABLE_WIDTH) / 100;
+
+            const mGroups = {};
+            (aComingFreeList || []).forEach(item => {
+                if (!item.untilDate) return;
+                
+                // Отображаем только тех, кто входит в диапазон от -30 дней до +60 дней
+                if (item.untilDate < START_DATE || item.untilDate > END_DATE) {
+                    return;
+                }
+
+                const dStr = item.untilFormatted || item.lastMonth;
+                if (!mGroups[dStr]) {
+                    mGroups[dStr] = { date: item.untilDate, dateStr: dStr, items: [] };
+                }
+                mGroups[dStr].items.push(item);
+            });
+
+            let nodeElementsHtml = "";
+            let isTop = true;
+
+            Object.values(mGroups).forEach(group => {
+                const timeDiff = group.date.getTime() - START_DATE.getTime();
+                const pct = Math.max(0, Math.min(100, (timeDiff / TOTAL_MS) * 100));
+                const cx = PADDING_LEFT + (pct * USABLE_WIDTH) / 100;
+                
+                const isPast = group.date < NOW;
+                const circleColor = isPast ? "#b08535" : "#8898aa";
+                const count = group.items.length;
+                
+                const labelText = count === 1 
+                    ? group.items[0].personName 
+                    : `${count} people`;
+
+                const formattedDate = group.date.toLocaleDateString("en-GB", { day: 'numeric', month: 'short', year: 'numeric' });
+
+                const textY = isTop ? Y_AXIS - 38 : Y_AXIS + 32;
+                const dateY = isTop ? Y_AXIS - 20 : Y_AXIS + 48;
+                const lineY2 = isTop ? Y_AXIS - 10 : Y_AXIS + 10;
+
+                // ВАЖНО: Тег <title> удален, чтобы не появлялся тултип браузера
+                nodeElementsHtml += `
+                    <g class="timeline-node" data-date="${group.dateStr}" style="cursor: pointer;">
+                        <line x1="${cx}" y1="${Y_AXIS}" x2="${cx}" y2="${lineY2}" stroke="#ccc" stroke-width="1" />
+                        <circle cx="${cx}" cy="${Y_AXIS}" r="6" fill="${circleColor}" stroke="#fff" stroke-width="2" />
+                        <text x="${cx}" y="${textY}" text-anchor="middle" font-family="sans-serif" font-size="12px" font-weight="bold" fill="#333">${labelText}</text>
+                        <text x="${cx}" y="${dateY}" text-anchor="middle" font-family="sans-serif" font-size="11px" fill="#777">${formattedDate}</text>
+                    </g>
+                `;
+
+                isTop = !isTop;
+            });
+
+            const htmlContent = `
+                <div id="timelineDragBox" onpointerdown="window._initTimelineDrag(event)" style="overflow-x: auto; width: 100%; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: pan-y;">
+                    <svg width="${SVG_WIDTH}px" height="${SVG_HEIGHT}px" xmlns="http://www.w3.org/2000/svg" style="background:#fafafa; border-radius:8px; min-width:${SVG_WIDTH}px;">
+                        <style>
+                            ::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+                            * { scrollbar-width: none !important; -ms-overflow-style: none !important; }
+
+                            .timeline-node circle { transition: all 0.2s ease; }
+                            .timeline-node:hover circle { r: 9; fill: #0a6ed1; }
+                            .timeline-node:hover text { fill: #0a6ed1; }
+                        </style>
+
+                        <!-- Основная ось -->
+                        <line x1="20" y1="${Y_AXIS}" x2="${SVG_WIDTH - 20}" y2="${Y_AXIS}" stroke="#d0d0d0" stroke-width="2" />
+                        
+                        <!-- Линия TODAY -->
+                        <line x1="${todayX}" y1="20" x2="${todayX}" y2="${SVG_HEIGHT - 20}" stroke="#5c8a8a" stroke-width="2" stroke-dasharray="4" />
+                        <text x="${todayX}" y="15" text-anchor="middle" font-family="sans-serif" font-size="11px" font-weight="bold" fill="#5c8a8a">TODAY</text>
+                        
+                        <!-- Метки границ -->
+                        <text x="20" y="${SVG_HEIGHT - 10}" font-family="sans-serif" font-size="10px" fill="#aaa">30 DAYS AGO</text>
+                        <text x="${SVG_WIDTH - 110}" y="${SVG_HEIGHT - 10}" font-family="sans-serif" font-size="10px" fill="#aaa">60 DAYS AHEAD</text>
+                        
+                        <!-- Точки и подписи -->
+                        ${nodeElementsHtml}
+                    </svg>
+                </div>
+            `;
+
+            return htmlContent;
+        },
+
+        _initTimelineDrag: function (e) {
+            if (e.button !== 0) return;
+
+            const ele = e.currentTarget;
+            let startX = e.clientX;
+            let scrollLeft = ele.scrollLeft;
+            this._isDraggingTimeline = false;
+
+            ele.style.cursor = "grabbing";
+
+            try {
+                ele.setPointerCapture(e.pointerId);
+            } catch (err) {}
+
+            const onPointerMove = (evt) => {
+                const deltaX = evt.clientX - startX;
+                if (Math.abs(deltaX) > 4) {
+                    this._isDraggingTimeline = true;
+                }
+                ele.scrollLeft = scrollLeft - deltaX;
+            };
+
+            const onPointerUp = (evt) => {
+                ele.style.cursor = "grab";
+                ele.removeEventListener("pointermove", onPointerMove);
+                ele.removeEventListener("pointerup", onPointerUp);
+                ele.removeEventListener("pointercancel", onPointerUp);
+                try {
+                    ele.releasePointerCapture(evt.pointerId);
+                } catch (err) {}
+
+                // Определение кликнутого элемента по координатам мыши
+                if (!this._isDraggingTimeline) {
+                    const actualTarget = document.elementFromPoint(evt.clientX, evt.clientY);
+                    if (actualTarget) {
+                        const nodeTarget = actualTarget.closest(".timeline-node");
+                        if (nodeTarget) {
+                            const sDateStr = nodeTarget.getAttribute("data-date");
+                            if (sDateStr) {
+                                this._openTimelinePopover(sDateStr, nodeTarget);
+                            }
+                        }
+                    }
+                }
+            };
+
+            ele.addEventListener("pointermove", onPointerMove);
+            ele.addEventListener("pointerup", onPointerUp);
+            ele.addEventListener("pointercancel", onPointerUp);
+        },
+
+        _openTimelinePopover: function (sDateStr, oDomTarget) {
+            const oRadarModel = this.getView().getModel("radarModel");
+            const aComingFreeList = oRadarModel.getProperty("/comingFreeList") || [];
+            
+            const aPeopleAtDate = aComingFreeList.filter(item => item.untilFormatted === sDateStr || item.lastMonth === sDateStr);
+            if (!aPeopleAtDate || aPeopleAtDate.length === 0) return;
+
+            oRadarModel.setProperty("/selectedTimelineDate", sDateStr);
+            oRadarModel.setProperty("/selectedTimelinePeople", aPeopleAtDate);
+
+            if (!this._oTimelinePopover) {
+                this._oTimelinePopover = new Popover({
+                    title: "Ending on {radarModel>/selectedTimelineDate}",
+                    placement: PlacementType.Top,
+                    contentWidth: "320px",
+                    content: [
+                        new List({
+                            items: {
+                                path: "radarModel>/selectedTimelinePeople",
+                                template: new StandardListItem({
+                                    title: "{radarModel>personName}",
+                                    description: "Project: {radarModel>projectName}",
+                                    info: "{radarModel>personRole}",
+                                    infoState: "None"
+                                })
+                            }
+                        })
+                    ]
+                });
+                this.getView().addDependent(this._oTimelinePopover);
+            }
+
+            this._oTimelinePopover.openBy(oDomTarget);
         },
 
         onCloseSideSheet: function () {
@@ -262,10 +457,8 @@ sap.ui.define([
             const oItem = oEvent.getParameter("listItem");
             const oContext = oItem.getBindingContext("radarModel");
             
-            // Клонируем данные сотрудника для редактирования в модели
             const oEmpData = Object.assign({}, oContext.getObject());
 
-            // 1. Агрегация помесячных аллокаций в ЕДИНУЮ карточку на один проект
             const mGroupedProjects = {};
             (oEmpData.assignments || []).forEach(alloc => {
                 const projId = (alloc.project && alloc.project.ID) ? alloc.project.ID : "unknown";
@@ -280,15 +473,12 @@ sap.ui.define([
                     };
                 }
 
-                // Суммируем часы по проекту за весь период
                 mGroupedProjects[projId].bookedHours += Number(alloc.bookedHours || 0);
 
-                // Находим самый поздний месяц с запланированными часами
                 if (alloc.yearMonth && alloc.yearMonth > mGroupedProjects[projId].lastMonth) {
                     mGroupedProjects[projId].lastMonth = alloc.yearMonth;
                 }
 
-                // Берем дату окончания проекта из плана, если она есть
                 if (alloc.endDate && (!mGroupedProjects[projId].endDate || alloc.endDate > mGroupedProjects[projId].endDate)) {
                     mGroupedProjects[projId].endDate = alloc.endDate;
                 }
@@ -296,12 +486,10 @@ sap.ui.define([
 
             const aUniqueAssignments = Object.values(mGroupedProjects);
 
-            // 2. Обновляем списки в объекте сотрудника
             oEmpData.assignments = aUniqueAssignments;
             oEmpData.activeAssignmentsCount = aUniqueAssignments.filter(a => a.bookedHours > 0).length;
             oEmpData.uniqueProjects = aUniqueAssignments.map(a => ({ name: a.project ? a.project.name : "Project" }));
 
-            // 3. Записываем подготовленные данные в модель
             this.getView().getModel("radarModel").setProperty("/selectedEmployee", oEmpData);
 
             if (!this._pSideSheet) {

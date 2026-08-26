@@ -50,7 +50,7 @@ const hrServiceHandler = (srv) => {
                 aMonths.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
             }
 
-            // 1. Точный список сотрудников со скриншота
+            // 1. Список сотрудников
             const aEmployees = [
                 { ID: 9901, firstName: "Siarhei", lastName: "Kleshchyk", email: "skles@test.com", grade: "Project Manager Middle", location: "Minsk", lifecycleStatus: "ACTUAL" },
                 { ID: 9902, firstName: "Hanna", lastName: "Voranava", email: "hvor@test.com", grade: "Project Manager Junior", location: "Warsaw", lifecycleStatus: "ACTUAL" },
@@ -60,12 +60,12 @@ const hrServiceHandler = (srv) => {
                 { ID: 9906, firstName: "Yuliya", lastName: "Lashkevich", email: "ylash@test.com", grade: "PM Middle", location: "Any", lifecycleStatus: "ACTUAL" },
                 { ID: 9907, firstName: "Mariia", lastName: "Gorinova", email: "mgor@test.com", grade: "Project Manager Middle", location: "Any", lifecycleStatus: "ACTUAL" },
                 { ID: 9908, firstName: "Volha", lastName: "Nikishkina", email: "vnik@test.com", grade: "Project Manager Junior", location: "Any", lifecycleStatus: "ACTUAL" },
-                { ID: 9909, firstName: "Mark", lastName: "Z.", email: "markz@test.com", grade: "Frontend Middle", location: "Warsaw", lifecycleStatus: "ACTUAL" },
+                { ID: 9909, firstName: "Mark", lastName: "Zucarello", email: "markz@test.com", grade: "Frontend Middle", location: "Warsaw", lifecycleStatus: "ACTUAL" },
                 { ID: 9910, firstName: "Andrushkevich", lastName: "M.", email: "am@test.com", grade: "Backend Senior", location: "Minsk", lifecycleStatus: "ACTUAL" }
             ];
             await tx.run(INSERT.into('my.hrms.Employees').entries(aEmployees));
 
-            // 2. Список проектов для распределения
+            // 2. Список проектов
             const p1 = cds.utils.uuid(), p2 = cds.utils.uuid(), p3 = cds.utils.uuid(), p4 = cds.utils.uuid(), p5 = cds.utils.uuid();
             await tx.run(INSERT.into('my.hrms.Projects').entries([
                 { ID: p1, name: "UHCloud 2.0", ownerEmail: "pm.uhcloud@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true },
@@ -81,7 +81,6 @@ const hrServiceHandler = (srv) => {
             const aAllocations = [];
             const warnings = [];
             
-            // Вспомогательная функция для быстрой генерации записей
             const addAlloc = (empId, projId, mIdx, fte, eDate, noEnd, rawName) => {
                 const allocId = cds.utils.uuid();
                 aAllocations.push({
@@ -92,62 +91,40 @@ const hrServiceHandler = (srv) => {
                 return allocId;
             };
 
-            const endAug = new Date(today.getFullYear(), today.getMonth(), 31).toISOString().split('T')[0];
-            const endSep = new Date(today.getFullYear(), today.getMonth() + 1, 30).toISOString().split('T')[0];
-            const endNov = new Date(today.getFullYear(), today.getMonth() + 3, 30).toISOString().split('T')[0];
-            const endJan = new Date(today.getFullYear(), today.getMonth() + 5, 31).toISOString().split('T')[0];
+            // Формируем контрольные даты относительно текущего месяца (Август 2026)
+            const datePast7Aug = new Date(today.getFullYear(), today.getMonth(), 7).toISOString().split('T')[0];
+            const dateAug31    = new Date(today.getFullYear(), today.getMonth(), 31).toISOString().split('T')[0];
+            const dateSep6     = new Date(today.getFullYear(), today.getMonth() + 1, 6).toISOString().split('T')[0];
+            const dateSep30    = new Date(today.getFullYear(), today.getMonth() + 1, 30).toISOString().split('T')[0];
+            const dateOct19    = new Date(today.getFullYear(), today.getMonth() + 2, 19).toISOString().split('T')[0];
+            const dateJan31    = new Date(today.getFullYear() + 1, 0, 31).toISOString().split('T')[0]; // Вне 60-дневного окна!
 
-            // 1. Siarhei Kleshchyk: Перегруз (1.2 -> 0.9 -> 0.9 -> 1.2 -> 0.9 -> 0.2)
-            const s1 = addAlloc(9901, p1, 0, 1.2, endJan, false, "Kleshchyk Siarhei");
-            addAlloc(9901, p1, 1, 0.9, endJan, false, "Kleshchyk Siarhei");
-            addAlloc(9901, p1, 2, 0.9, endJan, false, "Kleshchyk Siarhei");
-            const s4 = addAlloc(9901, p1, 3, 1.2, endJan, false, "Kleshchyk Siarhei");
-            addAlloc(9901, p1, 4, 0.9, endJan, false, "Kleshchyk Siarhei");
-            addAlloc(9901, p1, 5, 0.2, endJan, false, "Kleshchyk Siarhei");
+            // 1. Hanna Voranava: Одиночное освобождение в прошлом (-19 дней)
+            addAlloc(9902, p1, 0, 0.8, datePast7Aug, false, "Voranava Hanna");
 
-            // 2. Hanna Voranava: Постепенное освобождение (0.8 -> 0.8 -> 0.5 -> 0.5)
-            addAlloc(9902, p2, 0, 0.8, endNov, false, "Voranava Hanna");
-            addAlloc(9902, p2, 1, 0.8, endNov, false, "Voranava Hanna");
-            addAlloc(9902, p2, 2, 0.5, endNov, false, "Voranava Hanna");
-            addAlloc(9902, p2, 3, 0.5, endNov, false, "Voranava Hanna");
+            // 2. Группа из 4 человек на 31 Августа (скоро освобождаются)
+            addAlloc(9904, p3, 0, 0.7, dateAug31, false, "Shastakova Anna");
+            addAlloc(9905, p2, 0, 0.1, dateAug31, false, "Trubkina Katsiaryna");
+            addAlloc(9906, p1, 0, 0.1, dateAug31, false, "Lashkevich Yuliya");
+            addAlloc(9907, p3, 0, 0.5, dateAug31, false, "Mariia Gorinova");
 
-            // 3. Aliaksei Semianchuk: Освобождается сразу после первого месяца + NO END DATE
-            addAlloc(9903, p4, 0, 0.8, endAug, true, "Semianchuk Aliaksei");
+            // 3. Volha Nikishkina: Одиночное освобождение 6 Сентября
+            addAlloc(9908, p2, 0, 0.6, dateSep6, false, "Nikishkina Volha");
 
-            // 4. Anna Shastakova: Заканчивает в сентябре (0.7 -> 0.6)
-            addAlloc(9904, p3, 0, 0.7, endSep, false, "Shastakova Anna");
-            addAlloc(9904, p3, 1, 0.6, endSep, false, "Shastakova Anna");
+            // 4. Группа из 2 человек на 30 Сентября
+            addAlloc(9903, p4, 0, 0.8, dateSep30, true, "Semianchuk Aliaksei");
+            addAlloc(9909, p5, 0, 1.0, dateSep30, false, "Mark Zucarello");
 
-            // 5. Katsiaryna Trubkina: Почти не загружена (0.1)
-            addAlloc(9905, p2, 0, 0.1, endAug, false, "Trubkina Katsiaryna");
+            // 5. Andrushkevich M.: Одиночное освобождение 19 Октября
+            const s10 = addAlloc(9910, p5, 0, 1.1, dateOct19, true, "Andrushkevich M.");
 
-            // 6. Yuliya Lashkevich: Заканчивает в августе (0.1)
-            addAlloc(9906, p1, 0, 0.1, endAug, false, "Lashkevich Yuliya");
-
-            // 7. Mariia Gorinova: Плавный выход из проекта (0.5 -> 0.3 -> 0.3)
-            addAlloc(9907, p3, 0, 0.5, endAug, false, "Mariia Gorinova");
-            addAlloc(9907, p3, 1, 0.3, endAug, false, "Mariia Gorinova");
-            addAlloc(9907, p3, 2, 0.3, endAug, false, "Mariia Gorinova");
-
-            // 8. Volha Nikishkina: Резкий обрыв (0.6 -> 0.1)
-            addAlloc(9908, p2, 0, 0.6, endSep, false, "Nikishkina Volha");
-            addAlloc(9908, p2, 1, 0.1, endSep, false, "Nikishkina Volha");
-
-            // 9. Mark Z.: Полностью забукан на 4 месяца (1.0)
-            addAlloc(9909, p5, 0, 1.0, endNov, false, "Mark Z.");
-            addAlloc(9909, p5, 1, 1.0, endNov, false, "Mark Z.");
-            addAlloc(9909, p5, 2, 1.0, endNov, false, "Mark Z.");
-            addAlloc(9909, p5, 3, 1.0, endNov, false, "Mark Z.");
-
-            // 10. Andrushkevich M.: Перегруз с ошибкой дат
-            const s10 = addAlloc(9910, p5, 0, 1.1, endAug, true, "Andrushkevich M.");
-            addAlloc(9910, p5, 1, 1.1, endAug, true, "Andrushkevich M.");
+            // 6. Siarhei Kleshchyk: Освобождается в Январе 2027 (> 60 дней, скрыт с таймлайна)
+            const s1 = addAlloc(9901, p1, 0, 0.8, dateJan31, false, "Kleshchyk Siarhei");
+            addAlloc(9901, p2, 0, 0.4, dateJan31, false, "Kleshchyk Siarhei");
 
             await tx.run(INSERT.into('my.hrms.EmployeeAllocations').entries(aAllocations));
 
-            // Триггеры для вкладки "Dates to Fix"
             warnings.push({ ID: cds.utils.uuid(), allocation_ID: s1, message: "FTE exceeds 1.0 in current month." });
-            warnings.push({ ID: cds.utils.uuid(), allocation_ID: s4, message: "FTE exceeds 1.0 in future month." });
             warnings.push({ ID: cds.utils.uuid(), allocation_ID: s10, message: "No end date set. Hours booked." });
 
             await tx.run(INSERT.into('my.hrms.AllocationWarnings').entries(warnings));
