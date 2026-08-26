@@ -135,18 +135,8 @@ describe('HRService Integration & RBAC Tests', () => {
    * TEST 7: Юнит-тестирование математических расчетов дат
    */
   describe('Юнит-тесты хелпера calculateDurationInMonths', () => {
-    // Временно копируем логику джунов прямо сюда, чтобы проверить её математику
-    function calculateDurationInMonths(startStr, endStr) {
-      const start = new Date(startStr);
-      const end = new Date(endStr);
-      let months = (end.getFullYear() - start.getFullYear()) * 12;
-      months -= start.getMonth();
-      months += end.getMonth();
-      if (end.getDate() >= start.getDate()) {
-        months += 1;
-      }
-      return months <= 0 ? 1 : months;
-    }
+
+    const { calculateDurationInMonths } = require('../srv/utils/cds-helpers');
 
     test('7.1. Должен возвращать 1 месяц, если даты совпадают или период меньше месяца', () => {
       expect(calculateDurationInMonths('2026-01-01', '2026-01-01')).toBe(1)
