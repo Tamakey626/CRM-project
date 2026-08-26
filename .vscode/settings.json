@@ -7,23 +7,5 @@
     // "csv (semicolon)",
     // "tab",
     // "tsv"
-  ],
-  "chat.tools.terminal.autoApprove": {
-    "/^node --check server\\.js; node --check app/projectmanager/webapp/ext/controller/ProjectsListExt\\.js$/": {
-      "approve": true,
-      "matchCommandLine": true
-    },
-    "/^node --check server\\.js$/": {
-      "approve": true,
-      "matchCommandLine": true
-    },
-    "/^node --check app/projectmanager/webapp/ext/controller/ProjectsListExt\\.js; node --check server\\.js$/": {
-      "approve": true,
-      "matchCommandLine": true
-    },
-    "/^node --check app/projectmanager/webapp/ext/controller/ProjectsListExt\\.js$/": {
-      "approve": true,
-      "matchCommandLine": true
-    }
-  }
+  ]
 }
