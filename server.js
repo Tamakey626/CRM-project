@@ -44,6 +44,9 @@ cds.on('bootstrap', app => {
             "extends": {
                 "extensions": {
                     "sap.ui.controllerExtensions": {
+                        "sap.fe.templates.ListReport.ListReportController#preview::ProjectsListTarget": {
+                            "controllerName": "projectmanager.ext.controller.ProjectsListExt"
+                        },
                         "sap.fe.templates.ObjectPage.ObjectPageController#ProjectsDetailsTarget": {
                             "controllerName": "projectmanager.ext.controller.ProjectObjectPageExt"
                         },
@@ -102,6 +105,9 @@ cds.on('bootstrap', app => {
                             "settings": {
                                 "contextPath": "/Projects",
                                 "initialLoad": true,
+                                "controllerExtensions": {
+                                    "sap.fe.templates.ListReport.ListReportController": "projectmanager.ext.controller.ProjectsListExt"
+                                },
                                 "navigation": {
                                     "Projects": { "detail": { "route": "ProjectsDetailsRoute" } }
                                 }
