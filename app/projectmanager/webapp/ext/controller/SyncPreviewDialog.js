@@ -26,7 +26,7 @@ sap.ui.define([
             var aSelectedContexts = oTable.getSelectedContexts();
             
             if (aSelectedContexts.length === 0) {
-                MessageToast.show("Пожалуйста, выберите хотя бы одну позицию.");
+                MessageToast.show("Please select at least one position.");
                 return;
             }
             
@@ -47,10 +47,10 @@ sap.ui.define([
             
             oActionCtx.execute().then(function () {
                 BusyIndicator.hide();
-                MessageToast.show("Синхронизация успешно завершена!");
+                MessageToast.show("Synchronization completed successfully!");
             }).catch(function (oError) {
                 BusyIndicator.hide();
-                MessageBox.error("Ошибка синхронизации: " + oError.message);
+                MessageBox.error("Synchronization error: " + oError.message);
             });
         }
     };
@@ -91,7 +91,7 @@ sap.ui.define([
                 }
             }).catch(function (oError) {
                 BusyIndicator.hide();
-                MessageBox.error("Ошибка при получении превью: " + oError.message);
+                MessageBox.error("Error loading preview: " + oError.message);
             });
         }
     };

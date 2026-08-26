@@ -71,6 +71,23 @@ sap.ui.define([
             // 2. Set model on the component level (accessible app-wide)
             this.setModel(oUserModel, "userInfo");
 
+            var iSelectionTimer = setInterval(function () {
+                var oTable = sap.ui.getCore().byId("projectmanager::ProjectsList--fe::table::ProjectsTab::LineItem");
+                var oCreateButton = sap.ui.getCore().byId("projectmanager::ProjectsList--fe::table::ProjectsTab::LineItem::StandardAction::Create");
+
+                if (!oTable || !oCreateButton) {
+                    return;
+                }
+
+                clearInterval(iSelectionTimer);
+                var fnUpdateCreateButton = function () {
+                    oCreateButton.setEnabled(oTable.getSelectedContexts().length === 0);
+                };
+
+                oTable.attachSelectionChange(fnUpdateCreateButton);
+                fnUpdateCreateButton();
+            }, 500);
+
             fetch("/odata/v4/hr/getUserInfo()")
                 .then(response => response.json())
                 .then(data => {

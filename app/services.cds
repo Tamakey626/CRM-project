@@ -79,17 +79,17 @@ annotate service.Projects with @(
         {
             Value: budget,
             Label: 'Total Budget',
-            @HTML5.CssDefaults : {width : '7%'}
+            @HTML5.CssDefaults : {width : '8%'}
         },
         {
             Value: usedBudget,
             Label: 'Used Budget',
-            @HTML5.CssDefaults : {width : '7%'}
+            @HTML5.CssDefaults : {width : '8%'}
         },
         {
             Value: duration,
-            Label: 'Duration (months)',
-            @HTML5.CssDefaults : {width : '9%'}
+            Label: 'Duration',
+            @HTML5.CssDefaults : {width : '6%'}
         },
         {
             Value: startDate,
@@ -110,7 +110,7 @@ annotate service.Projects with @(
             Value      : status,
             Label      : 'Status',
             Criticality: criticality,
-            @HTML5.CssDefaults : {width : '10%'},
+            @HTML5.CssDefaults : {width : '11%'},
             ![@UI.Importance] : #High
         },
         {
@@ -862,6 +862,10 @@ annotate service.Candidates with @(
         {
             Value: employee.location,
             Label: 'Location'
+        },
+        {
+            Value: employee.profileLink,
+            Label: 'HRM Link'
         }
     ]}
 );

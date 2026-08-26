@@ -219,6 +219,8 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, 
     const gradeId = emp.professionalLevelId;
     const gradeName = gradesMap[gradeId] || "Unknown";
 
+    const hrmProfileUrl = `${HRM_HOST}/employees/${emp.id}`;
+
     // 2. Извлекаем Отдел
     let departmentName = "Unknown";
     if (emp.employeeAdditionalInfo?.orgUnitList?.length > 0) {
@@ -237,8 +239,9 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, 
       cost: 0,
       isProjectManager: isPM,
       isResourceManager: isRM,
-      grade: gradeName, // Новое поле
-      department: departmentName // Новое поле
+      grade: gradeName,
+      department: departmentName,
+      profileLink: hrmProfileUrl
     };
   });
 
