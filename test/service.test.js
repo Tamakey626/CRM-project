@@ -93,6 +93,19 @@ describe('HRService Integration & RBAC Tests', () => {
     }
   })
 
+   /**
+   * TEST 5: Тестирование технического хелпера neutralizeFilter
+   */
+  test('5.1. Бэкенд должен успешно переваривать cross-tab фильтрацию по статусам без падения AST-парсера', async () => {
+
+    const url = `${BASE_URL}/Projects?$filter=status eq 'Active' and duration gt 0`
+
+    const response = await GET(url, headers.pm)
+
+    expect(response.status).toBe(200)
+    expect(response.data.value).toBeDefined()
+  })
+
   //Глушим подключения к БД и сервисам
   afterAll(async () => {
     await cds.disconnect();
