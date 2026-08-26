@@ -137,3 +137,28 @@ entity SystemAdmins : managed {
     key ID       : UUID;
     employee     : Association to Employees @mandatory;
 }
+
+entity EmployeeAllocations : managed {
+    key ID : UUID;
+    employee : Association to Employees;
+    project : Association to Projects;
+    position : Association to Positions;
+    yearMonth : String; // Формат 'YYYY-MM'
+    bookedHours : Decimal(10,2);
+    fte : Decimal(5,2);
+    startDate : Date;
+    endDate : Date;
+    hasNoEndDate : Boolean;
+    parserRawName : String; // Для сохранения алиасов из Google Sheets
+}
+
+entity AllocationWarnings : managed {
+    key ID : UUID;
+    allocation : Association to EmployeeAllocations;
+    message : String;
+}
+
+entity ProductionCalendar : managed {
+    key yearMonth : String; // Формат 'YYYY-MM'
+    normHours : Decimal(5,2);
+}

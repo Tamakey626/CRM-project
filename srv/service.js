@@ -2,7 +2,7 @@ const cds = require("@sap/cds");
 const { google } = require('googleapis');
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
-const { parsePnLData } = require('./pnl-parser');
+const { parsePnLData, parseAllocationsData } = require('./pnl-parser');
 const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
 const NodeCache = require("node-cache");
 const sheetCache = new NodeCache({ stdTTL: 180 }); // Кэш Google-таблиц на 3 минуты
@@ -34,8 +34,73 @@ const hrServiceHandler = (srv) => {
     }
 
     // ==========================================
-    // 2. НАШ НОВЫЙ КОД (Авто-закрытие проектов)
+    // MOCK DATA SEEDER FOR RESOURCE RADAR
     // ==========================================
+   /* try {
+        const tx = cds.tx();
+        const existingAlloc = await tx.run(SELECT.one.from('my.hrms.EmployeeAllocations'));
+        
+        if (!existingAlloc) {
+            console.log('--- Seeding Mock Data for Resource Radar & FTE Analytics ---');
+            
+            const today = new Date();
+            const aMonths = [];
+            for (let i = 0; i < 6; i++) {
+                let d = new Date(today.getFullYear(), today.getMonth() + i, 1);
+                aMonths.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+            }
+
+            const aEmployees = [
+                { ID: 9901, firstName: "Siarhei", lastName: "Kleshchyk", email: "skles@test.com", grade: "Project Manager Middle", location: "Minsk", lifecycleStatus: "ACTUAL" },
+                { ID: 9902, firstName: "Hanna", lastName: "Voranava", email: "hvor@test.com", grade: "Project Manager Junior", location: "Warsaw", lifecycleStatus: "ACTUAL" },
+                { ID: 9903, firstName: "Aliaksei", lastName: "Semianchuk", email: "asem@test.com", grade: "PM Junior", location: "Any", lifecycleStatus: "ACTUAL" }
+            ];
+            await tx.run(INSERT.into('my.hrms.Employees').entries(aEmployees));
+
+            const pId1 = cds.utils.uuid(), pId2 = cds.utils.uuid();
+            await tx.run(INSERT.into('my.hrms.Projects').entries([
+                { ID: pId1, name: "UHCloud 2.0", ownerEmail: "pm1@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true },
+                { ID: pId2, name: "fastIEP", ownerEmail: "pm2@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true }
+            ]));
+
+            const aCalendar = aMonths.map(m => ({ yearMonth: m, normHours: 168.0 }));
+            await tx.run(INSERT.into('my.hrms.ProductionCalendar').entries(aCalendar));
+
+            const aAllocations = [];
+            const alloc1Id = cds.utils.uuid(), alloc2Id = cds.utils.uuid();
+
+            aAllocations.push({
+                ID: alloc1Id, employee_ID: 9901, project_ID: pId1,
+                yearMonth: aMonths[0], bookedHours: 201.6, fte: 1.2,
+                startDate: "2026-01-01", endDate: "2027-01-31", hasNoEndDate: false, parserRawName: "Kleshchyk Siarhei"
+            });
+            aAllocations.push({
+                ID: cds.utils.uuid(), employee_ID: 9901, project_ID: pId1,
+                yearMonth: aMonths[1], bookedHours: 151.2, fte: 0.9,
+                startDate: "2026-01-01", endDate: "2027-01-31", hasNoEndDate: false, parserRawName: "Kleshchyk Siarhei"
+            });
+
+            let nextMonthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 15).toISOString().split('T')[0];
+            aAllocations.push({
+                ID: alloc2Id, employee_ID: 9902, project_ID: pId2,
+                yearMonth: aMonths[0], bookedHours: 134.4, fte: 0.8,
+                startDate: "2026-05-01", endDate: nextMonthEnd, hasNoEndDate: false, parserRawName: "Voranava Hanna"
+            });
+
+            await tx.run(INSERT.into('my.hrms.EmployeeAllocations').entries(aAllocations));
+
+            await tx.run(INSERT.into('my.hrms.AllocationWarnings').entries([
+                { ID: cds.utils.uuid(), allocation_ID: alloc1Id, message: "End date and booked hours disagree. Hours booked past end date." }
+            ]));
+
+            console.log('--- Mock Data Seeded Successfully ---');
+        }
+        await tx.commit();
+    } catch (e) {
+        console.error('Error seeding mock data:', e);
+    }*/
+
+
     setInterval(async () => {
       try {
         console.log('--- Checking for expired projects ---');
@@ -406,6 +471,34 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         canCreate: !isRM, 
         isAdmin: isAdmin
     };
+  });
+
+  // === ПОЛУЧЕНИЕ ДОСТУПНЫХ ОТДЕЛОВ ДЛЯ СЕЛЕКТОРА ===
+  srv.on("getAvailableDepartments", async (req) => {
+    const user = req.user;
+    const userEmail = user.id;
+
+    // 1. Для Admin возвращаем все уникальные отделы из таблицы Employees
+    if (user.is("Admin")) {
+      const allDepts = await cds.db.run(
+        SELECT.distinct.from("my.hrms.Employees").columns("department")
+      );
+      return allDepts.map(d => d.department).filter(Boolean);
+    }
+
+    // 2. Для RM ищем его отделы в DepartmentStakeholders по rmEmail
+    if (user.is("ResourceManager")) {
+      const rmDepts = await cds.db.run(
+        SELECT.from("my.hrms.DepartmentStakeholders")
+          .columns("department")
+          .where({ rmEmail: userEmail })
+      );
+
+      return rmDepts.map(d => d.department).filter(Boolean);
+    }
+
+    // 3. Для PM или остальных ролей возвращаем пустой список
+    return [];
   });
 
   // ==========================================
@@ -938,6 +1031,68 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
           }
         }
       }
+
+      // ==========================================
+        // RESOURCE RADAR: СОХРАНЕНИЕ АЛЛОКАЦИЙ И АНОМАЛИЙ
+        // ==========================================
+        // Читаем календарь (нормы часов)
+        const dbNorms = await tx.run(SELECT.from('my.hrms.ProductionCalendar'));
+        const dbNormsMap = {};
+        dbNorms.forEach(n => { dbNormsMap[n.yearMonth] = n.normHours; });
+
+        // Вызываем наш парсер аллокаций
+        const { allocations, warnings } = parseAllocationsData(positionsToImport, currentYear, dbNormsMap);
+
+        // 1. Очищаем старые аллокации для выбранных ячеек
+        const importedCells = positionsToImport.map(p => p.parserCell);
+        const projectPos = await tx.run(SELECT.from(Positions).columns('ID').where({ project_ID: projectId, parserCell: { in: importedCells } }));
+        const posIds = projectPos.map(p => p.ID);
+
+        if (posIds.length > 0) {
+          const oldAllocations = await tx.run(SELECT.from('my.hrms.EmployeeAllocations').columns('ID').where({ position_ID: { in: posIds } }));
+          const oldAllocIds = oldAllocations.map(a => a.ID);
+
+          if (oldAllocIds.length > 0) {
+            await tx.run(DELETE.from('my.hrms.AllocationWarnings').where({ allocation_ID: { in: oldAllocIds } }));
+            await tx.run(DELETE.from('my.hrms.EmployeeAllocations').where({ ID: { in: oldAllocIds } }));
+          }
+        }
+
+        // 2. Добавляем новые аллокации
+        const allEmployees = await tx.run(SELECT.from('my.hrms.Employees'));
+        const freshPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
+
+        for (const alloc of allocations) {
+          // Ищем сотрудника в БД по имени из Google Таблицы
+          const matchedEmp = allEmployees.find(e => 
+            `${e.firstName} ${e.lastName}`.toLowerCase().includes((alloc.employeeRawName || '').toLowerCase()) ||
+            (e.email && alloc.employeeRawName && alloc.employeeRawName.toLowerCase().includes(e.email.split('@')[0]))
+          );
+
+          if (matchedEmp) {
+            const matchedPos = freshPositions.find(p => p.parserCell === alloc.parserCell);
+
+            await tx.run(INSERT.into('my.hrms.EmployeeAllocations').entries({
+              ID: alloc.ID,
+              employee_ID: matchedEmp.ID,
+              project_ID: projectId,
+              position_ID: matchedPos ? matchedPos.ID : null,
+              yearMonth: alloc.yearMonth,
+              bookedHours: alloc.bookedHours,
+              fte: alloc.fte,
+              startDate: alloc.startDate,
+              endDate: alloc.endDate,
+              hasNoEndDate: alloc.hasNoEndDate,
+              parserRawName: alloc.employeeRawName
+            }));
+
+            // Сохраняем аномалии (перегруз или отсутствие даты)
+            const allocWarnings = warnings.filter(w => w.allocation_ID === alloc.ID);
+            for (const warn of allocWarnings) {
+              await tx.run(INSERT.into('my.hrms.AllocationWarnings').entries(warn));
+            }
+          }
+        }
 
       req.on('succeeded', () => {
         if (global.io) global.io.emit('data_updated');

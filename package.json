@@ -29,7 +29,8 @@
   },
   "scripts": {
     "start": "cds deploy && cds-serve",
-    "watch-adminmanager": "cds watch --open adminmanager/index.html?sap-ui-xx-viewCache=false --livereload false"
+    "watch-adminmanager": "cds watch --open adminmanager/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "watch-resourceradar": "cds watch --open resourceradar/index.html?sap-ui-xx-viewCache=false --livereload false"
   },
   "cds": {
     "fiori": {

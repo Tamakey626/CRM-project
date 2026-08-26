@@ -1,6 +1,5 @@
 /**
  * СЛОВАРЬ (Directory) - Маппинг позиций на департаменты и ответственных RM
- * Взят из Приложения А бизнес-требований
  */
 const DIRECTORY = {
     'Java Developer': { department: 'Java', rm: 'marina.gritskova@innowise.com' },
@@ -34,7 +33,7 @@ const DIRECTORY = {
     'Data Scientist': { department: 'ML/DS', rm: 'maryan.matskevich@innowise.com' }
 };
 
-/* --- Layout Constants (из GAS скрипта) --- */
+/* --- Layout Constants --- */
 const BLOCK_START_ROW = 25;
 const BLOCK_STRIDE = 11;
 const MONTH_COL_START = 4;
@@ -47,10 +46,6 @@ const OFFSET_WORKED = 4;
 const OFFSET_SALARY = 8;
 const MONTH_LAST_DAY = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-/**
- * Обертка для симуляции методов Google Apps Script (1-based index)
- * Работает поверх сырых 0-based массивов из Google Sheets API.
- */
 class SheetWrapper {
     constructor(values, formulas) {
         this.values = values || [];
@@ -63,7 +58,6 @@ class SheetWrapper {
         const result = [];
         for (let i = 0; i < numRows; i++) {
             const rowData = this.values[rIdx + i] || [];
-            // Добиваем пустые ячейки, если строка короче нужного
             const slice = rowData.slice(cIdx, cIdx + numCols);
             while (slice.length < numCols) slice.push("");
             result.push(slice);
@@ -88,8 +82,6 @@ class SheetWrapper {
         return this.values.length;
     }
 }
-
-/* --- Core Parser Logic --- */
 
 function parseRoleBlocks(sheet) {
     const blocks = [];
@@ -194,20 +186,11 @@ function toStartEndDates(range, year) {
     };
 }
 
-/**
- * Главная экспортируемая функция
- * @param {Array} rawValues - Сырые значения (UNFORMATTED_VALUE) от Google Sheets API
- * @param {Array} rawFormulas - Сырые формулы (FORMULA) от Google Sheets API
- * @param {Number} projectYear - Год проекта (из контекста SAP)
- * @param {Boolean} includeFte - Считать ли FTE (по умолчанию true)
- * @returns {Array} Массив готовых объектов с позициями
- */
 function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
     const sheet = new SheetWrapper(rawValues, rawFormulas);
     
     let norm = null;
     if (includeFte) {
-        // Защита от пустой/короткой строки нормочасов
         const normData = sheet.getValues(NORM_HOURS_ROW, NORM_HOURS_COL_START, 1, MONTH_COL_COUNT);
         if (normData && normData[0]) norm = normData[0];
     }
@@ -215,11 +198,8 @@ function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
     const parsedPositions = parseRoleBlocks(sheet).map((b) => {
         const range = activeMonthRange(b.paid);
         const dates = toStartEndDates(range, projectYear);
-        
-        // Маппинг из справочника
         const mapping = DIRECTORY[b.position] || { department: 'Unknown', rm: '' };
         
-        // --- ИСПРАВЛЕНИЕ: Перепаковываем массивы в объект по месяцам (1..12) ---
         const monthlyObj = {};
         for (let m = 0; m < MONTH_COL_COUNT; m++) {
             monthlyObj[m + 1] = {
@@ -260,7 +240,6 @@ function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
         }
     });
 
-    // Возвращаем объект вместо массива
     return {
         positions: parsedPositions,
         projectDates: {
@@ -270,7 +249,65 @@ function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
     };
 }
 
+function parseAllocationsData(positionsData, projectYear, dbNormsMap = {}) {
+    const allocations = [];
+    const warnings = [];
+
+    positionsData.forEach(pos => {
+        if (!pos.monthly) return;
+
+        const employeeName = pos.position; 
+        const hasNoEndDate = !pos.endDate;
+
+        Object.entries(pos.monthly).forEach(([monthNum, metrics]) => {
+            const bookedHours = Number(metrics.worked || metrics.paid || 0);
+
+            if (bookedHours > 0) {
+                const monthStr = `${projectYear}-${String(monthNum).padStart(2, '0')}`;
+                const normHours = dbNormsMap[monthStr] || 168; 
+                const fte = parseFloat((bookedHours / normHours).toFixed(2));
+
+                const allocationId = cds.utils.uuid();
+
+                allocations.push({
+                    ID: allocationId,
+                    yearMonth: monthStr,
+                    bookedHours: bookedHours,
+                    fte: fte,
+                    startDate: pos.startDate || null,
+                    endDate: pos.endDate || null,
+                    hasNoEndDate: hasNoEndDate,
+                    parserCell: pos.parserCell,
+                    positionTitle: pos.position,
+                    employeeRawName: employeeName
+                });
+
+                if (fte > 1.0) {
+                    warnings.push({
+                        ID: cds.utils.uuid(),
+                        allocation_ID: allocationId,
+                        type: 'ExceedsNorm',
+                        message: `FTE ${fte} exceeds monthly norm (${bookedHours}h / ${normHours}h)`
+                    });
+                }
+
+                if (hasNoEndDate) {
+                    warnings.push({
+                        ID: cds.utils.uuid(),
+                        allocation_ID: allocationId,
+                        type: 'MissingEndDate',
+                        message: 'No end date column in the project plan'
+                    });
+                }
+            }
+        });
+    });
+
+    return { allocations, warnings };
+}
+
 module.exports = {
     parsePnLData,
+    parseAllocationsData,
     DIRECTORY
 };

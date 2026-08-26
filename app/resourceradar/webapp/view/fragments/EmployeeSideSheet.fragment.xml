@@ -1,0 +1,119 @@
+<core:FragmentDefinition
+    xmlns="sap.m"
+    xmlns:core="sap.ui.core"
+    xmlns:f="sap.f">
+    
+    <Dialog
+        id="employeeSideSheet"
+        title="{radarModel>role}"
+        contentWidth="500px"
+        contentHeight="100%"
+        horizontalScrolling="false"
+        class="sapUiNoContentPadding">
+        
+        <customHeader>
+            <Toolbar>
+                <Title text="{radarModel>role}" level="H5" class="sapUiTinyMarginBegin"/>
+                <ToolbarSpacer/>
+                <Button icon="sap-icon://decline" type="Transparent" press=".onCloseSideSheet" tooltip="Close"/>
+            </Toolbar>
+        </customHeader>
+
+        <content>
+            <VBox class="sapUiMediumMargin">
+                <!-- HEADER: Имя и Алиасы -->
+                <Title text="{radarModel>name}" level="H2" class="sapUiTinyMarginBottom"/>
+                <Text text="Also written as {radarModel>aliasesText} on another plan. Both spellings are added into this one row." 
+                      visible="{= ${radarModel>aliasesText}.length > 0 }" 
+                      class="sapUiSmallMarginBottom"/>
+
+                <!-- ГРАФИК ЗАГРУЗКИ ПО МЕСЯЦАМ -->
+                <VBox class="sapUiSmallMarginBottom">
+                    <Label text="LOAD ACROSS EVERY PROJECT" design="Bold" class="sapUiTinyMarginBottom"/>
+                    <Text text="DASHED LINE = 1.0 FTE, THAT MONTH'S NORM" class="sapUiTinyMarginBottom"/>
+                    
+                    <HBox justifyContent="SpaceBetween" alignItems="End" class="sapUiSmallMarginTop">
+                        <!-- Месяц 0 -->
+                        <VBox alignItems="Center" class="sapUiTinyMarginEnd">
+                            <ObjectStatus text="{radarModel>m_0/fte}" state="{= ${radarModel>m_0/isOver} ? 'Error' : 'None'}" />
+                            <Text text="{radarModel>m_0/hoursText}" class="sapUiTinyMarginBottom"/>
+                            <Label text="{radarModel>/monthHeaders/0}" design="Bold"/>
+                        </VBox>
+                        <!-- Месяц 1 -->
+                        <VBox alignItems="Center" class="sapUiTinyMarginEnd">
+                            <ObjectStatus text="{radarModel>m_1/fte}" state="{= ${radarModel>m_1/isOver} ? 'Error' : 'None'}" />
+                            <Text text="{radarModel>m_1/hoursText}" class="sapUiTinyMarginBottom"/>
+                            <Label text="{radarModel>/monthHeaders/1}" design="Bold"/>
+                        </VBox>
+                        <!-- Месяц 2 -->
+                        <VBox alignItems="Center" class="sapUiTinyMarginEnd">
+                            <ObjectStatus text="{radarModel>m_2/fte}" state="{= ${radarModel>m_2/isOver} ? 'Error' : 'None'}" />
+                            <Text text="{radarModel>m_2/hoursText}" class="sapUiTinyMarginBottom"/>
+                            <Label text="{radarModel>/monthHeaders/2}" design="Bold"/>
+                        </VBox>
+                        <!-- Месяц 3 -->
+                        <VBox alignItems="Center" class="sapUiTinyMarginEnd">
+                            <ObjectStatus text="{radarModel>m_3/fte}" state="{= ${radarModel>m_3/isOver} ? 'Error' : 'None'}" />
+                            <Text text="{radarModel>m_3/hoursText}" class="sapUiTinyMarginBottom"/>
+                            <Label text="{radarModel>/monthHeaders/3}" design="Bold"/>
+                        </VBox>
+                        <!-- Месяц 4 -->
+                        <VBox alignItems="Center" class="sapUiTinyMarginEnd">
+                            <ObjectStatus text="{radarModel>m_4/fte}" state="{= ${radarModel>m_4/isOver} ? 'Error' : 'None'}" />
+                            <Text text="{radarModel>m_4/hoursText}" class="sapUiTinyMarginBottom"/>
+                            <Label text="{radarModel>/monthHeaders/4}" design="Bold"/>
+                        </VBox>
+                        <!-- Месяц 5 -->
+                        <VBox alignItems="Center">
+                            <ObjectStatus text="{radarModel>m_5/fte}" state="{= ${radarModel>m_5/isOver} ? 'Error' : 'None'}" />
+                            <Text text="{radarModel>m_5/hoursText}" class="sapUiTinyMarginBottom"/>
+                            <Label text="{radarModel>/monthHeaders/5}" design="Bold"/>
+                        </VBox>
+                    </HBox>
+                </VBox>
+
+                <!-- СПИСОК ПРОЕКТОВ (КАРТОЧКИ) -->
+                <Title text="{radarModel>projCount} ASSIGNMENTS WITH HOURS AHEAD" level="H4" class="sapUiMediumMarginTop sapUiTinyMarginBottom"/>
+                
+                <List items="{radarModel>assignments}" showSeparators="None" class="sapUiNoContentPadding">
+                    <CustomListItem class="sapUiTinyMarginBottom">
+                        <Panel class="sapUiNoContentPadding">
+                            <headerToolbar>
+                                <Toolbar height="3rem">
+                                    <Title text="{radarModel>project/name}" level="H5" />
+                                    <ToolbarSpacer />
+                                    <VBox alignItems="End" class="sapUiTinyMarginTop">
+                                        <!-- Здесь предполагается наличие форматтера, если его нет - просто {radarModel>endDate} -->
+                                        <Label text="{path: 'radarModel>endDate', formatter: '.formatter.formatDate'}" design="Bold"/>
+                                        <Text text="UNTIL"/>
+                                    </VBox>
+                                </Toolbar>
+                            </headerToolbar>
+                            <content>
+                                <VBox class="sapUiSmallMargin">
+                                    <Text text="PM: {radarModel>project/ownerEmail}" class="sapUiTinyMarginBottom"/>
+                                    <HBox class="sapUiTinyMarginBottom">
+                                        <ObjectStatus text="{= ${radarModel>hasNoEndDate} ? 'NO END DATE COLUMN' : 'PM SET IT' }" 
+                                                      state="{= ${radarModel>hasNoEndDate} ? 'Warning' : 'Success' }" 
+                                                      class="sapUiTinyMarginEnd" inverted="true"/>
+                                    </HBox>
+                                    <MessageStrip text="End date and booked hours agree." type="Information" showIcon="false" class="sapUiTinyMarginBottom"/>
+                                    <Text text="{radarModel>bookedHours}h left from this month on" class="sapUiTinyMarginTop"/>
+                                </VBox>
+                            </content>
+                        </Panel>
+                    </CustomListItem>
+                </List>
+
+                <!-- БЛОК ОГРАНИЧЕНИЙ -->
+                <Panel headerText="What this cannot tell you" expandable="false" class="sapUiMediumMarginTop">
+                    <VBox>
+                        <Text text="• Nothing about where inside the final month. 'Until 30 June' could be full load to the 30th or two hours on the 2nd." class="sapUiTinyMarginBottom" />
+                        <Text text="• Only projects that keep a plan file. No plan row is not the same as free." class="sapUiTinyMarginBottom" />
+                        <Text text="• No money. Rates, salary and margin are not in a resource plan." />
+                    </VBox>
+                </Panel>
+            </VBox>
+        </content>
+    </Dialog>
+</core:FragmentDefinition>
