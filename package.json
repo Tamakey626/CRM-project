@@ -23,13 +23,17 @@
   "devDependencies": {
     "@cap-js/cds-types": "^0.10.0",
     "@cap-js/sqlite": "^1",
+    "@sap/cds-fiori": "^2.3.0",
     "@sap/xsenv": "^5",
     "@sap/xssec": "^4",
-    "cds-plugin-ui5": "^0.17.0"
+    "axios": "^1.19.0",
+    "cds-plugin-ui5": "^0.17.0",
+    "jest": "^30.4.2"
   },
   "scripts": {
     "start": "cds deploy && cds-serve",
-    "watch-adminmanager": "cds watch --open adminmanager/index.html?sap-ui-xx-viewCache=false --livereload false"
+    "watch-adminmanager": "cds watch --open adminmanager/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "test": "jest --runInBand --verbose"
   },
   "cds": {
     "fiori": {
@@ -58,6 +62,9 @@
         }
       }
     }
+  },
+  "jest": {
+    "testEnvironment": "node"
   },
   "workspaces": [
     "app/*"
