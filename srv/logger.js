@@ -1,12 +1,14 @@
 const { enqueue } = require('./log-writer')
 const cds = require('@sap/cds')
+const { randomUUID } = require('crypto')
 
-module.exports = (facility) => {
+function getLogger(facility) {
   const write = (level) => (message, details = {}) => {
     const ctx = cds.context || {}
     const entry = {
+      ID: randomUUID(),
       level,
-      tag: facility,               // db / ui / auth и т.д.
+      tag: facility,
       uiPage: ctx.uiPage || details.uiPage || null,
       correlationId: ctx.id || null,
       userId: ctx.user?.id || null,
@@ -17,7 +19,7 @@ module.exports = (facility) => {
       stack: details.stack || null,
     }
     enqueue(entry)
-    console.log(`[${level.toUpperCase()}][${facility}] ${message}`) // дублируем в stdout для docker logs
+    console.log(`[${level.toUpperCase()}][${facility}] ${message}`)
   }
 
   return {
@@ -33,3 +35,5 @@ function sanitize(obj) {
   ;['password', 'token', 'secret'].forEach(k => delete clone[k])
   return clone
 }
+
+module.exports = { getLogger }

@@ -27,6 +27,8 @@ services:
     build: .
     container_name: outsource-staff-manager-app
     restart: unless-stopped
+    ports:
+      - "4004:4004"
     depends_on:
       db:
         condition: service_healthy

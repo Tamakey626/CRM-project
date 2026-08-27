@@ -1,7 +1,7 @@
 const cds = require('@sap/cds')
 
 let buffer = []
-const FLUSH_INTERVAL = 2000 
+const FLUSH_INTERVAL = 2000
 const BATCH_SIZE = 50
 
 function enqueue(entry) {
@@ -10,13 +10,18 @@ function enqueue(entry) {
 }
 
 async function flush() {
-  if (buffer.length === 0) return
+  if (buffer.length === 0) {
+    console.log('[log-writer] flush tick: buffer empty, skipping')
+    return
+  }
   const batch = buffer.splice(0, buffer.length)
+  console.log(`[log-writer] flushing ${batch.length} entries`)
   try {
     const db = await cds.connect.to('db')
-    await INSERT.into('AppLogs').entries(batch)
+    const result = await db.run(INSERT.into('my.hrms.AppLogs').entries(batch))
+    console.log('[log-writer] flush success, result:', result)
   } catch (e) {
-    console.error('Log flush failed, falling back to stdout', e, batch)
+    console.error('Log flush failed, falling back to stdout', e.message, batch)
   }
 }
 

@@ -1,7 +1,9 @@
 const cds = require('@sap/cds');
 const jwt = require("jsonwebtoken");
 const jwksClient = require("jwks-rsa");
-const LOG = cds.log('auth');
+const { getLogger } = require('./logger')
+
+const LOG = getLogger('auth')
 
 // Подключаемся к Keycloak для проверки подписи
 const client = jwksClient({

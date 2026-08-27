@@ -3,6 +3,7 @@ const { google } = require('googleapis');
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
 const { parsePnLData } = require('./pnl-parser');
+const { getLogger } = require('./logger')
 const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
 
 const hrServiceHandler = (srv) => {
@@ -15,7 +16,7 @@ const hrServiceHandler = (srv) => {
   };
 
   // ловит ошибки ЛЮБОГО CRUD во всех entity этого сервиса автоматически
-  const LOG_DB = cds.log('db');
+  const LOG_DB = getLogger('db')
   srv.on('error', (err, req) => {
     LOG_DB.error(err.message, {
       entity: req.target?.name,
@@ -29,8 +30,8 @@ const hrServiceHandler = (srv) => {
 
   // Запуск фоновой синхронизации со справочниками HRM и других фоновых задач
   cds.once('served', async () => {
-      const LOG_SYNC = cds.log('hrm-sync');
-      const LOG_CRON = cds.log('cron');
+      const LOG_SYNC = getLogger('hrm-sync');
+      const LOG_CRON = getLogger('cron')
 
       if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HRM_SYNC === 'true') {
         LOG_SYNC.info('Starting HRM sync');

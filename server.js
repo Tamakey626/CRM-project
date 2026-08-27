@@ -2,15 +2,17 @@ const cds = require('@sap/cds')
 const express = require('express')
 const jwt = require('jsonwebtoken')
 
-const LOG_UI = cds.log('ui')
-const LOG_AUTH = cds.log('auth')
-const LOG_DB = cds.log('db')
+const { getLogger } = require('./srv/logger')
+const LOG_UI = getLogger('ui')
+const LOG_AUTH = getLogger('auth')
+const LOG_DB = getLogger('db')
 const { AsyncLocalStorage } = require('async_hooks')
 const requestContext = new AsyncLocalStorage()
 
 // Extend the $fiori-preview for Projects to support 3-level navigation:
 // Projects -> Positions -> Candidates
 cds.on('bootstrap', app => {
+    console.log('DEBUG cds.env.log:', JSON.stringify(cds.env.log))
     app.use(express.json());
 
     app.use((req, res, next) => {
@@ -231,20 +233,21 @@ jQuery.sap.registerPreloadedModules({
     })
 
     app.get('/api/test-logs', (req, res) => {
-    cds.log('ui').info('Test UI log: page opened', { payload: { page: 'TestPage' } });
-    cds.log('db').error('Test DB error', {
-        entity: 'TestEntity',
-        payload: { ID: 123, name: 'sample object that failed' },
-        reason: 'Simulated DB failure for testing',
-        stack: 'fake-stack-trace'
-    });
-    cds.log('auth').warn('Test auth warning', { payload: { userId: 'test@example.com' } });
-    cds.log('hrm-sync').info('Test HRM sync log');
-    cds.log('pnl').warn('Test P&L warning');
-    cds.log('notifications').info('Test notification log');
-    cds.log('cron').info('Test cron log');
+        const { getLogger } = require('./srv/logger')
+        getLogger('ui').info('Test UI log: page opened', { payload: { page: 'TestPage' } });
+        getLogger('db').error('Test DB error', {
+            entity: 'TestEntity',
+            payload: { ID: 123, name: 'sample object that failed' },
+            reason: 'Simulated DB failure for testing',
+            stack: 'fake-stack-trace'
+        });
+        getLogger('auth').warn('Test auth warning', { payload: { userId: 'test@example.com' } });
+        getLogger('hrm-sync').info('Test HRM sync log');
+        getLogger('pnl').warn('Test P&L warning');
+        getLogger('notifications').info('Test notification log');
+        getLogger('cron').info('Test cron log');
 
-    res.json({ status: 'Test logs fired, check DB / console' });
+        res.json({ status: 'Test logs fired, check DB / console' });
     });
 });
 

@@ -1,6 +1,8 @@
 const nodemailer = require('nodemailer');
 const cds = require('@sap/cds');
-const LOG = cds.log('notifications');
+const { getLogger } = require('./logger')
+
+const LOG = getLogger('notifications')
 
 // Настраиваем почтовый транспорт (данные будем брать из .env)
 const transporter = nodemailer.createTransport({

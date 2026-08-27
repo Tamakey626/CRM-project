@@ -1,9 +1,10 @@
 const { entities } = require("@sap/cds");
 const cds = require("@sap/cds");
+const { getLogger } = require('./logger')
 
 const KEYCLOAK_HOST = "https://keycloak.innowise.com";
 const HRM_HOST = "https://hrm.innowise.com";
-const LOG = cds.log('hrm-sync');
+const LOG = getLogger('hrm-sync')
 const CLIENT_ID = "innowise-group";
 const USERNAME = process.env.HRM_USERNAME;
 const PASSWORD = process.env.HRM_PASSWORD;
