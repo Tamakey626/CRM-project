@@ -3,7 +3,8 @@
     xmlns:mvc="sap.ui.core.mvc"
     xmlns="sap.m"
     xmlns:f="sap.f"
-    xmlns:core="sap.ui.core">
+    xmlns:core="sap.ui.core"
+    xmlns:l="sap.ui.layout">
 
     <f:DynamicPage id="pageRadar" headerExpanded="true" showFooter="false">
         <f:title>
@@ -19,42 +20,62 @@
                 <VBox id="headerVBox">
                     <MessageStrip text="No production-calendar norm is set for future months. FTE figures are calculated against default 168h." type="Warning" showIcon="true" class="sapUiTinyMarginBottom" />
                     
-                    <!-- KPI МЕТРИКИ (Строгое левое выравнивание + цветные цифры) -->
-                    <HBox id="kpiHBox" class="sapUiMediumMarginTopBottom" width="100%">
+                    <!-- KPI МЕТРИКИ (Используем Grid-сетку для идеальных отступов снаружи) -->
+                    <l:Grid defaultSpan="XL3 L3 M6 S12" hSpacing="1" vSpacing="1" class="sapUiSmallMarginTopBottom">
                         
-                        <!-- 1. PEOPLE WITH HOURS: ЗЕЛЕНЫЙ -->
-                        <VBox alignItems="Start" class="sapUiSmallMarginEnd">
-                            <layoutData><FlexItemData growFactor="1" baseSize="0" /></layoutData>
-                            <Label text="PEOPLE WITH HOURS" design="Bold" class="sapUiTinyMarginBottom" />
-                            <NumericContent id="kpiPeopleCount" value="0" valueColor="Good" withMargin="false" class="sapUiSmallMarginBottom" />
-                            <Text text="Booked recently" wrapping="true" />
-                        </VBox>
+                        <!-- 1. PEOPLE WITH HOURS BOOKED -->
+                        <f:Card width="100%" height="180px">
+                            <f:content>
+                                <!-- sapUiSmallMargin создает ровный отступ внутри плитки -->
+                                <VBox class="sapUiSmallMargin" alignItems="Start">
+                                    <Label text="PEOPLE WITH HOURS BOOKED" design="Bold" class="sapUiTinyMarginBottom" />
+                                    <NumericContent id="kpiPeopleCount" value="0" valueColor="Good" withMargin="false" class="sapUiSmallMarginBottom" />
+                                    <Text text="45 assignments across 43 plans, all updated recently" wrapping="true" />
+                                </VBox>
+                            </f:content>
+                        </f:Card>
 
-                        <!-- 2. BOOKED OVER 1.0 FTE: КРАСНЫЙ -->
-                        <VBox alignItems="Start" class="sapUiSmallMarginEnd">
-                            <layoutData><FlexItemData growFactor="1" baseSize="0" /></layoutData>
-                            <Label text="BOOKED OVER 1.0 FTE" design="Bold" class="sapUiTinyMarginBottom" />
-                            <NumericContent id="kpiOverFteCount" value="0" valueColor="Error" withMargin="false" class="sapUiSmallMarginBottom" />
-                            <Text text="Exceeding norm" wrapping="true" />
-                        </VBox>
+                        <!-- 2. BOOKED OVER 1.0 FTE -->
+                        <f:Card width="100%" height="180px">
+                            <f:content>
+                                <VBox class="sapUiSmallMargin" alignItems="Start">
+                                    <Label text="BOOKED OVER 1.0 FTE" design="Bold" class="sapUiTinyMarginBottom" />
+                                    <NumericContent id="kpiOverFteCount" value="0" valueColor="Error" withMargin="false" class="sapUiSmallMarginBottom" />
+                                    <Text text="Across projects" wrapping="true" />
+                                </VBox>
+                            </f:content>
+                        </f:Card>
 
-                        <!-- 3. COMING FREE: ЖЕЛТЫЙ -->
-                        <VBox alignItems="Start" class="sapUiSmallMarginEnd">
-                            <layoutData><FlexItemData growFactor="1" baseSize="0" /></layoutData>
-                            <Label text="COMING FREE" design="Bold" class="sapUiTinyMarginBottom" />
-                            <NumericContent id="kpiComingFreeCount" value="0" valueColor="Critical" withMargin="false" class="sapUiSmallMarginBottom" />
-                            <Text text="Within 60 days" wrapping="true" />
-                        </VBox>
+                        <!-- 3. COMING FREE -->
+                        <f:Card width="100%" height="180px">
+                            <f:content>
+                                <VBox class="sapUiSmallMargin" alignItems="Start">
+                                    <Label text="COMING FREE" design="Bold" class="sapUiTinyMarginBottom" />
+                                    <NumericContent id="kpiComingFreeCount" value="0" valueColor="Critical" withMargin="false" class="sapUiSmallMarginBottom" />
+                                    <Text text="Within 60 days, plus anything that has only just gone by" wrapping="true" />
+                                </VBox>
+                            </f:content>
+                        </f:Card>
 
-                        <!-- 4. DATES TO FIX: ЖЕЛТЫЙ -->
-                        <VBox alignItems="Start">
-                            <layoutData><FlexItemData growFactor="1" baseSize="0" /></layoutData>
-                            <Label text="DATES TO FIX" design="Bold" class="sapUiTinyMarginBottom" />
-                            <NumericContent id="kpiDatesToFixCount" value="0" valueColor="Critical" withMargin="false" class="sapUiSmallMarginBottom" />
-                            <Text text="Schedule conflicts" wrapping="true" />
-                        </VBox>
+                        <!-- 4. DATES TO FIX -->
+                        <f:Card width="100%" height="180px">
+                            <f:content>
+                                <VBox class="sapUiSmallMargin" alignItems="Start">
+                                    <Label text="DATES TO FIX" design="Bold" class="sapUiTinyMarginBottom" />
+                                    <NumericContent id="kpiDatesToFixCount" value="0" valueColor="Critical" withMargin="false" class="sapUiSmallMarginBottom" />
+                                    <Text text="Assignments where the booked hours contradict the end date" wrapping="true" />
+                                </VBox>
+                            </f:content>
+                        </f:Card>
 
+                    </l:Grid>
+
+                    <!-- ТУЛБАР ПОД ПЛИТКАМИ: Селектор слева, Поиск справа -->
+                    <HBox justifyContent="SpaceBetween" alignItems="Center" width="100%" class="sapUiSmallMarginTop">
+                        <ComboBox id="deptFilter" placeholder="Select Department" width="250px" />
+                        <SearchField id="searchField" placeholder="Find a person or project" width="300px" />
                     </HBox>
+
                 </VBox>
             </f:DynamicPageHeader>
         </f:header>
@@ -122,8 +143,7 @@
                     <!-- TAB 2: COMING FREE -->
                     <IconTabFilter id="tabComingFree" key="comingFree" text="{radarModel>/comingFreeTabTitle}">
                         <VBox class="sapUiSmallMargin">
-                            <FormattedText htmlText="People with hours booked now whose work on a project ends soon, soonest first. The window is bounded at &lt;em&gt;both&lt;/em&gt; ends." class="sapUiSmallMarginBottom"/>
-                            
+<MessageStrip class="sapUiSmallMarginBottom" showIcon="true" text="People with hours booked now whose work on a project ends soon, soonest first. The window is bounded at both ends. A date that has only just gone by with hours still booked belongs here, because somebody needs to look at it. A date from last year does not, and leaving that end open is what once produced a list of 107." type="Information"/>                            
                             <!-- ИНТЕРАКТИВНЫЙ ТАЙМЛАЙН БЕЗ ПОЛЗУНКА -->
                             <core:HTML id="timelineHtmlControl" content="{radarModel>/timelineSvgHtml}" class="sapUiMediumMarginBottom" />
 
