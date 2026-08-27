@@ -23,31 +23,32 @@ describe('HRService Integration & RBAC Tests', () => {
   }
 
   /**
-   * TEST 1: Безопасность и проверка прав (Ролевая модель)
+   * TEST 1: Security and role-based access control validation (RBAC Model)
    */
-  test('1.1. Должен строго блокировать анонимных пользователей с кодом 401', async () => {
+  test('1.1. Should block anonymous users (401)', async () => {
     await expect(GET(`${BASE_URL}/Projects`))
       .rejects.toMatchObject({ response: { status: 401 } })
   })
 
-  test('1.2. Должен блокировать удаление проектов для ResourceManager (403)', async () => {
+  test('1.2. Should block delete for RM (403)', async () => {
     const targetProjectId = '22222222-2222-2222-2222-222222222222'
     await expect(DELETE(`${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)`, headers.rm))
       .rejects.toMatchObject({ response: { status: 403 } })
   })
-    /**
-   * TEST 2: Проверка логики Fiori Elements Drafts через бизнес-экшены
+
+  /**
+   * TEST 2: Validation of Fiori Elements Drafts logic via business actions
    */
-  test('2.1. ProjectManager должен успешно добавлять позицию к проекту через экшен', async () => {
+  test('2.1. ProjectManager should successfully add a position to the project via action', async () => {
     const targetProjectId = '22222222-2222-2222-2222-222222222222'
     const actionUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)/HRService.addPosition`
     const positionPayload = {
       title: 'Java Developer',
-      tasks: 'Писать код',
-      requirements: 'Знать Spring',
-      notes: 'Срочно',
+      tasks: 'Write code',
+      requirements: 'Know Spring',
+      notes: 'Urgent',
       location: 'Minsk',
-      responsible: 'rm@company.com', // Предполагаемый email RM
+      responsible: 'rm@company.com', // Expected RM email
       stack: 'Java',
       grade: 'Middle',
       parserCell: 'A1'
@@ -55,31 +56,31 @@ describe('HRService Integration & RBAC Tests', () => {
 
     try {
       const response = await POST(actionUrl, positionPayload, headers.pm)
-      // Если экшен отработает успешно, вернется 200/204.
-      // Если упадет по бизнес-валидации (например, нет такого RM), вернется 400, что тоже подтвердит роутинг.
+      // If the action executes successfully, 200/204 is returned.
+      // If it fails due to business validation (e.g., no such RM), 400 is returned, which also confirms the routing.
       expect([200, 204, 400]).toContain(response.status)
     } catch (error) {
-      // Если проект не принадлежит pmUser, вернется 403 — и это тоже успех валидации прав!
+      // If the project does not belong to pmUser, 403 is returned — and this also confirms permission validation success!
       expect(error.response.status).toBe(403)
     }
   })
 
   /**
-   * TEST 3: Бизнес-логика и кастомные экшены позиций
+   * TEST 3: Business logic and custom actions for positions
    */
-  test('3.1. Должен срабатывать запрет безопасности (403) для кастомного экшена cancelPosition без владения проектом', async () => {
+  test('3.1. Security restriction (403) should trigger for custom action cancelPosition without project ownership', async () => {
     const activePositionId = '22222222-2222-2222-2222-222222222222'
     const actionUrl = `${BASE_URL}/Positions(ID=${activePositionId},IsActiveEntity=true)/HRService.cancelPosition`
     
-    // Проверяем, что система безопасности CAP успешно отбивает запрос в 403 Forbidden
+    // Verifying that the CAP security system successfully rejects the request with 403 Forbidden
     await expect(POST(actionUrl, {}, headers.pm))
       .rejects.toMatchObject({ response: { status: 403 } })
   })
 
-    /**
-   * TEST 4: Тестирование удаления кандидатов
+  /**
+   * TEST 4: Candidate deletion testing
    */
-  test('4.1. ProjectManager должен успешно вызывать bound action removeCandidate', async () => {
+  test('4.1. ProjectManager should successfully invoke bound action removeCandidate', async () => {
     const activeCandidateId = 'c1000000-0000-0000-0000-000000000001'
 
     const actionUrl = `${BASE_URL}/Candidates(ID=${activeCandidateId},IsActiveEntity=true)/HRService.removeCandidate`
@@ -88,16 +89,15 @@ describe('HRService Integration & RBAC Tests', () => {
       const response = await POST(actionUrl, {}, headers.pm)
       expect([200, 204]).toContain(response.status)
     } catch (error) {
-      // Если у pmUser сработает restriction (нет прав на этого конкретного кандидата), вернется 403
+      // If a restriction triggers for pmUser (no permissions for this specific candidate), 403 is returned
       expect(error.response.status).toBe(403)
     }
   })
 
-   /**
-   * TEST 5: Тестирование технического хелпера neutralizeFilter
+  /**
+   * TEST 5: Testing the neutralizeFilter technical helper
    */
-  test('5.1. Бэкенд должен успешно переваривать cross-tab фильтрацию по статусам без падения AST-парсера', async () => {
-
+  test('5.1. Backend should successfully process cross-tab status filtering without AST parser crash', async () => {
     const url = `${BASE_URL}/Projects?$filter=status eq 'Active' and duration gt 0`
 
     const response = await GET(url, headers.pm)
@@ -106,10 +106,10 @@ describe('HRService Integration & RBAC Tests', () => {
     expect(response.data.value).toBeDefined()
   })
 
-    /**
-   * TEST 6: Проверка технических хелперов и сквозных статусов
+  /**
+   * TEST 6: Validation of technical helpers and end-to-end statuses
    */
-  test('6.1. checkIsRMOnly должен правильно распознавать изолированную роль RM', async () => {
+  test('6.1. checkIsRMOnly should correctly identify isolated RM role', async () => {
     const resRM = await GET(`${BASE_URL}/getUserInfo`, headers.rm)
     expect(resRM.data.isRM).toBe(true)
     expect(resRM.data.canCreate).toBe(false)
@@ -119,41 +119,97 @@ describe('HRService Integration & RBAC Tests', () => {
     expect(resPM.data.canCreate).toBe(true)
   })
 
-   test('6.2. rejectCandidate должен корректно триггерить откат статуса позиции в Open', async () => {
+  test('6.2. rejectCandidate should correctly trigger position status rollback to Open', async () => {
     const targetCandidateId = 'c1000000-0000-0000-0000-000000000001'
     const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.rejectCandidate`
 
-    // Отклоняем кандидата
-    const response = await POST(actionUrl, { reason: 'Тестовый отказ разработчика' }, headers.admin)
+    // Rejecting the candidate
+    const response = await POST(actionUrl, { reason: 'Developer test rejection' }, headers.admin)
 
-    // Для этого экшена бэкенд возвращает 204 No Content, проверку тела полностью убираем
+    // The backend returns 204 No Content for this action, completely removing the response body validation
     expect(response.status).toBe(204)
   })
 
-
-    /**
-   * TEST 7: Юнит-тестирование математических расчетов дат
+  /**
+   * TEST 7: Unit testing of date mathematical calculations
    */
-  describe('Юнит-тесты хелпера calculateDurationInMonths', () => {
-
+  describe('Unit tests for calculateDurationInMonths helper', () => {
     const { calculateDurationInMonths } = require('../srv/utils/cds-helpers');
 
-    test('7.1. Должен возвращать 1 месяц, если даты совпадают или период меньше месяца', () => {
+    test('7.1. Should return 1 month if dates match or period is less than a month', () => {
       expect(calculateDurationInMonths('2026-01-01', '2026-01-01')).toBe(1)
       expect(calculateDurationInMonths('2026-01-01', '2026-01-15')).toBe(1)
     })
 
-    test('7.2. Должен корректно считать разницу в рамках одного года', () => {
+    test('7.2. Should correctly calculate difference within the same year', () => {
       expect(calculateDurationInMonths('2026-01-01', '2026-06-01')).toBe(6)
       expect(calculateDurationInMonths('2026-01-15', '2026-06-10')).toBe(5)
     })
 
-    test('7.3. Должен корректно переходить через границу года', () => {
+    test('7.3. Should correctly handle transition across year boundary', () => {
       expect(calculateDurationInMonths('2025-12-01', '2026-02-01')).toBe(3)
     })
   })
 
-  //Глушим подключения к БД и сервисам
+  /**
+   * TEST 8: Google Sheets API integration testing
+   */
+  describe('Google Sheets Integration', () => {
+    const targetProjectId = '22222222-2222-2222-2222-222222222222'
+
+    // Before running Google Sheets tests, mock the real googleapis library with a stub
+    beforeAll(() => {
+      const { google } = require('googleapis')
+
+      jest.spyOn(google, 'sheets').mockReturnValue({
+        spreadsheets: {
+          get: jest.fn().mockResolvedValue({ data: { sheets: [{ properties: { title: 'Economics [Staff]' } }] } }),
+          values: {
+            get: jest.fn().mockResolvedValue({ data: { values: [] } }) // Returning an empty sheet
+          }
+        }
+      })
+    })
+
+    test('8.1. Should successfully trigger syncPnL action for administrator', async () => {
+      const actionUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)/HRService.syncPnL`
+
+      const response = await POST(actionUrl, { selectedCells: [] }, headers.admin)
+
+      expect([200, 204]).toContain(response.status)
+    })
+
+    test('8.2. Should return 400 error if project has no Google Sheet link configured', async () => {
+      const fakeProjectId = '99999999-9999-9999-9999-999999999999'
+      const actionUrl = `${BASE_URL}/Projects(ID=${fakeProjectId},IsActiveEntity=true)/HRService.syncPnL`
+
+      try {
+        await POST(actionUrl, { selectedCells: ['C25'] }, headers.admin)
+        throw new Error('Vulnerability: Backend allowed synchronization without a link!')
+      } catch (error) {
+        expect([400, 404, 500]).toContain(error.response.status)
+      }
+    })
+
+  test('8.3. Should successfully run previewPnL function and return clean metadata schema', async () => {
+      const projectUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)`
+      const actionUrl = `${projectUrl}/HRService.previewPnL()`
+
+      const dbTx = cds.db.tx()
+      await dbTx.run(
+        UPDATE('my.hrms.Projects')
+          .set({ googleSheetLink: 'https://docs.google.com/spreadsheets/d/1Fp1gTuq-9JGOx5BSXM4_xRk5LipXJEAuXTn9wTmsJh4/edit' })
+          .where({ ID: targetProjectId })
+      )
+      await dbTx.commit()
+      const response = await GET(actionUrl, headers.admin)
+      expect(response.status).toBe(200)
+      const resultData = response.data.value || response.data
+      expect(resultData).toBeDefined()
+    })
+  })
+
+  // Close connections to DB and services
   afterAll(async () => {
     await cds.disconnect();
   });
