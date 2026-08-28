@@ -38,6 +38,20 @@ const ROLE_MAPPING = {
     'STAFFING_COORDINATOR': 'ResourceManager'
 };
 
+// Верифицирует Keycloak Bearer-токен и возвращает email пользователя.
+// Используется как основной auth-middleware, так и другими маршрутами
+// (например /auth/google/connect), которым нужно знать, кто делает запрос.
+function verifyKeycloakToken(token) {
+    return new Promise((resolve, reject) => {
+        jwt.verify(token, getKey, {}, (err, decoded) => {
+            if (err) return reject(err);
+            const userEmail = decoded.email || decoded.preferred_username;
+            if (!userEmail) return reject(new Error('Token has no email/preferred_username claim'));
+            resolve(userEmail);
+        });
+    });
+}
+
 module.exports = (req, res, next) => {
     const authHeader = req.headers.authorization;
 
@@ -141,3 +155,5 @@ module.exports = (req, res, next) => {
         });
     }
 };
+
+module.exports.verifyKeycloakToken = verifyKeycloakToken;

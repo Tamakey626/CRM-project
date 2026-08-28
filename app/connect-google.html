@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Connect Google Account</title>
+    <script src="https://cdn.jsdelivr.net/npm/keycloak-js@23.0.0/dist/keycloak.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f5f6f7; }
+        .card { background: white; padding: 32px 40px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); max-width: 420px; text-align: center; }
+        .email { color: #555; margin-bottom: 20px; }
+        button { background-color: #0070f2; color: white; border: none; padding: 12px 24px; border-radius: 4px; font-size: 15px; cursor: pointer; }
+        button:disabled { background-color: #99c2f5; cursor: default; }
+        .banner { padding: 12px; border-radius: 4px; margin-bottom: 20px; font-size: 14px; }
+        .banner.success { background: #e6f7ea; color: #1b7d3b; }
+        .banner.error { background: #fdecea; color: #b3261e; }
+        .back-link {
+            position: fixed; top: 16px; left: 16px; display: flex; align-items: center; gap: 6px;
+            color: #555; text-decoration: none; font-size: 14px;
+        }
+        .back-link:hover { color: #0070f2; }
+    </style>
+</head>
+<body>
+    <a class="back-link" href="/index.html">&#8592; Back</a>
+    <div class="card">
+        <h2>Connect Google Account</h2>
+        <p>Connect your Google account so people can @mention you in Google Chat notifications.</p>
+        <div id="status-banner"></div>
+        <div id="app" style="display:none;">
+            <p class="email" id="user-email"></p>
+            <button id="connect-btn" onclick="connectGoogle()">Connect Google Account</button>
+        </div>
+    </div>
+
+    <script>
+        var keycloak = new Keycloak({
+            url: 'https://keycloak.innowise.com/auth',
+            realm: 'innowise-group',
+            clientId: 'innowise-group'
+        });
+
+        function showStatusFromQuery() {
+            var params = new URLSearchParams(window.location.search);
+            var status = params.get('status');
+            var banner = document.getElementById('status-banner');
+            if (status === 'success') {
+                banner.innerHTML = '<div class="banner success">Your Google account is connected. Mentions will now work in Chat notifications.</div>';
+            } else if (status === 'error') {
+                var reason = params.get('reason') || 'Unknown error';
+                banner.innerHTML = '<div class="banner error">Could not connect: ' + reason.replace(/[<>&]/g, '') + '</div>';
+            }
+        }
+
+        async function connectGoogle() {
+            var btn = document.getElementById('connect-btn');
+            btn.disabled = true;
+            btn.textContent = 'Redirecting...';
+            try {
+                var res = await fetch('/auth/google/connect', {
+                    headers: { 'Authorization': 'Bearer ' + keycloak.token }
+                });
+                if (!res.ok) throw new Error('Request failed');
+                var data = await res.json();
+                window.location.href = data.url;
+            } catch (e) {
+                btn.disabled = false;
+                btn.textContent = 'Connect Google Account';
+                alert('Could not start Google connect flow. Please try again.');
+            }
+        }
+
+        showStatusFromQuery();
+
+        keycloak.init({ onLoad: 'login-required' }).then(function (authenticated) {
+            if (!authenticated) return;
+            document.getElementById('user-email').textContent = keycloak.tokenParsed.email || '';
+            document.getElementById('app').style.display = 'block';
+        });
+    </script>
+</body>
+</html>

@@ -17,15 +17,18 @@ function formatMention(googleId, fallbackName) {
     return googleId ? `<users/${googleId}>` : `*${fallbackName}*`;
 }
 
+// Helper: Base app URL, shared by every deep link so they can't drift out of sync
+function getAppUrl() {
+    return process.env.APP_URL || 'https://outsource-staff-manager.inno.ws';
+}
+
 // Helper: Generate the Project Deep Link
 function getProjectLink(project) {
-    const appUrl = process.env.APP_URL || 'https://outsource-staff-manager.inno.ws';
-    return `${appUrl}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)`;
+    return `${getAppUrl()}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)`;
 }
 
 function getPositionLink(project, position) {
-    const appUrl = process.env.APP_URL || 'http://localhost:4004';
-    return `${appUrl}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)/positions(ID=${position.ID},IsActiveEntity=true)`;
+    return `${getAppUrl()}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)/positions(ID=${position.ID},IsActiveEntity=true)`;
 }
 // Helper: Generate the Department-specific Thread Key
 function getThreadKey(project, position) {
@@ -58,7 +61,7 @@ async function sendCandidateAddedNotification(pmEmail, employee, position, proje
     // 2. Google Chat Notification
     if (project.googleChatWebhook) {
         const threadKey = getThreadKey(project, position);
-        const text = `👀 ${pmMention} Action Required: RM has proposed candidate *${employee.lastName} ${employee.firstName}* for the *${position.title}* role.\n<${positionLink}|Review Candidate>`;
+        const text = `👀 ${pmMention} Action Required: RM has proposed candidate *${employee.lastName} ${employee.firstName}* for the *${position.title}* role in *${project.name}*.\n<${positionLink}|Review Candidate>`;
         await postWebhook(project.googleChatWebhook + REPLY_OPTION, text, threadKey);
     }
 }
@@ -66,6 +69,7 @@ async function sendCandidateAddedNotification(pmEmail, employee, position, proje
 // Note: Added pmEmail to notify both RM and PM as per your state diagram
 async function sendCandidateApprovedNotification(rmEmail, pmEmail, employee, position, project,rmGoogleId, pmGoogleId) {
     const projectLink = getProjectLink(project);
+    const positionLink = getPositionLink(project, position);
     const rmMention = formatMention(rmGoogleId, rmEmail);
 
     // 1. Email to RM and PM
@@ -91,13 +95,14 @@ async function sendCandidateApprovedNotification(rmEmail, pmEmail, employee, pos
     // 2. Google Chat Notification
     if (project.googleChatWebhook) {
         const threadKey = getThreadKey(project, position);
-        const text = `✅ ${rmMention} *Approved:* PM approved candidate *${employee.lastName} ${employee.firstName}* for the *${position.title}* role! The position is now Filled.\n<${projectLink}|Open Project>`;
+        const text = `✅ ${rmMention} *Approved:* PM approved candidate *${employee.lastName} ${employee.firstName}* for the *${position.title}* role in *${project.name}*! The position is now Filled.\n<${positionLink}|View Position>`;
         await postWebhook(project.googleChatWebhook + REPLY_OPTION, text, threadKey);
     }
 }
 
 async function sendCandidateRejectedNotification(rmEmail, reason, employee, position, project,rmGoogleId) {
     const projectLink = getProjectLink(project);
+    const positionLink = getPositionLink(project, position);
     const rmMention = formatMention(rmGoogleId, rmEmail);
 
     // 1. Email to RM
@@ -124,7 +129,7 @@ async function sendCandidateRejectedNotification(rmEmail, reason, employee, posi
     // 2. Google Chat Notification
     if (project.googleChatWebhook) {
         const threadKey = getThreadKey(project, position);
-        const text = `❌ ${rmMention} *Rejected:* PM rejected candidate *${employee.lastName} ${employee.firstName}* for the *${position.title}* role.\n*Reason:* ${reason}\n<${projectLink}|Propose New Candidate>`;
+        const text = `❌ ${rmMention} *Rejected:* PM rejected candidate *${employee.lastName} ${employee.firstName}* for the *${position.title}* role in *${project.name}*.\n*Reason:* ${reason}\n<${positionLink}|Propose New Candidate>`;
         await postWebhook(project.googleChatWebhook + REPLY_OPTION, text, threadKey);
     }
 }
@@ -218,8 +223,7 @@ async function sendProjectChatNotification(project, rmGroups) {
     if (!webhookUrl) return;
 
     const urlBase = webhookUrl + REPLY_OPTION;
-    const appUrl = process.env.APP_URL || 'http://localhost:4004';
-    const projectLink = `${appUrl}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)`;
+    const projectLink = getProjectLink(project);
 
     const deptGroups = {};
     for (const group of rmGroups) {
@@ -246,7 +250,7 @@ async function sendProjectChatNotification(project, rmGroups) {
         ).join('\n');
         console.log("mention",rmMentions);
 
-        const details = `Attention ${rmMentions}:\n\n${rolesList}\n\n<${projectLink}|Открыть проект в Staff Manager>`;
+        const details = `Attention ${rmMentions}:\n\n${rolesList}\n\n<${projectLink}|Open in Staff Manager>`;
         await postWebhook(urlBase, details, threadKey);
         await delay(RATE_LIMIT_MS);
     }

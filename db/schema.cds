@@ -91,6 +91,7 @@ entity Employees : managed {
     isResourceManager : Boolean default false;
     department       : String;
     grade           : String;
+    googleId        : String;
 }
 
 entity Locations {
