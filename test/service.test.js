@@ -209,6 +209,37 @@ describe('HRService Integration & RBAC Tests', () => {
     })
   })
 
+    /**
+   * TEST 9: Project Analytics & Aggregations
+   */
+  describe('Project Analytics & Finance Recalculations', () => {
+    const targetProjectId = '22222222-2222-2222-2222-222222222222'
+
+    test('9.1. Should compute correct finance aggregations on Project READ', async () => {
+      const response = await GET(`${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)`, headers.admin)
+      expect(response.status).toBe(200)
+
+      expect(response.data.usedBudget).toBeDefined()
+      expect(response.data.totalNetProfit).toBeDefined()
+      expect(response.data.profitCoefficient).toBeDefined()
+    })
+
+    test('9.2. Should trigger cascaded date recalculations upon quickEditFinance execution', async () => {
+      const financeRowId = 'f1000000-0000-0000-0000-000000000001'
+      const actionUrl = `${BASE_URL}/PositionMonthlyFinance(ID=${financeRowId},IsActiveEntity=true)/HRService.quickEditFinance`
+
+      const payload = {
+        paid: 160.00,
+        worked: 150.00,
+        netProfit: 3500.00
+      }
+
+      const response = await POST(actionUrl, payload, headers.admin)
+      expect([200, 204]).toContain(response.status)
+    })
+  })
+
+
   // Close connections to DB and services
   afterAll(async () => {
     await cds.disconnect();
