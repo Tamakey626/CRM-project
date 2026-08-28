@@ -6,7 +6,10 @@
     xmlns:core="sap.ui.core"
     xmlns:l="sap.ui.layout">
 
+    <!-- Dynamic page layout wrapping the entire resource radar view -->
     <f:DynamicPage id="pageRadar" headerExpanded="true" showFooter="false">
+        
+        <!-- Header title section for page heading -->
         <f:title>
             <f:DynamicPageTitle id="pageTitle">
                 <f:heading>
@@ -15,18 +18,19 @@
             </f:DynamicPageTitle>
         </f:title>
 
+        <!-- Collapsible header section containing notification, KPI grid, and filter controls -->
         <f:header>
             <f:DynamicPageHeader id="pageHeader">
                 <VBox id="headerVBox">
+                    <!-- Notification banner regarding default production-calendar FTE calculations -->
                     <MessageStrip text="No production-calendar norm is set for future months. FTE figures are calculated against default 168h." type="Warning" showIcon="true" class="sapUiTinyMarginBottom" />
                     
-                    <!-- KPI МЕТРИКИ (Используем Grid-сетку для идеальных отступов снаружи) -->
+                    <!-- Responsive KPI grid layout displaying overview metrics -->
                     <l:Grid defaultSpan="XL3 L3 M6 S12" hSpacing="1" vSpacing="1" class="sapUiSmallMarginTopBottom">
                         
-                        <!-- 1. PEOPLE WITH HOURS BOOKED -->
+                        <!-- Metric card displaying total count of employees with booked hours -->
                         <f:Card width="100%" height="180px">
                             <f:content>
-                                <!-- sapUiSmallMargin создает ровный отступ внутри плитки -->
                                 <VBox class="sapUiSmallMargin" alignItems="Start">
                                     <Label text="PEOPLE WITH HOURS BOOKED" design="Bold" class="sapUiTinyMarginBottom" />
                                     <NumericContent id="kpiPeopleCount" value="0" valueColor="Good" withMargin="false" class="sapUiSmallMarginBottom" />
@@ -35,7 +39,7 @@
                             </f:content>
                         </f:Card>
 
-                        <!-- 2. BOOKED OVER 1.0 FTE -->
+                        <!-- Metric card displaying total count of employees booked over 1.0 FTE -->
                         <f:Card width="100%" height="180px">
                             <f:content>
                                 <VBox class="sapUiSmallMargin" alignItems="Start">
@@ -46,7 +50,7 @@
                             </f:content>
                         </f:Card>
 
-                        <!-- 3. COMING FREE -->
+                        <!-- Metric card displaying total count of employees coming free soon -->
                         <f:Card width="100%" height="180px">
                             <f:content>
                                 <VBox class="sapUiSmallMargin" alignItems="Start">
@@ -57,7 +61,7 @@
                             </f:content>
                         </f:Card>
 
-                        <!-- 4. DATES TO FIX -->
+                        <!-- Metric card displaying total count of schedule conflicts or dates requiring fix -->
                         <f:Card width="100%" height="180px">
                             <f:content>
                                 <VBox class="sapUiSmallMargin" alignItems="Start">
@@ -70,7 +74,7 @@
 
                     </l:Grid>
 
-                    <!-- ТУЛБАР ПОД ПЛИТКАМИ: Селектор слева, Поиск справа -->
+                    <!-- Filter toolbar positioned below KPI cards for department selection and search -->
                     <HBox justifyContent="SpaceBetween" alignItems="Center" width="100%" class="sapUiSmallMarginTop">
                         <ComboBox id="deptFilter" placeholder="Select Department" width="250px" />
                         <SearchField id="searchField" placeholder="Find a person or project" width="300px" />
@@ -80,11 +84,14 @@
             </f:DynamicPageHeader>
         </f:header>
 
+        <!-- Main content area containing tab navigation -->
         <f:content>
+            <!-- Tab container for switching between matrix overview and upcoming roll-offs -->
             <IconTabBar id="radarTabBar" expandable="false">
                 <items>
-                    <!-- TAB 1: MY PEOPLE MATRIX -->
+                    <!-- First tab displaying the monthly FTE allocation matrix per employee -->
                     <IconTabFilter id="tabMyPeople" key="myPeople" text="{radarModel>/myPeopleTabTitle}">
+                        <!-- Main employee allocation matrix table -->
                         <Table id="myPeopleTable" items="{radarModel>/peopleMatrix}" mode="SingleSelectMaster" itemPress=".onEmployeeSelect">
                             <columns>
                                 <Column width="220px"><Text text="PERSON" /></Column>
@@ -99,6 +106,7 @@
                                 <Column width="130px" hAlign="Right"><Text text="SOONEST END" /></Column>
                             </columns>
                             <items>
+                                <!-- Employee row template with monthly FTE values and status highlights -->
                                 <ColumnListItem type="Navigation">
                                     <cells>
                                         <VBox>
@@ -140,13 +148,16 @@
                         </Table>
                     </IconTabFilter>
 
-                    <!-- TAB 2: COMING FREE -->
+                    <!-- Second tab displaying upcoming project completion dates and interactive timeline -->
                     <IconTabFilter id="tabComingFree" key="comingFree" text="{radarModel>/comingFreeTabTitle}">
                         <VBox class="sapUiSmallMargin">
-<MessageStrip class="sapUiSmallMarginBottom" showIcon="true" text="People with hours booked now whose work on a project ends soon, soonest first. The window is bounded at both ends. A date that has only just gone by with hours still booked belongs here, because somebody needs to look at it. A date from last year does not, and leaving that end open is what once produced a list of 107." type="Information"/>                            
-                            <!-- ИНТЕРАКТИВНЫЙ ТАЙМЛАЙН БЕЗ ПОЛЗУНКА -->
+                            <!-- Information banner explaining project end date calculation rules -->
+                            <MessageStrip class="sapUiSmallMarginBottom" showIcon="true" text="People with hours booked now whose work on a project ends soon, soonest first. The window is bounded at both ends. A date that has only just gone by with hours still booked belongs here, because somebody needs to look at it. A date from last year does not, and leaving that end open is what once produced a list of 107." type="Information"/>                            
+                            
+                            <!-- HTML container rendering dynamic interactive SVG timeline -->
                             <core:HTML id="timelineHtmlControl" content="{radarModel>/timelineSvgHtml}" class="sapUiMediumMarginBottom" />
 
+                            <!-- Table listing detailed information on employees coming free soon -->
                             <Table id="comingFreeTable" items="{radarModel>/comingFreeList}">
                                 <columns>
                                     <Column width="220px"><Text text="PERSON" /></Column>
@@ -157,6 +168,7 @@
                                     <Column width="110px" hAlign="Right"><Text text="LAST MONTH" /></Column>
                                 </columns>
                                 <items>
+                                    <!-- Row template for coming free assignments -->
                                     <ColumnListItem>
                                         <cells>
                                             <VBox>
