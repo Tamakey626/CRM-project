@@ -23,11 +23,6 @@ cds.on('bootstrap', app => {
             return res.json({ token });
         }
 
-        if (username === process.env.RM_USER && password === process.env.RM_PASS) {
-            const token = jwt.sign({ email: username, role: 'Observer' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
-            return res.json({ token });
-        }
-
         res.status(401).json({ error: 'Invalid username or password' });
     });
 

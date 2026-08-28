@@ -10,7 +10,8 @@ entity Projects : managed {
     duration        : Integer;
     startDate       : Date @title : 'Start Date';
     endDate         : Date @title : 'End Date';
-    status          : String enum { Draft; OpenStaffing; ClosedStaffing; Active } default 'Draft';
+    status          : String enum { Draft; OpenStaffing; ClosedStaffing; Active; Finished } default 'Draft';
+    isStarted       : Boolean default false;
     googleSheetLink : String @title : 'Google Sheet URL' @assert.format: '^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9-_]+.*$';   
     googleChatWebhook : String(500) @title : 'Google Chat Webhook' @mandatory;
     isAutoParser    : Boolean default true @title : 'Automatic Parser';
@@ -31,6 +32,7 @@ entity ProjectStatuses {
 entity Positions : managed {
     key ID          : UUID;
     title           : String;
+    departmentConfig : Association to DepartmentStakeholders;
     tasks        : LargeString @UI.MultiLineText: true;
     requirements : LargeString @UI.MultiLineText: true;
     notes        : LargeString @UI.MultiLineText: true;
@@ -111,4 +113,28 @@ entity PositionAccesses : managed {
     project      : Association to Projects;
     position     : Association to Positions;
     employee     : Association to Employees;
+}
+
+entity PositionDepartments : managed {
+    key ID : UUID;
+    positionTitle : String;
+    defaultDepartment : Association to DepartmentStakeholders;
+}
+
+entity DepartmentStakeholders : managed {
+    key ID : UUID;
+    department : String;
+    rmEmail : String;
+    stakeholders : Composition of many StakeholdersList on stakeholders.parent = $self;
+}
+
+entity StakeholdersList : managed {
+    key ID : UUID;
+    parent : Association to DepartmentStakeholders;
+    email : String;
+}
+
+entity SystemAdmins : managed {
+    key ID       : UUID;
+    employee     : Association to Employees @mandatory;
 }

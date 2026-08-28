@@ -1,0 +1,206 @@
+const cds = require("@sap/cds");
+const { google } = require('googleapis');
+const { parsePnLData } = require('../pnl-parser');
+const { calculateDurationInMonths } = require('./cds-helpers');
+
+// Google Sheets cache for 3 minutes
+const NodeCache = require("node-cache");
+const sheetCache = new NodeCache({ stdTTL: 180 });
+
+/**
+ * Internal Helper: Retrieves table ID, authenticates, and retrieves raw data and formulas
+ */
+async function _fetchRawGoogleData(googleSheetLink) {
+  if (!googleSheetLink) return null;
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(googleSheetLink);
+  } catch (e) {
+    throw new Error("Invalid URL format. Please check the Google Sheet URL field.");
+  }
+
+  const match = parsedUrl.pathname.match(/\/d\/([a-zA-Z0-9-_]+)/);
+  if (!match) throw new Error("Could not find spreadsheet ID in the URL.");
+  const spreadsheetId = match[1];
+
+  let targetGid = null;
+  const searchGid = parsedUrl.searchParams.get('gid');
+  const hashMatch = parsedUrl.hash.match(/gid=([0-9]+)/);
+
+  if (hashMatch) targetGid = parseInt(hashMatch[1], 10);
+  else if (searchGid) targetGid = parseInt(searchGid, 10);
+
+  if (!process.env.GOOGLE_CREDENTIALS) {
+    throw new Error("Environment variable GOOGLE_CREDENTIALS is not set. Check your .env file.");
+  }
+
+  let auth;
+  try {
+    const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS);
+    auth = new google.auth.GoogleAuth({
+      credentials,
+      scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
+    });
+  } catch (err) {
+    throw new Error("Failed to parse GOOGLE_CREDENTIALS. Ensure the variable contains valid JSON.");
+  }
+
+  const sheets = google.sheets({ version: 'v4', auth });
+  let sheetTitle = 'Economics [Staff]';
+
+  if (targetGid !== null) {
+    try {
+      const meta = await sheets.spreadsheets.get({ spreadsheetId });
+      const targetSheet = (meta.data.sheets || []).find(
+        s => s.properties && s.properties.sheetId === targetGid
+      );
+      if (targetSheet && targetSheet.properties.title) {
+        sheetTitle = targetSheet.properties.title;
+      }
+    } catch (metaErr) {
+      console.warn(`[Sync] Could not fetch sheet metadata for gid ${targetGid}, using default '${sheetTitle}'`);
+    }
+  }
+
+  const rangeParam = `'${sheetTitle}'!A1:AZ`;
+  try {
+    const [valuesResp, formulasResp] = await Promise.all([
+      sheets.spreadsheets.values.get({ spreadsheetId, range: rangeParam, valueRenderOption: 'UNFORMATTED_VALUE' }),
+      sheets.spreadsheets.values.get({ spreadsheetId, range: rangeParam, valueRenderOption: 'FORMULA' })
+    ]);
+
+    return {
+      rawValues: valuesResp.data.values || [],
+      rawFormulas: formulasResp.data.values || []
+    };
+  } catch (apiError) {
+    if (apiError.code === 403) throw new Error("No access to the spreadsheet. Check service account permissions.");
+    if (apiError.code === 404) throw new Error(`Spreadsheet or sheet '${sheetTitle}' not found.`);
+    throw new Error(`Google Sheets API error: ${apiError.message}`);
+  }
+}
+
+/**
+ * 1. Basic Function of P&L Synchronization
+ */
+async function executeGoogleSync(projectId, req = null) {
+  const { Projects, Positions, PositionMonthlyFinance } = cds.entities('my.hrms');
+  const tx = req ? cds.tx(req) : cds.db.tx();
+
+  try {
+    const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
+    if (!project || !project.googleSheetLink) {
+      if (!req) await tx.rollback();
+      return;
+    }
+
+    const googleData = await _fetchRawGoogleData(project.googleSheetLink);
+    if (!googleData || googleData.rawValues.length === 0) {
+      if (!req) await tx.commit();
+      return;
+    }
+
+    const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
+    const { positions: positionsData, projectDates } = parsePnLData(googleData.rawValues, googleData.rawFormulas, currentYear);
+
+    if (projectDates && projectDates.startDate && projectDates.endDate) {
+      const calcDuration = calculateDurationInMonths(projectDates.startDate, projectDates.endDate);
+      await tx.run(UPDATE(Projects).set({
+        startDate: projectDates.startDate,
+        endDate: projectDates.endDate,
+        duration: calcDuration
+      }).where({ ID: projectId }));
+    }
+
+    const allPosDepts = await tx.run(SELECT.from('my.hrms.PositionDepartments'));
+    const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
+
+    for (const parsed of positionsData) {
+      const posDept = allPosDepts.find(pd => (pd.positionTitle || '').toLowerCase() === (parsed.position || '').toLowerCase());
+      const deptId = posDept ? posDept.defaultDepartment_ID : null;
+      let dbPos = dbPositions.find(p => p.parserCell === parsed.parserCell) || 
+                  dbPositions.find(p => (p.title || '').toLowerCase() === parsed.position.toLowerCase());
+
+      let posId;
+      if (dbPos) {
+        posId = dbPos.ID;
+        await tx.run(UPDATE(Positions).set({
+          title: parsed.position || dbPos.title,
+          departmentConfig_ID: deptId,
+          grade: parsed.grade || dbPos.grade,
+          responsible: parsed.responsibleRM || dbPos.responsible,
+          parserCell: parsed.parserCell,
+          plannedCost: parsed.salaryGross || 0,
+          startDate: parsed.startDate || dbPos.startDate,
+          endDate: parsed.endDate || dbPos.endDate
+        }).where({ ID: posId }));
+      } else {
+        posId = cds.utils.uuid();
+        await tx.run(INSERT.into(Positions).entries({
+          ID: posId, project_ID: projectId, title: parsed.position, departmentConfig_ID: deptId,
+          grade: parsed.grade, responsible: parsed.responsibleRM || "", parserCell: parsed.parserCell,
+          plannedCost: parsed.salaryGross || 0, startDate: parsed.startDate, endDate: parsed.endDate,
+          status: 'Draft', IsActiveEntity: true
+        }));
+      }
+
+      for (const [monthNum, metrics] of Object.entries(parsed.monthly)) {
+        const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
+        const existingFin = await tx.run(SELECT.one.from(PositionMonthlyFinance).where({ position_ID: posId, month: monthStr }));
+
+        if (existingFin) {
+          await tx.run(UPDATE(PositionMonthlyFinance).set({
+            paid: metrics.paid, worked: metrics.worked, netProfit: metrics.netProfit
+          }).where({ ID: existingFin.ID }));
+        } else {
+          await tx.run(INSERT.into(PositionMonthlyFinance).entries({
+            ID: cds.utils.uuid(), position_ID: posId, month: monthStr,
+            paid: metrics.paid, worked: metrics.worked, netProfit: metrics.netProfit, IsActiveEntity: true
+          }));
+        }
+      }
+    }
+
+    if (!req) {
+      await tx.commit();
+      if (global.io) global.io.emit('data_updated');
+    } else {
+      req.on('succeeded', () => {
+        if (global.io) global.io.emit('data_updated');
+      });
+    }
+
+  } catch (err) {
+    if (!req) await tx.rollback();
+    throw err;
+  }
+}
+
+/**
+ * 2. Helper Function for Reading and Parsing Google Sheets with Caching
+ */
+async function fetchGoogleSheetData(project, tx) {
+  if (!project || !project.googleSheetLink) return null;
+
+  const cacheKey = `pnl_${project.googleSheetLink}`;
+  const cachedSheet = sheetCache.get(cacheKey);
+  if (cachedSheet) {
+    console.log(`[Google Cache Hit] Returning cached P&L for project ${project.ID}`);
+    return cachedSheet;
+  }
+
+  const googleData = await _fetchRawGoogleData(project.googleSheetLink);
+  if (!googleData || googleData.rawValues.length === 0) return null;
+
+  const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
+  const parsedData = parsePnLData(googleData.rawValues, googleData.rawFormulas, currentYear);
+
+  sheetCache.set(cacheKey, parsedData);
+  return parsedData;
+}
+
+module.exports = {
+  executeGoogleSync,
+  fetchGoogleSheetData
+};

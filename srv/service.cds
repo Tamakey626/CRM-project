@@ -9,7 +9,6 @@ type PnLPreview {
 
 @requires: [
     'Admin',
-    'Observer',
     'ProjectManager',
     'ResourceManager'
 ]
@@ -19,17 +18,104 @@ service HRService {
     entity PositionStatuses as projection on my.PositionStatuses;
     entity PositionAccesses as projection on my.PositionAccesses;
 
+    @restrict: [{ grant: '*', to: 'Admin' }]
+    @odata.draft.enabled
+    entity PositionDepartments as projection on my.PositionDepartments;
 
+    @restrict: [{ grant: '*', to: 'Admin' }]
+    @odata.draft.enabled
+    entity DepartmentStakeholders as projection on my.DepartmentStakeholders;
 
     @odata.draft.enabled
     @restrict: [
         {
             grant: '*',
             to   : 'Admin'
+        }
+    ]
+    @UI.HeaderInfo: {
+        TypeName: 'System Administrator',
+        TypeNamePlural: 'System Administrators',
+        Title: { Value: employee.lastName },
+        Description: { Value: employee.firstName }
+    }
+    @UI.LineItem: [
+        { $Type: 'UI.DataField', Value: employee.firstName, Label: 'First Name' },
+        { $Type: 'UI.DataField', Value: employee.lastName, Label: 'Last Name' },
+        { $Type: 'UI.DataField', Value: employee.email, Label: 'Email' },
+        { $Type: 'UI.DataField', Value: employee.department, Label: 'Department' },
+        { $Type: 'UI.DataField', Value: createdBy },
+        { $Type: 'UI.DataField', Value: createdAt }
+    ]
+    @UI.Facets: [
+        {
+            $Type: 'UI.ReferenceFacet',
+            Label: 'Employee Details',
+            Target: '@UI.FieldGroup#EmployeeDetails'
         },
         {
-            grant: 'READ',
-            to   : 'Observer'
+            $Type: 'UI.ReferenceFacet',
+            Label: 'Administrative Info',
+            Target: '@UI.FieldGroup#AuditDetails'
+        }
+    ]
+    @UI.FieldGroup #EmployeeDetails: {
+        Data: [
+            { $Type: 'UI.DataField', Value: employee_ID, Label: 'Employee / Email' },
+            { $Type: 'UI.DataField', Value: employee.department, Label: 'Department' },
+            { $Type: 'UI.DataField', Value: employee.location, Label: 'Location' },
+            { $Type: 'UI.DataField', Value: employee.grade, Label: 'Grade' }
+        ]
+    }
+    @UI.FieldGroup #AuditDetails: {
+        Data: [
+            { $Type: 'UI.DataField', Value: createdBy },
+            { $Type: 'UI.DataField', Value: createdAt }
+        ]
+    }
+    entity SystemAdmins as projection on my.SystemAdmins {
+        *,
+        employee : redirected to Employees
+    };
+
+    annotate SystemAdmins with {
+        employee @(
+            title: 'Employee / Email',
+            Common.Text: employee.email,
+            Common.TextArrangement: #TextOnly,
+            Common.ValueList: {
+                Label: 'Select Employee',
+                CollectionPath: 'Employees',
+                Parameters: [
+                    {
+                        $Type: 'Common.ValueListParameterInOut',
+                        LocalDataProperty: employee_ID,
+                        ValueListProperty: 'ID'
+                    },
+                    {
+                        $Type: 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'email'
+                    },
+                    {
+                        $Type: 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'department'
+                    }
+                ]
+            }
+        );
+    };
+
+    annotate HRService.Employees with {
+        ID         @title: 'Full Name';
+        email      @title: 'Email';
+        department @title: 'Department';
+    };
+
+    @odata.draft.enabled
+    @restrict: [
+        {
+            grant: '*',
+            to   : 'Admin'
         },
         {
             grant: '*',
@@ -39,7 +125,7 @@ service HRService {
         {
             grant: [ 'READ', 'UPDATE' ],
             to   : 'ResourceManager',
-            where: '(exists positions[responsible = $user and positionStatus <> ''Draft''] or exists accesses[employee.email = $user]) and status <> ''Draft'''
+            where: '(exists positions[(responsible = $user or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and positionStatus <> ''Draft''] or exists accesses[employee.email = $user]) and status <> ''Draft'''
         }
     ]
     entity Projects               as
@@ -47,23 +133,17 @@ service HRService {
             *,
             virtual null as positionStatus : String,
             case
-                when status = 'Draft'
-                     then 0
-                when status = 'OpenStaffing'
-                     then 2
-                when status = 'ClosedStaffing'
-                     then 3
-                when status = 'Active'
-                     then 3
+                when status = 'Draft' then 0
+                when status = 'OpenStaffing' then 2
+                when status = 'ClosedStaffing' then 3
+                when status = 'Active' then 3
+                when status = 'Finished' then 5 
                 else 1
-            end as criticality           : Integer,
-            (
-                   status = 'Draft'
-                or status = 'OpenStaffing'
-            )   as isSendRequestEnabled  : Boolean,
-            (
-                status = 'ClosedStaffing'
-            )   as isStartProjectEnabled : Boolean,
+            end as criticality : Integer,
+            
+            (status = 'Draft' or status = 'OpenStaffing') as isSendRequestEnabled : Boolean,
+            (status = 'ClosedStaffing' or status = 'Finished') as isStartProjectEnabled : Boolean,
+            (status = 'Active') as isFinishProjectEnabled : Boolean,
             cast(
                 case
                     when googleSheetLink is not null
@@ -87,9 +167,25 @@ service HRService {
             @cds.odata.bindingparameter.name: 'in'
             action startProject();
 
+            @Core.OperationAvailable        : in.isFinishProjectEnabled
+            @cds.odata.bindingparameter.name: 'in'
+            action finishProject();
+
             @Core.OperationAvailable        : true
             @cds.odata.bindingparameter.name: 'in'
-            action addPosition(title: String        @mandatory @title: 'Title',
+            action addPosition(title: String @mandatory @title: 'Title' @(
+                                    Common.ValueListWithFixedValues: true,
+                                    Common.ValueList: {
+                                        CollectionPath: 'PositionDepartments',
+                                        Parameters: [
+                                            {
+                                                $Type: 'Common.ValueListParameterInOut',
+                                                LocalDataProperty: title,
+                                                ValueListProperty: 'positionTitle'
+                                            }
+                                        ]
+                                    }
+                                ),
                                tasks: LargeString        @title: 'Tasks'        @UI.MultiLineText: true,
                                requirements: LargeString @title: 'Requirements' @UI.MultiLineText: true,
                                notes: LargeString        @title: 'Notes'        @UI.MultiLineText: true,
@@ -143,10 +239,6 @@ service HRService {
             to   : 'Admin'
         },
         {
-            grant: 'READ',
-            to   : 'Observer'
-        },
-        {
             grant: '*',
             to   : 'ProjectManager',
             where: 'project.ownerEmail = $user'
@@ -154,7 +246,7 @@ service HRService {
         {
             grant: [ 'READ', 'UPDATE', 'addCandidate' ],
             to   : 'ResourceManager',
-            where: '(responsible = $user or exists accesses[employee.email = $user]) and project.status <> ''Draft'''
+            where: '(responsible = $user or exists accesses[employee.email = $user] or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and project.status <> ''Draft'''
         }
     ]
     entity Positions as projection on my.Positions {
@@ -178,6 +270,7 @@ service HRService {
         totalWorked,
         totalNetProfit,
         accesses,
+        departmentConfig,
         @readonly
         @Core.Computed
         @Common.FieldControl : #ReadOnly
@@ -257,17 +350,15 @@ service HRService {
     function getUserInfo() returns {
         isRM: Boolean;
         canCreate: Boolean;
+        isAdmin: Boolean;
     };
+    
     // --- НАША НОВАЯ СУЩНОСТЬ В СЕРВИСЕ С ПРАВИЛЬНЫМИ ПУТЯМИ ПРАВ ---
     @cds.redirection.target
     @restrict: [
         {
             grant: '*',
             to   : 'Admin'
-        },
-        {
-            grant: 'READ',
-            to   : 'Observer'
         },
         {
             grant: '*',
@@ -277,7 +368,7 @@ service HRService {
         {
             grant: 'READ',
             to   : 'ResourceManager',
-            where: 'position.responsible = $user or exists position.accesses[employee.email = $user]'
+            where: 'position.responsible = $user or exists position.accesses[employee.email = $user] or position.departmentConfig.rmEmail = $user or exists position.departmentConfig.stakeholders[email = $user]'
         }
     ]
     entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance
@@ -301,10 +392,6 @@ service HRService {
             to   : 'Admin'
         },
         {
-            grant: 'READ',
-            to   : 'Observer'
-        },
-        {
             grant: '*',
             to   : 'ProjectManager',
             where: 'position.project.ownerEmail = $user'
@@ -312,7 +399,7 @@ service HRService {
         {
             grant: '*',
             to   : 'ResourceManager',
-            where: '(position.responsible = $user or exists position.accesses[employee.email = $user]) and position.positionStatus <> ''Draft'''
+            where: '(position.responsible = $user or exists position.accesses[employee.email = $user] or position.departmentConfig.rmEmail = $user or exists position.departmentConfig.stakeholders[email = $user]) and position.positionStatus <> ''Draft'''
         }
     ]
     entity Candidates as projection on my.Candidates {
@@ -461,10 +548,6 @@ service HRService {
         {
             grant: '*',
             to   : 'Admin'
-        },
-        {
-            grant: 'READ',
-            to   : 'Observer'
         },
         {
             grant: '*',

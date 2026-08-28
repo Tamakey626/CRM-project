@@ -1,4 +1,6 @@
 code;name;sortOrder
-Draft;Draft;3
+Draft;Draft;1
 Open;Open;2
-Filled;Filled;1
+In_review;In review;3
+Filled;Filled;4
+Cancelled;Cancelled;5
