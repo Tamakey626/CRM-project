@@ -51,8 +51,19 @@ module.exports = (req, res, next) => {
     if (authHeader.startsWith("TechBearer ")) {
         const token = authHeader.split(' ')[1];
         try {
-            const decoded = jwt.verify(token, process.env.TECH_JWT_SECRET);
-            const roles = decoded.role === 'PM' ? ['ProjectManager'] : ['ResourceManager'];
+            const decoded = jwt.verify(token, process.env.TECH_JWT_SECRET || 'local-secret-key-for-dev-only');
+            
+            let roles = [];
+            if (decoded.role === 'PM' && decoded.email === process.env.TECH_PM_USER) {
+                roles = ['ProjectManager', 'authenticated-user'];
+            } else if (decoded.role === 'RM' && decoded.email === process.env.TECH_RM_USER) {
+                roles = ['ResourceManager', 'authenticated-user'];
+            } else if (decoded.role === 'Admin' && decoded.email === process.env.TECH_ADMIN_USER) {
+                roles = ['Admin', 'ProjectManager', 'ResourceManager', 'authenticated-user'];
+            } else {
+                // Запасной маппинг по умолчанию, если email не передан из .env
+                roles = decoded.role === 'PM' ? ['ProjectManager'] : decoded.role === 'Admin' ? ['Admin', 'ProjectManager', 'ResourceManager'] : ['ResourceManager'];
+            }
 
             req.user = new cds.User({ id: decoded.email, roles: roles });
             return next();
