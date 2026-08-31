@@ -151,3 +151,4 @@ entity AppLogs {
   payload         : LargeString; 
   errorReason     : String(2000);
   stack           : LargeString;
+}
