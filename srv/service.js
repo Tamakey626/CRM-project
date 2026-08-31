@@ -9,9 +9,9 @@ const {
   checkAndWithdrawCandidateFromOtherProjects
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData } = require('./utils/google-sheets');
-const { computeProjectAnalytics, autoUpdateProjectStatus } = require('./utils/project-calculators');
+const { computeProjectAnalytics, autoUpdateProjectStatus, rollupProjectDates } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
-
+const { proposeNewCandidate } = require('./utils/candidate-service');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
@@ -172,32 +172,9 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   // --- ПРОВЕРКА ПРАВ: ЗАПРЕТ УДАЛЕНИЯ ПОЗИЦИЙ ДЛЯ RM ---
   srv.before("SAVE", "Projects", async (req) => {
     const { positions, ID: projectId } = req.data;
-    const project = req.data[0];
-    const startDates = [] ;
-    const endDates=[];
-    console.log(positions )
-    positions.forEach(pos => {
-      console.log(pos.startDate,pos.endDate);
-      pos.startDate && startDates.push(new Date(pos.startDate))
-      pos.endDate && endDates.push(new Date(pos.endDate))
-    });
-    console.log(startDates,endDates);
-    if (startDates.length > 0 && endDates.length > 0) {
-      const startTimestamps = startDates.map(date => date.getTime());
-      const endTimestamps = endDates.map(date => date.getTime());
-      
-      const minTimestamp = Math.min(...startTimestamps);
-      const maxTimestamp = Math.max(...endTimestamps);
 
-      const smallestDateString = new Date(minTimestamp).toISOString().split('T')[0];
-      const biggestDateString = new Date(maxTimestamp).toISOString().split('T')[0];
+    rollupProjectDates(positions, req.data);
 
-      req.data.endDate = biggestDateString;
-      req.data.startDate = smallestDateString
-      
-      console.log('Самая ранняя дата (Мин):', smallestDateString);
-      console.log('Самая поздняя дата (Макс):', biggestDateString);
-    }
     // Защита: RM не может удалять позиции из проекта (Админ и PM - могут)
     if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
       const dbPositions = await SELECT.from(Positions).where({
@@ -999,147 +976,8 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("addCandidate", async (req) => {
-    const tx = cds.tx(req);
-    const positionId = req.params[req.params.length - 1].ID;
-    const { employee_ID, cost, startDate, endDate } = req.data;
-    
-    const dbPositions = cds.entities('my.hrms').Positions;
-    const dbProjects = cds.entities('my.hrms').Projects;
-
-    if (!employee_ID || !cost || cost <= 0) {
-      return req.error(400, "Please select an Employee and specify a valid Cost.");
-    }
-    const pos = await tx.run(
-      SELECT.one.from(dbPositions)
-        .where({ ID: positionId })
-        .forUpdate() 
-    );
-
-    if (!pos) {
-      return req.error(404, "Position not found.");
-    }
-
-    //УМНАЯ ПРОВЕРКА ВМЕСТО ТЕКСТОВОГО СТАТУСА
-    const approvedCands = await tx.run(
-      SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" })
-    );
-    
-    if (approvedCands.length > 0) {
-      return req.error(422, "Position is already filled (has an approved candidate).");
-    }
-
-    const existsInCandidates = await tx.run(
-      SELECT.one.from(Candidates).columns("ID").where({ position_ID: positionId, employee_ID: employee_ID })
-    );
-    
-    if (existsInCandidates) {
-      return req.error(422, "This employee is already assigened as a candidate");
-    }
-
-    if (pos.project_ID) {
-      // Блокируем проект, чтобы безопасно пересчитать бюджет и статусы
-      const proj = await tx.run(
-        SELECT.one.from(dbProjects)
-          .where({ ID: pos.project_ID })
-          .forUpdate() 
-      );
-
-      if (proj) {
-        if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
-          return req.error(400, "Дата начала работы не может быть позже даты окончания.", "startDate");
-        }
-
-        if (
-          startDate &&
-          proj.startDate &&
-          new Date(startDate) < new Date(proj.startDate)
-        ) {
-          req.warn(
-            400,
-            `Warning: Candidate starts before the project start date (${proj.startDate}).`,
-            "startDate"
-          );
-        }
-
-        if (
-          endDate &&
-          proj.endDate &&
-          new Date(endDate) > new Date(proj.endDate)
-        ) {
-          req.warn(
-            400,
-            `Warning: Candidate will work past the project end date (${proj.endDate}).`,
-            "endDate"
-          );
-        }
-
-        if (
-          proj.budget &&
-          Number(cost) > proj.budget - (proj.usedBudget || 0)
-        ) {
-          req.warn(
-            "Warning: This candidate's cost exceeds the remaining project budget!"
-          );
-        }
-
-        const emp = await tx.run(
-          SELECT.one.from(Employees).where({ ID: employee_ID })
-        );
-        if (
-          emp &&
-          pos.location && 
-          pos.location !== "any" && 
-          pos.location !== emp.location
-        ) {
-          req.warn(
-            `Warning: Employee location (${emp.location}) does not match project location (${pos.location})`
-          );
-        }
-      }
-    }
-
-    await tx.run(
-      INSERT.into(Candidates).entries({
-        ID: cds.utils.uuid(),
-        position_ID: positionId,
-        employee_ID: employee_ID,
-        cost: cost,
-        status: "Proposed",
-        startDate: startDate,
-        endDate: endDate,
-      })
-    );
-
-    // --- 1. МЕНЯЕМ СТАТУС ПОЗИЦИИ ---
-    if (pos.status === 'Open') {
-        await tx.run(
-          UPDATE(Positions).set({ status: 'In review' }).where({ ID: positionId })
-        );
-    }
-
-    // --- 2. ЯДЕРНЫЙ СБРОС КЭША ПРОЕКТА ---
-    if (pos.project_ID) {
-        // Пересчитываем статусы проекта (на всякий случай)
-        await autoUpdateProjectStatus(pos.project_ID, req); 
-        
-        // ИСКУССТВЕННО меняем таймстемп проекта. 
-        // Это ломает ETag во Fiori и заставляет его перезапросить данные при нажатии "Назад"
-        await tx.run(
-          UPDATE(Projects)
-            .set({ modifiedAt: new Date().toISOString() })
-            .where({ ID: pos.project_ID })
-        );
-    }
-
-    req.info("Candidate successfully added to the position!");
-
-    if (global.io) {
-      req.on('succeeded', () => {
-        global.io.emit('data_updated');
-      });
-    }
-    return;
-});
+    return await proposeNewCandidate(req);
+  });
 
   srv.on("addPosition", async (req) => {
     const proj = await SELECT.one.from(req.subject);
