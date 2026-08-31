@@ -194,19 +194,54 @@ function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
 
         return positionRecord;
     });
+            // --- ИСПРАВЛЕНИЕ: Перепаковываем массивы в объект по месяцам (1..12) ---
+            const monthlyObj = {};
+            for (let m = 0; m < MONTH_COL_COUNT; m++) {
+                monthlyObj[m + 1] = {
+                    paid: Number(b.paid[m]) || 0,
+                    worked: Number(b.worked[m]) || 0,
+                    netProfit: Number(b.netProfit[m]) || 0
+                };
+            }
+            
+            const rec = {
+                position: b.position,
+                grade: b.grade,
+                department: mapping.department,
+                responsibleRM: mapping.rm,
+                salaryGross: b.salaryGross,
+                startDate: dates.startDate,
+                endDate: dates.endDate,
+                parserCell: `C${b.blockStartRow}`,
+                monthly: monthlyObj
+            };
+            
+            if (includeFte && norm) {
+                rec.fte = deriveFte(b.paid, norm);
+            }
+            
+            return rec;
+        });
 
-    let projectMinStart = null;
-    let projectMaxEnd = null;
+        let projectMinStart = null;
+        let projectMaxEnd = null;
 
-    parsedPositions.forEach(pos => {
-        if (pos.startDate && (!projectMinStart || pos.startDate < projectMinStart)) projectMinStart = pos.startDate;
-        if (pos.endDate && (!projectMaxEnd || pos.endDate > projectMaxEnd)) projectMaxEnd = pos.endDate;
-    });
+      parsedPositions.forEach(pos => {
+          if (pos.startDate && (!projectMinStart || pos.startDate < projectMinStart)) projectMinStart = pos.startDate;
+          if (pos.endDate && (!projectMaxEnd || pos.endDate > projectMaxEnd)) projectMaxEnd = pos.endDate;
+      });
 
-    return {
-        positions: parsedPositions,
-        projectDates: { startDate: projectMinStart, endDate: projectMaxEnd }
-    };
+      return {
+          positions: parsedPositions,
+          projectDates: { startDate: projectMinStart, endDate: projectMaxEnd }
+      };
+    } catch(error){
+        LOG.error('Failed to parse P&L sheet data', {
+        payload: { projectYear, includeFte },
+        reason: error.message,
+        stack: error.stack
+        });
+    }
 }
 
 module.exports = {
