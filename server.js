@@ -2,22 +2,43 @@ const cds = require('@sap/cds')
 const express = require('express')
 const jwt = require('jsonwebtoken')
 
+const { getLogger } = require('./srv/logger')
+const LOG_UI = getLogger('ui')
+const LOG_AUTH = getLogger('auth')
+const LOG_DB = getLogger('db')
+const { AsyncLocalStorage } = require('async_hooks')
+const requestContext = new AsyncLocalStorage()
+
 // Extend the $fiori-preview for Projects to support 3-level navigation:
 // Projects -> Positions -> Candidates
 cds.on('bootstrap', app => {
+    console.log('DEBUG cds.env.log:', JSON.stringify(cds.env.log))
     app.use(express.json());
+
+    app.use((req, res, next) => {
+        requestContext.run({ uiPage: req.headers['x-ui-page'] || null }, next)
+    })
+    
     app.post('/api/tech-login', (req, res) => {
         const { username, password } = req.body;
 
         // Проверяем Project Manager
         if (username === process.env.TECH_PM_USER && password === process.env.TECH_PM_PASS) {
             const token = jwt.sign({ email: username, role: 'PM' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'PM' } })
             return res.json({ token });
         }
         
         // Проверяем Resource Manager
         if (username === process.env.TECH_RM_USER && password === process.env.TECH_RM_PASS) {
             const token = jwt.sign({ email: username, role: 'RM' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'RM' } })
+            return res.json({ token });
+        }
+
+        if (username === process.env.TECH_ADMIN_USER && password === process.env.TECH_ADMIN_PASSWORD) {
+            const token = jwt.sign({ email: username, role: 'Admin'}, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'Admin' } })
             return res.json({ token });
         }
 
@@ -212,6 +233,10 @@ jQuery.sap.registerPreloadedModules({
   "preview/manifest.json":'${JSON.stringify(MANIFEST)}'
 }});`
 
+    app.get('/api/config', (req, res) => {
+        res.json({ appUrl: process.env.APP_URL || 'http://localhost:4004' });
+    });
+
     // Intercept BEFORE cds-fiori registers its router (which happens in 'served' event)
     app.get('/\\$fiori-preview/HRService/Projects/app/Component-preload.js', (req, res) => {
         res.setHeader('Content-Type', 'application/javascript')
@@ -221,6 +246,24 @@ jQuery.sap.registerPreloadedModules({
     app.get('/\\$fiori-preview/HRService/Projects/app/manifest.json', (req, res) => {
         res.json(MANIFEST)
     })
+
+    app.get('/api/test-logs', (req, res) => {
+        const { getLogger } = require('./srv/logger')
+        getLogger('ui').info('Test UI log: page opened', { payload: { page: 'TestPage' } });
+        getLogger('db').error('Test DB error', {
+            entity: 'TestEntity',
+            payload: { ID: 123, name: 'sample object that failed' },
+            reason: 'Simulated DB failure for testing',
+            stack: 'fake-stack-trace'
+        });
+        getLogger('auth').warn('Test auth warning', { payload: { userId: 'test@example.com' } });
+        getLogger('hrm-sync').info('Test HRM sync log');
+        getLogger('pnl').warn('Test P&L warning');
+        getLogger('notifications').info('Test notification log');
+        getLogger('cron').info('Test cron log');
+
+        res.json({ status: 'Test logs fired, check DB / console' });
+    });
 });
 
 cds.on('listening', ({ server }) => {
