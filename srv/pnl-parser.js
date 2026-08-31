@@ -154,93 +154,67 @@ function parseRoleBlocks(sheet) {
  * Core PnL Data Parser API Implementation
  */
 function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
-    const sheet = new SheetWrapper(rawValues, rawFormulas);
-    let normativeHours = null;
+    try {
+        const sheet = new SheetWrapper(rawValues, rawFormulas);
+        let normativeHours = null;
 
-    if (includeFte) {
-        const normData = sheet.getValues(LAYOUT.NORM_HOURS_ROW, LAYOUT.NORM_HOURS_COL_START, 1, LAYOUT.MONTH_COL_COUNT);
-        if (normData && normData[0]) normativeHours = normData[0];
-    }
-
-    const parsedPositions = parseRoleBlocks(sheet).map((block) => {
-        const range = activeMonthRange(block.paid);
-        const dates = toStartEndDates(range, projectYear);
-        const orgMapping = DIRECTORY[block.position] || { department: 'Unknown', rm: '' };
-
-        const monthlyFinancials = {};
-        for (let m = 0; m < LAYOUT.MONTH_COL_COUNT; m++) {
-            monthlyFinancials[m + 1] = {
-                paid: Number(block.paid[m]) || 0,
-                worked: Number(block.worked[m]) || 0,
-                netProfit: Number(block.netProfit[m]) || 0
-            };
+        if (includeFte) {
+            const normData = sheet.getValues(LAYOUT.NORM_HOURS_ROW, LAYOUT.NORM_HOURS_COL_START, 1, LAYOUT.MONTH_COL_COUNT);
+            if (normData && normData[0]) normativeHours = normData[0];
         }
 
-        const positionRecord = {
-            position: block.position,
-            grade: block.grade,
-            department: orgMapping.department,
-            responsibleRM: orgMapping.rm,
-            salaryGross: block.salaryGross,
-            startDate: dates.startDate,
-            endDate: dates.endDate,
-            parserCell: `C${block.blockStartRow}`,
-            monthly: monthlyFinancials
-        };
+        const parsedPositions = parseRoleBlocks(sheet).map((block) => {
+            const range = activeMonthRange(block.paid);
+            const dates = toStartEndDates(range, projectYear);
+            const orgMapping = DIRECTORY[block.position] || { department: 'Unknown', rm: '' };
 
-        if (includeFte && normativeHours) {
-            positionRecord.fte = deriveFte(block.paid, normativeHours);
-        }
-
-        return positionRecord;
-    });
-            // --- ИСПРАВЛЕНИЕ: Перепаковываем массивы в объект по месяцам (1..12) ---
-            const monthlyObj = {};
-            for (let m = 0; m < MONTH_COL_COUNT; m++) {
-                monthlyObj[m + 1] = {
-                    paid: Number(b.paid[m]) || 0,
-                    worked: Number(b.worked[m]) || 0,
-                    netProfit: Number(b.netProfit[m]) || 0
+            const monthlyFinancials = {};
+            for (let m = 0; m < LAYOUT.MONTH_COL_COUNT; m++) {
+                monthlyFinancials[m + 1] = {
+                    paid: Number(block.paid[m]) || 0,
+                    worked: Number(block.worked[m]) || 0,
+                    netProfit: Number(block.netProfit[m]) || 0
                 };
             }
-            
-            const rec = {
-                position: b.position,
-                grade: b.grade,
-                department: mapping.department,
-                responsibleRM: mapping.rm,
-                salaryGross: b.salaryGross,
+
+            const positionRecord = {
+                position: block.position,
+                grade: block.grade,
+                department: orgMapping.department,
+                responsibleRM: orgMapping.rm,
+                salaryGross: block.salaryGross,
                 startDate: dates.startDate,
                 endDate: dates.endDate,
-                parserCell: `C${b.blockStartRow}`,
-                monthly: monthlyObj
+                parserCell: `C${block.blockStartRow}`,
+                monthly: monthlyFinancials
             };
-            
-            if (includeFte && norm) {
-                rec.fte = deriveFte(b.paid, norm);
+
+            if (includeFte && normativeHours) {
+                positionRecord.fte = deriveFte(block.paid, normativeHours);
             }
-            
-            return rec;
+
+            return positionRecord;
         });
 
         let projectMinStart = null;
         let projectMaxEnd = null;
 
-      parsedPositions.forEach(pos => {
-          if (pos.startDate && (!projectMinStart || pos.startDate < projectMinStart)) projectMinStart = pos.startDate;
-          if (pos.endDate && (!projectMaxEnd || pos.endDate > projectMaxEnd)) projectMaxEnd = pos.endDate;
-      });
-
-      return {
-          positions: parsedPositions,
-          projectDates: { startDate: projectMinStart, endDate: projectMaxEnd }
-      };
-    } catch(error){
-        LOG.error('Failed to parse P&L sheet data', {
-        payload: { projectYear, includeFte },
-        reason: error.message,
-        stack: error.stack
+        parsedPositions.forEach(pos => {
+            if (pos.startDate && (!projectMinStart || pos.startDate < projectMinStart)) projectMinStart = pos.startDate;
+            if (pos.endDate && (!projectMaxEnd || pos.endDate > projectMaxEnd)) projectMaxEnd = pos.endDate;
         });
+
+        return {
+            positions: parsedPositions,
+            projectDates: { startDate: projectMinStart, endDate: projectMaxEnd }
+        };
+    } catch (error) {
+        LOG.error('Failed to parse P&L sheet data', {
+            payload: { projectYear, includeFte },
+            reason: error.message,
+            stack: error.stack
+        });
+        return { positions: [], projectDates: { startDate: null, endDate: null } };
     }
 }
 
