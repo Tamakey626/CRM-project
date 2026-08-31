@@ -50,7 +50,6 @@ annotate HRService.SystemAdmins with {
         title: 'Employee / Email',
         Common.Text: employee.email,
         Common.TextArrangement: #TextOnly
-        // ValueList удален, так как он, скорее всего, уже есть в app/services.cds
     );
 };
 
