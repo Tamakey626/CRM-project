@@ -890,8 +890,10 @@ annotate service.Candidates with @(
             Label: 'Location'
         },
         {
-            Value: employee.profileLink,
-            Label: 'HRM Link'
+            $Type : 'UI.DataFieldWithUrl',
+            Value : 'Open in HRM System',
+            Url   : employee.profileLink,
+            Label : 'HRM Link'
         }
     ]}
 );
