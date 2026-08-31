@@ -112,10 +112,16 @@ services:
     env_file:
       - .env.grafana
     ports:
-      - "3000:3000"
-    restart: unless-stopped
+      - "127.0.0.1:3000:3000"      # убрать прямой доступ снаружи
     environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_USERS_ALLOW_ORG_CREATE=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      - GF_SERVER_SERVE_FROM_SUBPATH=true
+      - GF_SERVER_ROOT_URL=https://prod.outsource-staff-manager.inno.ws/grafana/
+    restart: unless-stopped
     volumes:
       - grafana-data:/var/lib/grafana
     networks:
