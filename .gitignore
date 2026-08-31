@@ -1,6 +1,8 @@
 # CAP staff-app-v2
 _out
 .env
+.env.dev
+.env.prod
 default-env.json
 node_modules/
 *.db

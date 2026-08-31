@@ -1,6 +1,10 @@
 const cds = require('@sap/cds');
 const jwt = require("jsonwebtoken");
 const jwksClient = require("jwks-rsa");
+const NodeCache = require("node-cache");
+
+// === 1. ИНИЦИАЛИЗАЦИЯ КЭША ===
+const authCache = new NodeCache({ stdTTL: 300 }); // Кэш живет 5 минут (300 секунд)
 
 // Подключаемся к Keycloak для проверки подписи
 const client = jwksClient({
@@ -15,7 +19,7 @@ function getKey(header, callback) {
     });
 }
 
-// === 1. СЛОВАРЬ МАППИНГА ===
+// === 2. СЛОВАРЬ МАППИНГА ===
 const ROLE_MAPPING = {
     'SYSTEM_ADMINISTRATOR': 'Admin',
     'CEO': 'Admin',
@@ -41,18 +45,12 @@ const ROLE_MAPPING = {
 module.exports = (req, res, next) => {
     const authHeader = req.headers.authorization;
 
-    // === 1. БЕЗ ТОКЕНА ===
-    if (!authHeader) {
-        req.user = new cds.User({ id: 'local-dev', roles: ['Admin', 'ProjectManager', 'ResourceManager'] });
-        return next();
-    }
-
-    // === 2. ТЕХНИЧЕСКИЕ ПОЛЬЗОВАТЕЛИ (TechBearer) ===
+    // === ТЕХНИЧЕСКИЕ ПОЛЬЗОВАТЕЛИ (TechBearer) ===
     if (authHeader.startsWith("TechBearer ")) {
         const token = authHeader.split(' ')[1];
         try {
             const decoded = jwt.verify(token, process.env.TECH_JWT_SECRET || 'local-secret-key-for-dev-only');
-            
+
             let roles = [];
             if (decoded.role === 'PM' && decoded.email === process.env.TECH_PM_USER) {
                 roles = ['ProjectManager', 'authenticated-user'];
@@ -62,7 +60,11 @@ module.exports = (req, res, next) => {
                 roles = ['Admin', 'ProjectManager', 'ResourceManager', 'authenticated-user'];
             } else {
                 // Запасной маппинг по умолчанию, если email не передан из .env
-                roles = decoded.role === 'PM' ? ['ProjectManager'] : decoded.role === 'Admin' ? ['Admin', 'ProjectManager', 'ResourceManager'] : ['ResourceManager'];
+                roles = decoded.role === 'PM'
+                    ? ['ProjectManager']
+                    : decoded.role === 'Admin'
+                        ? ['Admin', 'ProjectManager', 'ResourceManager']
+                        : ['ResourceManager'];
             }
 
             req.user = new cds.User({ id: decoded.email, roles: roles });
@@ -72,11 +74,31 @@ module.exports = (req, res, next) => {
         }
     }
 
-    // === 3. РЕАЛЬНЫЕ ПОЛЬЗОВАТЕЛИ (Bearer от Keycloak) ===
+    // === РЕАЛЬНЫЕ ПОЛЬЗОВАТЕЛИ (Bearer от Keycloak) ===
     if (authHeader.startsWith("Bearer ")) {
         const token = authHeader.split(' ')[1];
+        let quickEmail = null;
 
-        // Делаем коллбэк асинхронным (async), чтобы иметь возможность читать базу данных
+        // Быстро достаем email из payload без тяжелой верификации
+        try {
+            const decodedFast = jwt.decode(token);
+            if (decodedFast) {
+                quickEmail = decodedFast.email || decodedFast.preferred_username || null;
+            }
+        } catch (e) {
+            // Игнорируем ошибки декодирования на этапе быстрой проверки
+        }
+
+        // 3.1. ПРОВЕРКА КЭША ПО EMAIL (Fast Path)
+        if (quickEmail) {
+            const cachedUser = authCache.get(quickEmail);
+            if (cachedUser) {
+                req.user = new cds.User({ id: cachedUser.id, roles: cachedUser.roles });
+                return next();
+            }
+        }
+
+        // 3.2. ЕСЛИ В КЭШЕ НЕТ — ВЕРИФИЦИРУЕМ ТОКЕН И ИДЕМ В БАЗУ
         jwt.verify(token, getKey, {}, async (err, decoded) => {
             if (err) {
                 console.error("Keycloak token verification error:", err.message);
@@ -95,7 +117,7 @@ module.exports = (req, res, next) => {
             if (appRoles.has('PROJECT_MANAGER')) appRoles.add('ProjectManager');
             if (appRoles.has('RESOURCE_MANAGER')) appRoles.add('ResourceManager');
 
-            // === ИСПРАВЛЕНИЕ №1: Нормализация строки должности из Keycloak ===
+            // Нормализация строки должности из Keycloak
             const jobTitle = decoded.jobTitle || decoded.job_title || decoded.title || decoded.jobtitle;
             if (jobTitle) {
                 const normalizedTitle = jobTitle.toUpperCase().trim().replace(/\s+/g, '_');
@@ -104,27 +126,34 @@ module.exports = (req, res, next) => {
                 }
             }
 
-            // === ИСПРАВЛЕНИЕ №2: ФОЛБЕК НА ЛОКАЛЬНУЮ БАЗУ ДАННЫХ ===
-            // Проверяем, кем этот человек является в нашей таблице Employees и нет ли у него выданных доступов
+            // Фолбэк на локальную базу данных (Employees и PositionAccesses)
             try {
                 if (cds.db) {
+                    // Сначала находим сотрудника в БД по email
                     const dbUser = await cds.db.run(
                         SELECT.one.from('my.hrms.Employees').where({ email: userEmail })
                     );
 
                     if (dbUser) {
-                        // 1. Проверяем базовые флаги в карточке сотрудника
+                        // Проверяем, назначен ли он Админом через SystemAdmins
+                        const manualAdmin = await cds.db.run(
+                            SELECT.one.from('my.hrms.SystemAdmins').where({ employee_ID: dbUser.ID })
+                        );
+
+                        if (manualAdmin) {
+                            appRoles.add('Admin');
+                        }
+
+                        // Проверяем базовые флаги в карточке
                         if (dbUser.isProjectManager) appRoles.add('ProjectManager');
                         if (dbUser.isResourceManager) appRoles.add('ResourceManager');
 
-                        // 2. ДИНАМИЧЕСКАЯ ВЫДАЧА ПРАВ ПО ТАБЛИЦЕ ДОСТУПОВ
-                        // Если у него еще нет роли RM, проверим, не дали ли ему доступ к конкретным позициям
+                        // Проверяем динамические доступы RM
                         if (!appRoles.has('ResourceManager')) {
                             const delegatedAccess = await cds.db.run(
                                 SELECT.one.from('my.hrms.PositionAccesses').where({ employee_ID: dbUser.ID })
                             );
 
-                            // Если нашлась хоть одна запись - делаем его Ресурсным Менеджером
                             if (delegatedAccess) {
                                 appRoles.add('ResourceManager');
                             }
@@ -135,7 +164,7 @@ module.exports = (req, res, next) => {
                 console.error("Fallback DB role check error:", dbErr.message);
             }
 
-            // === ДИНАМИЧЕСКИЕ ПРАВА ИЗ .ENV ===
+            // Динамические права из .env
             let envHackUsers = {};
             try {
                 if (process.env.HACK_USERS) {
@@ -145,20 +174,20 @@ module.exports = (req, res, next) => {
                 console.error("Ошибка парсинга HACK_USERS из .env:", e.message);
             }
 
-            // Выдаем роли, если пользователь найден в JSON-строке
             if (envHackUsers[userEmail]) {
                 envHackUsers[userEmail].forEach(role => appRoles.add(role));
             }
 
             const finalRoles = Array.from(appRoles);
 
+            // 3.3. СОХРАНЕНИЕ В КЭШ
+            authCache.set(userEmail, { id: userEmail, roles: finalRoles });
+
             // Регистрация пользователя в CAP
             req.user = new cds.User({
                 id: userEmail,
                 roles: finalRoles
             });
-
-            console.log(`Authenticated user: ${userEmail}, Roles: ${finalRoles.join(', ')}`);
 
             next();
         });

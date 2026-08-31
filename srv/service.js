@@ -1,22 +1,25 @@
 const cds = require("@sap/cds");
-const { google } = require('googleapis');
 const { syncEmployees } = require("./hrm-sync");
-const { stack } = require("@sap/cds/lib/utils/cds-utils");
-const { parsePnLData } = require('./pnl-parser');
 const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
+const {
+  neutralizeFilter,
+  calculateDurationInMonths,
+  checkIsRMOnly,
+  checkAndRevertPositionStatus,
+  checkAndWithdrawCandidateFromOtherProjects
+} = require('./utils/cds-helpers');
+const { executeGoogleSync, fetchGoogleSheetData } = require('./utils/google-sheets');
+const { computeProjectAnalytics, autoUpdateProjectStatus } = require('./utils/project-calculators');
+const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
+
 
 const hrServiceHandler = (srv) => {
-  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
+  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
     srv.entities;
-
-  const checkIsRMOnly = (req) => {
-    if (!req || !req.user) return false;
-    return req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin");
-  };
 
   // Запуск фоновой синхронизации со справочниками HRM и других фоновых задач
   cds.once('served', async () => {
-    
+
     // ==========================================
     // 1. ТВОЙ СТАРЫЙ КОД (Синхронизация HRM)
     // ==========================================
@@ -34,37 +37,39 @@ const hrServiceHandler = (srv) => {
     // ==========================================
     // 2. НАШ НОВЫЙ КОД (Авто-закрытие проектов)
     // ==========================================
+
+  if (process.env.NODE_ENV !== 'test') {   // Запускать таймер только если это НЕ тестовая среда Jest
     setInterval(async () => {
-      try {
-        console.log('--- Checking for expired projects ---');
-        const tx = cds.tx();
-        // Получаем сегодняшнюю дату в формате YYYY-MM-DD
-        const today = new Date().toISOString().split('T')[0];
-        
-        // Ищем проекты со статусом Active, у которых endDate наступил вчера или раньше
-        const expiredProjects = await tx.run(
-          SELECT.from('my.hrms.Projects')
-            .where({ status: 'Active', endDate: { '<': today } })
-        );
+        try {
+          console.log('--- Checking for expired projects ---');
+          const tx = cds.tx();
+          // Получаем сегодняшнюю дату в формате YYYY-MM-DD
+          const today = new Date().toISOString().split('T')[0];
 
-        if (expiredProjects.length > 0) {
-          const ids = expiredProjects.map(p => p.ID);
-          await tx.run(
-            UPDATE('my.hrms.Projects')
-              .set({ status: 'Finished' })
-              .where({ ID: { 'in': ids } })
+          // Ищем проекты со статусом Active, у которых endDate наступил вчера или раньше
+          const expiredProjects = await tx.run(
+            SELECT.from('my.hrms.Projects')
+              .where({ status: 'Active', endDate: { '<': today } })
           );
-          console.log(`[Auto-Finish] Successfully moved ${expiredProjects.length} projects to Finished status.`);
-          
-          // Обновляем фронтенд по вебсокету
-          if (global.io) global.io.emit('data_updated');
-        }
-        await tx.commit();
-      } catch (err) {
-        console.error('Error in auto-finish cron job:', err);
-      }
-    }, 24 * 60 * 60 * 1000); // Таймер сработает через 24 часа после старта и будет крутиться каждый день
 
+          if (expiredProjects.length > 0) {
+            const ids = expiredProjects.map(p => p.ID);
+            await tx.run(
+              UPDATE('my.hrms.Projects')
+                .set({ status: 'Finished' })
+                .where({ ID: { 'in': ids } })
+            );
+            console.log(`[Auto-Finish] Successfully moved ${expiredProjects.length} projects to Finished status.`);
+
+            // Обновляем фронтенд по вебсокету
+            if (global.io) global.io.emit('data_updated');
+          }
+          await tx.commit();
+        } catch (err) {
+          console.error('Error in auto-finish cron job:', err);
+        }
+      }, 24 * 60 * 60 * 1000); // Таймер сработает через 24 часа после старта и будет крутиться каждый день
+    }
   });
 
   // ==========================================
@@ -73,7 +78,7 @@ const hrServiceHandler = (srv) => {
     // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
 srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}']) and positionStatus != 'Draft'`);
+      req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}'] or departmentConfig.rmEmail = '${req.user.id}' or exists departmentConfig.stakeholders[email = '${req.user.id}']) and positionStatus != 'Draft'`);
     }
     if (req.query && req.query.SELECT && req.query.SELECT.where) {
       neutralizeFilter(req.query.SELECT.where, 'status');
@@ -86,27 +91,6 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
       return req.error(403, "Forbidden.");
     }
   });
-
-
-  // Generic function to neutralize any cross-tab filter
-  function neutralizeFilter(where, fieldName) {
-    if (!Array.isArray(where)) return;
-    
-    for (let i = 0; i < where.length; i++) {
-      let token = where[i];
-      
-      if (token && token.xpr) {
-        neutralizeFilter(token.xpr, fieldName);
-      } 
-      else if (token && token.ref && token.ref[0] === fieldName) {
-        where[i] = { val: 1 };                   
-        if (where[i+1]) where[i+1] = '=';        
-        if (where[i+2]) where[i+2] = { val: 1 }; 
-        
-        i += 2; 
-      }
-    }
-  }
 
 srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     if (req.query && req.query.SELECT && req.query.SELECT.where) {
@@ -395,96 +379,23 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       }
     }
   });
+
   srv.on("getUserInfo", async (req) => {
     const isRM = checkIsRMOnly(req);
-    return { isRM: isRM, canCreate: !isRM };
+    const isAdmin = req.user.is("Admin");
+    return { 
+        isRM: isRM, 
+        canCreate: !isRM, 
+        isAdmin: isAdmin
+    };
   });
 
   // ==========================================
   // РАСЧЕТЫ ДЛЯ ПРОЕКТОВ (Только чтение, OData-строки)
   // ==========================================
   srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
-    const isRMOnly = checkIsRMOnly(req);
     const projects = Array.isArray(data) ? data : [data];
-    for (const project of projects) {
-      project.isRM = isRMOnly;
-      project.editControl = isRMOnly ? 1 : 3;
-      project.usedBudget = 0;
-      project.totalPaid = 0;
-      project.totalWorked = 0;
-      project.totalNetProfit = 0;
-      project.profitCoefficient = 0.00;
-
-      if (isRMOnly) {
-        project.isSyncEnabled = false;
-        project.isStartProjectEnabled = false;
-      }
-    }
-    const projectIds = projects.map(p => p.ID).filter(Boolean);
-    if (projectIds.length === 0) return;
-
-    const projectsMissingDuration = projects.filter(p => p.duration === undefined && !(p.startDate && p.endDate));
-    if (projectsMissingDuration.length > 0) {
-      const missingIds = projectsMissingDuration.map(p => p.ID);
-      const dbProjs = await SELECT.from(Projects).where({ ID: { in: missingIds } }).columns('ID', 'startDate', 'endDate', 'duration');
-      const dbProjsMap = new Map(dbProjs.map(p => [p.ID, p]));
-      for (const p of projectsMissingDuration) {
-        const dbP = dbProjsMap.get(p.ID);
-        if (dbP) {
-          p.duration = dbP.duration || calculateDurationInMonths(dbP.startDate, dbP.endDate);
-        }
-      }
-    }
-
-    const allPositions = await SELECT.from(Positions)
-      .where({ project_ID: { in: projectIds } })
-      .columns("ID", "project_ID");
-
-    const positionIds = allPositions.map(p => p.ID);
-
-    if (positionIds.length > 0) {
-      const allFinance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: { in: positionIds } });
-      const approvedCandidates = await SELECT.from(Candidates).where({ position_ID: { in: positionIds }, status: "Approved" }).columns("position_ID", "cost");
-
-      const positionsByProject = Object.groupBy(allPositions, p => p.project_ID);
-      const financeByPosition = Object.groupBy(allFinance, f => f.position_ID);
-      const candidatesByPosition = Object.groupBy(approvedCandidates, c => c.position_ID);
-
-      for (const project of projects) {
-        if (!project.ID) continue;
-
-        let calcUsedBudget = 0;
-        let calcTotalPaid = 0;
-        let calcTotalWorked = 0;
-        let calcTotalNetProfit = 0;
-
-        const projPositions = positionsByProject[project.ID] || [];
-
-        for (const pos of projPositions) {
-          const posFinance = financeByPosition[pos.ID] || [];
-          calcTotalPaid += posFinance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
-          calcTotalWorked += posFinance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
-          calcTotalNetProfit += posFinance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
-
-          let currentDuration = project.duration || (project.startDate && project.endDate ? calculateDurationInMonths(project.startDate, project.endDate) : 0);
-
-          if (currentDuration > 0) {
-            const posCandidates = candidatesByPosition[pos.ID] || [];
-            calcUsedBudget += posCandidates.reduce((sum, cand) => sum + (Number(cand.cost || 0) * currentDuration), 0);
-          }
-        }
-
-        project.usedBudget = parseFloat(calcUsedBudget.toFixed(2));
-        project.totalPaid = parseFloat(calcTotalPaid.toFixed(2));
-        project.totalWorked = parseFloat(calcTotalWorked.toFixed(2));
-        project.totalNetProfit = parseFloat(calcTotalNetProfit.toFixed(2));
-        if (calcTotalWorked > 0) {
-          project.profitCoefficient = parseFloat((calcTotalNetProfit / calcTotalWorked).toFixed(2));
-        } else {
-          project.profitCoefficient = 0.00;
-        }
-      }
-    }
+    await computeProjectAnalytics(projects, req);
   });
 
   srv.after("READ", ["Candidates", "Candidates.drafts"], async (data, req) => {
@@ -496,102 +407,37 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
   });
 
-  async function autoUpdateProjectStatus(projectId, req) {
-    const { Projects, Positions, Candidates } = cds.entities('my.hrms');
-    const tx = cds.tx(req);
+  // ==========================================
+  // ВАЛИДАЦИЯ АДМИНИСТРАТОРОВ (ЗАЩИТА ОТ ДУБЛИКАТОВ)
+  // ==========================================
+  srv.before("SAVE", "SystemAdmins", async (req) => {
+    const { employee_ID, ID } = req.data;
+    if (!employee_ID) return;
 
-    const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
-    if (!project) return;
+    const { SystemAdmins: SystemAdminsDB, Employees } = cds.entities('my.hrms');
 
-    const allPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
-    const relevantPositions = allPositions.filter(p => p.status !== 'Cancelled');
-
-    // Проверка на тотальный Draft (или пустоту)
-    const allDrafts = relevantPositions.length > 0 && relevantPositions.every(p => p.status === 'Draft');
-    if (relevantPositions.length === 0 || allDrafts) {
-      if (project.status !== 'Draft') {
-        await tx.run(UPDATE(Projects).set({ status: 'Draft' }).where({ ID: projectId }));
-      }
-      return;
+    // 1. Проверяем, не является ли он уже администратором в самой таблице Employees
+    const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
+    if (emp && emp.isAdmin) {
+      return req.error(
+        400,
+        "Этот сотрудник уже обладает правами администратора по умолчанию (из HRM).",
+        "in/employee_ID"
+      );
     }
 
-    // Собираем кандидатов для активных позиций
-    const activePositions = relevantPositions.filter(p => p.status !== 'Draft');
-    const posIds = activePositions.map(p => p.ID);
-    
-    let approvedPosIds = new Set();
-    if (posIds.length > 0) {
-        const approvedCandidates = await tx.run(
-          SELECT.from(Candidates)
-            .columns('position_ID')
-            .where({ position_ID: { in: posIds }, status: 'Approved' })
-        );
-        approvedPosIds = new Set(approvedCandidates.map(c => c.position_ID));
-    }
+    // 2. Проверяем дубликаты в реестре SystemAdmins
+    const existing = await SELECT.one.from(SystemAdminsDB).where({
+      employee_ID: employee_ID,
+      ID: { '!=': ID }
+    });
 
-    let hasOpen = false;
-    let hasFilled = false;
-
-    // Считаем флаги ТОЛЬКО по не-Draft позициям
-    for (const pos of activePositions) {
-      let effectiveStatus = pos.status;
-      if (approvedPosIds.has(pos.ID)) {
-        effectiveStatus = 'Filled';
-      }
-
-      if (effectiveStatus === 'Open' || effectiveStatus === 'In review') {
-        hasOpen = true;
-      } else if (effectiveStatus === 'Filled') {
-        hasFilled = true;
-      }
-    }
-
-    let newStatus = project.status;
-
-    // Логика приоритетов (Draft уже отсеяли выше)
-    if (hasOpen) {
-      newStatus = 'OpenStaffing';
-    } else if (hasFilled) {
-      // Если все открытые закрыты, смотрим: стартовал ли проект ранее?
-      newStatus = project.isStarted ? 'Active' : 'ClosedStaffing';
-    }
-
-    // Если статус изменился и это не Finished (Finished меняется только кнопкой или временем)
-    if (project.status !== newStatus && project.status !== 'Finished') {
-      await tx.run(UPDATE(Projects).set({ status: newStatus }).where({ ID: projectId }));
-    }
-  }
-
-  async function checkAndRevertPositionStatus(positionId, tx) {
-    const { Candidates, Positions } = cds.entities('my.hrms');
-    const cands = await tx.run(
-      SELECT.from(Candidates).where({ position_ID: positionId })
-    );
-    
-    const hasApproved = cands.some(c => c.status === "Approved");
-    const hasProposed = cands.some(c => c.status === "Proposed");
-
-    let targetStatus = "Open";
-    if (hasApproved) targetStatus = "Filled";
-    else if (hasProposed) targetStatus = "In review";
-
-    const pos = await tx.run(SELECT.one.from(Positions).columns('status').where({ ID: positionId }));
-    
-    // Меняем статус, только если позиция не Draft
-    if (pos && pos.status !== 'Draft' && pos.status !== targetStatus) {
-      await tx.run(UPDATE(Positions).set({ status: targetStatus }).where({ ID: positionId }));
-    }
-  }
-
-  // Auto-updates project status to OpenStaffing/Draft when a position is hard-deleted
-  srv.before("DELETE", "Positions", async (req) => {
-    const pos = await SELECT.one.from(Positions).where({ ID: req.data.ID });
-    if (pos) req.context._deletedProjectId = pos.project_ID;
-  });
-
-  srv.after("DELETE", "Positions", async (data, req) => {
-    if (req.context._deletedProjectId) {
-      await autoUpdateProjectStatus(req.context._deletedProjectId, req);
+    if (existing) {
+      return req.error(
+        400,
+        "Этот сотрудник уже добавлен в список администраторов.",
+        "in/employee_ID"
+      );
     }
   });
 
@@ -836,10 +682,13 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         }).where({ ID: projectId }));
       }
 
+      const allPosDepts = await tx.run(SELECT.from('my.hrms.PositionDepartments'));
       const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
       const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
 
       for (const parsed of positionsToImport) {
+        const posDept = allPosDepts.find(pd => (pd.positionTitle || '').toLowerCase() === (parsed.position || '').toLowerCase());
+        const deptId = posDept ? posDept.defaultDepartment_ID : null;
         let dbPos = dbPositions.find(p => p.parserCell === parsed.parserCell);
         if (!dbPos) {
           dbPos = dbPositions.find(p => (p.title || '').toLowerCase() === parsed.position.toLowerCase());
@@ -850,6 +699,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
           posId = dbPos.ID;
           await tx.run(UPDATE(Positions).set({
             title: parsed.position,
+            departmentConfig_ID: deptId,
             grade: parsed.grade || dbPos.grade,
             responsible: parsed.responsibleRM || dbPos.responsible,
             parserCell: parsed.parserCell,
@@ -863,6 +713,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
             ID: posId,
             project_ID: projectId,
             title: parsed.position,
+            departmentConfig_ID: deptId,
             grade: parsed.grade,
             location: "any",
             responsible: parsed.responsibleRM || "",
@@ -1063,46 +914,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 // ==========================================
   // AUTO-WITHDRAW CANDIDATE FROM OTHER PROJECTS
   // ==========================================
-  
-  // Helper function to process candidate withdrawal across other projects
-  async function checkAndWithdrawCandidateFromOtherProjects(candId, req) {
-    const tx = cds.tx(req);
-    const { Candidates, Positions } = cds.entities('my.hrms');
-
-    // 1. Fetch the candidate
-    const approvedCand = await tx.run(SELECT.one.from(Candidates).where({ ID: candId }));
-    if (!approvedCand || !approvedCand.employee_ID || !approvedCand.position_ID) return;
-
-    // 2. Fetch position to get current project_ID
-    const approvedPos = await tx.run(SELECT.one.from(Positions).where({ ID: approvedCand.position_ID }));
-    if (!approvedPos || !approvedPos.project_ID) return;
-
-    // 3. Find all 'Proposed' records for the same employee
-    const otherProposedCands = await tx.run(
-      SELECT.from(Candidates).where({ 
-        employee_ID: approvedCand.employee_ID, 
-        status: 'Proposed' 
-      })
-    );
-
-    // 4. Update status to Withdrawn if it belongs to a DIFFERENT project
-    for (const cand of otherProposedCands) {
-      if (cand.ID === candId) continue;
-
-      const pos = await tx.run(SELECT.one.from(Positions).where({ ID: cand.position_ID }));
-      if (pos && pos.project_ID !== approvedPos.project_ID) {
-        await tx.run(
-          UPDATE(Candidates)
-            .set({ 
-              status: 'Withdrawn', 
-              rejectReason: 'Hired on another project' 
-            })
-            .where({ ID: cand.ID })
-        );
-      }
-    }
-  }
-
   // Hook 1: Triggers on direct UPDATE
   srv.after("UPDATE", "Candidates", async (data, req) => {
     if (data.status === 'Approved') {
@@ -1327,7 +1138,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         global.io.emit('data_updated');
       });
     }
-    
     return;
 });
 
@@ -1364,12 +1174,16 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         netProfit: 0.0,
       });
     }
+    const posDept = await SELECT.one.from('my.hrms.PositionDepartments').where({ positionTitle: title });
+    const deptId = posDept ? posDept.defaultDepartment_ID : null;
+    const posId = cds.utils.uuid(); // <-- СОХРАНЯЕМ СГЕНЕРИРОВАННЫЙ ID
 
     await INSERT.into(Positions).entries({
-      ID: cds.utils.uuid(),
+      ID: posId, // <-- Используем переменную
       IsActiveEntity: isActive,
       project: { ID: proj.ID },
       title: title,
+      departmentConfig_ID: deptId,
       tasks: tasks,
       requirements: requirements,
       notes: notes,
@@ -1422,28 +1236,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     await DELETE.from(Candidates).where({ ID: candidateId });
 
     if (posId) {
-      await checkAndRevertPositionStatus(posId, cds.tx(req));
-
-      const pos = await SELECT.one.from(Positions).where({ ID: posId });
-      if (pos && pos.project_ID) {
-        await autoUpdateProjectStatus(pos.project_ID, req);
-      }
-    }
-
-    req.info("Candidate removed from the position.");
-  });
-
-  srv.on("removeCandidate", [Candidates, Candidates.drafts], async (req) => {
-    const candidateId = req.params[req.params.length - 1].ID;
-
-    const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
-    if (!candidate) return req.error(404, "Candidate not found.");
-
-    const posId = candidate.position_ID;
-
-    await DELETE.from(Candidates).where({ ID: candidateId });
-
-    if (posId) {
       const pos = await SELECT.one.from(Positions).where({ ID: posId });
       if (pos && pos.project_ID) {
         await autoUpdateProjectStatus(pos.project_ID, req);
@@ -1457,368 +1249,17 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const rowId = req.params[req.params.length - 1].ID;
     const { paid, worked, netProfit } = req.data;
 
-    const safePaid = parseFloat(paid) || 0;
-    const safeWorked = parseFloat(worked) || 0;
-    const safeNetProfit = parseFloat(netProfit) || 0;
-
-    // 1. Сохраняем введенные данные
     await UPDATE(PositionMonthlyFinance)
-      .set({
-        paid: safePaid,
-        worked: safeWorked,
-        netProfit: safeNetProfit
-      })
+      .set({ paid: parseFloat(paid) || 0, worked: parseFloat(worked) || 0, netProfit: parseFloat(netProfit) || 0 })
       .where({ ID: rowId });
 
     const updatedRow = await SELECT.one.from(PositionMonthlyFinance).where({ ID: rowId });
 
-    // Убрано условие > 0, чтобы пересчет запускался всегда (включая обнуление)
-    if (updatedRow && updatedRow.position_ID) {
-      const pos = await SELECT.one.from(Positions).where({ ID: updatedRow.position_ID });
-      
-      if (pos) {
-        // 2. Вытягиваем все финансовые записи для текущей позиции
-        const allFinances = await SELECT.from(PositionMonthlyFinance).where({ position_ID: pos.ID });
-        
-        let minMonthStr = null;
-        let maxMonthStr = null;
-
-        // 3. Ищем реальные границы (минимум и максимум) среди ненулевых месяцев
-        for (const fin of allFinances) {
-          if (parseFloat(fin.paid) > 0 || parseFloat(fin.worked) > 0 || parseFloat(fin.netProfit) > 0) {
-            if (!minMonthStr || fin.month < minMonthStr) minMonthStr = fin.month;
-            if (!maxMonthStr || fin.month > maxMonthStr) maxMonthStr = fin.month;
-          }
-        }
-
-        let newPosStart = null;
-        let newPosEnd = null;
-
-        // Формируем новые даты позиции, если есть хотя бы один заполненный месяц
-        if (minMonthStr && maxMonthStr) {
-          newPosStart = `${minMonthStr}-01`;
-          const [maxYear, maxMonth] = maxMonthStr.split('-');
-          const lastDayNum = new Date(maxYear, maxMonth, 0).getDate();
-          newPosEnd = `${maxMonthStr}-${String(lastDayNum).padStart(2, '0')}`;
-        }
-
-        // Обновляем даты позиции (даже если они стали null при полном стирании)
-        await UPDATE(Positions).set({ startDate: newPosStart, endDate: newPosEnd }).where({ ID: pos.ID });
-        
-        // 4. Глобальный пересчет дат проекта
-        if (pos.project_ID) {
-          const proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
-          
-          if (proj) {
-            // Вытягиваем ВСЕ позиции этого проекта
-            const allProjectPositions = await SELECT.from(Positions).where({ project_ID: pos.project_ID });
-            
-            let newProjStart = null;
-            let newProjEnd = null;
-
-            // Находим новые экстремумы на уровне всего проекта
-            for (const p of allProjectPositions) {
-              if (p.startDate) {
-                if (!newProjStart || new Date(p.startDate) < new Date(newProjStart)) newProjStart = p.startDate;
-              }
-              if (p.endDate) {
-                if (!newProjEnd || new Date(p.endDate) > new Date(newProjEnd)) newProjEnd = p.endDate;
-              }
-            }
-
-            // Обновляем проект, пересчитывая его длительность
-            if (newProjStart && newProjEnd) {
-              const newDuration = calculateDurationInMonths(newProjStart, newProjEnd);
-              await UPDATE(Projects).set({ 
-                startDate: newProjStart, 
-                endDate: newProjEnd, 
-                duration: newDuration 
-              }).where({ ID: proj.ID });
-            }
-          }
-        }
-      }
-    }
+    await performQuickFinanceRecalculation(updatedRow, req);
 
     req.info("Finance record updated successfully!");
     return updatedRow;
   });
-}
-
-function calculateDurationInMonths(startStr, endStr) {
-  const start = new Date(startStr);
-  const end = new Date(endStr);
-  let months = (end.getFullYear() - start.getFullYear()) * 12;
-  months -= start.getMonth();
-  months += end.getMonth();
-  if (end.getDate() >= start.getDate()) {
-    months += 1;
-  }
-  return months <= 0 ? 1 : months;
-}
-
-// ==========================================
-// ОСНОВНАЯ ФУНКЦИЯ СИНХРОНИЗАЦИИ P&L (PULL-МОДЕЛЬ)
-// ==========================================
-async function executeGoogleSync(projectId, req = null) {
-  const { Projects, Positions, PositionMonthlyFinance } = cds.entities('my.hrms');
-
-  // ИЗМЕНЕНИЕ 1: Умное управление транзакциями.
-  // Если есть req (вызов из Fiori), берем его транзакцию. Иначе - создаем новую (Webhook).
-  const tx = req ? cds.tx(req) : cds.db.tx();
-
-  try {
-    const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
-    if (!project || !project.googleSheetLink) {
-      if (!req) await tx.rollback();
-      return;
-    }
-
-    let parsedUrl;
-    try {
-      parsedUrl = new URL(project.googleSheetLink);
-    } catch (e) {
-      throw new Error("Invalid URL format. Please check the Google Sheet URL field.");
-    }
-
-    const match = parsedUrl.pathname.match(/\/d\/([a-zA-Z0-9-_]+)/);
-    if (!match) {
-      if (!req) await tx.rollback();
-      throw new Error("Could not find spreadsheet ID in the URL.");
-    }
-    const spreadsheetId = match[1];
-
-    let targetGid = null;
-    const searchGid = parsedUrl.searchParams.get('gid');
-    const hashMatch = parsedUrl.hash.match(/gid=([0-9]+)/);
-
-    if (hashMatch) {
-      targetGid = parseInt(hashMatch[1], 10);
-    } else if (searchGid) {
-      targetGid = parseInt(searchGid, 10);
-    }
-
-    if (!process.env.GOOGLE_CREDENTIALS) {
-      throw new Error("Environment variable GOOGLE_CREDENTIALS is not set. Check your .env file.");
-    }
-
-    let auth;
-    try {
-      const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS);
-      auth = new google.auth.GoogleAuth({
-        credentials,
-        scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-      });
-    } catch (err) {
-      throw new Error("Failed to parse GOOGLE_CREDENTIALS. Ensure the variable contains valid JSON (single-line).");
-    }
-
-    const sheets = google.sheets({ version: 'v4', auth });
-
-    let sheetTitle = 'Economics [Staff]';
-    if (targetGid !== null) {
-      try {
-        const meta = await sheets.spreadsheets.get({ spreadsheetId });
-        const targetSheet = (meta.data.sheets || []).find(
-          s => s.properties && s.properties.sheetId === targetGid
-        );
-        if (targetSheet && targetSheet.properties.title) {
-          sheetTitle = targetSheet.properties.title;
-        }
-      } catch (metaErr) {
-        console.warn(`[Sync] Could not fetch sheet metadata for gid ${targetGid}, using default '${sheetTitle}'`);
-      }
-    }
-
-    const rangeParam = `'${sheetTitle}'!A1:AZ`;
-    let valuesResp, formulasResp;
-    try {
-      valuesResp = await sheets.spreadsheets.values.get({
-        spreadsheetId,
-        range: rangeParam,
-        valueRenderOption: 'UNFORMATTED_VALUE'
-      });
-      formulasResp = await sheets.spreadsheets.values.get({
-        spreadsheetId,
-        range: rangeParam,
-        valueRenderOption: 'FORMULA'
-      });
-    } catch (apiError) {
-      if (apiError.code === 403) throw new Error(`No access to the spreadsheet. Ensure you granted read (Viewer) access to the service account.`);
-      if (apiError.code === 404) throw new Error(`Spreadsheet or sheet '${sheetTitle}' not found.`);
-      throw new Error(`Google Sheets API error: ${apiError.message}`);
-    }
-
-    const rawValues = valuesResp.data.values || [];
-    const rawFormulas = formulasResp.data.values || [];
-
-    if (rawValues.length === 0) {
-      if (!req) await tx.commit();
-      return;
-    }
-
-    const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
-
-    const { positions: positionsData, projectDates } = parsePnLData(rawValues, rawFormulas, currentYear);
-
-    if (projectDates && projectDates.startDate && projectDates.endDate) {
-      const calcDuration = calculateDurationInMonths(projectDates.startDate, projectDates.endDate);
-      await tx.run(UPDATE(Projects).set({
-        startDate: projectDates.startDate,
-        endDate: projectDates.endDate,
-        duration: calcDuration
-      }).where({ ID: projectId }));
-    }
-
-    const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
-
-    for (const parsed of positionsData) {
-      // Ищем существующую позицию по ячейке или по названию
-      let dbPos = dbPositions.find(p => p.parserCell === parsed.parserCell);
-      if (!dbPos) {
-        dbPos = dbPositions.find(p => (p.title || '').toLowerCase() === parsed.position.toLowerCase());
-      }
-
-      let posId;
-      if (dbPos) {
-        posId = dbPos.ID;
-        await tx.run(UPDATE(Positions).set({
-          title: parsed.position || dbPos.title,
-          grade: parsed.grade || dbPos.grade,
-          responsible: parsed.responsibleRM || dbPos.responsible,
-          parserCell: parsed.parserCell,
-          plannedCost: parsed.salaryGross || 0,
-          startDate: parsed.startDate || dbPos.startDate,
-          endDate: parsed.endDate || dbPos.endDate
-        }).where({ ID: posId }));
-      } else {
-        posId = cds.utils.uuid();
-        await tx.run(INSERT.into(Positions).entries({
-          ID: posId,
-          project_ID: projectId,
-          title: parsed.position,
-          grade: parsed.grade,
-          responsible: parsed.responsibleRM || "",
-          parserCell: parsed.parserCell,
-          plannedCost: parsed.salaryGross || 0,
-          startDate: parsed.startDate,
-          endDate: parsed.endDate,
-          status: 'Draft',
-          IsActiveEntity: true
-        }));
-      }
-
-      // Обновляем финансы по месяцам
-      for (const [monthNum, metrics] of Object.entries(parsed.monthly)) {
-        const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
-        const existingFin = await tx.run(SELECT.one.from(PositionMonthlyFinance).where({ position_ID: posId, month: monthStr }));
-
-        if (existingFin) {
-          await tx.run(UPDATE(PositionMonthlyFinance).set({
-            paid: metrics.paid,
-            worked: metrics.worked,
-            netProfit: metrics.netProfit
-          }).where({ ID: existingFin.ID }));
-        } else {
-          await tx.run(INSERT.into(PositionMonthlyFinance).entries({
-            ID: cds.utils.uuid(),
-            position_ID: posId,
-            month: monthStr,
-            paid: metrics.paid,
-            worked: metrics.worked,
-            netProfit: metrics.netProfit,
-            IsActiveEntity: true
-          }));
-        }
-      }
-    }
-
-    // ИЗМЕНЕНИЕ 2: Коммитим только "свою" транзакцию (от Webhook). 
-    // Транзакция от Fiori закоммитится сама в конце запроса.
-    if (!req) {
-      await tx.commit();
-      if (global.io) {
-        global.io.emit('data_updated');
-      }
-    } else {
-      req.on('succeeded', () => {
-        if (global.io) global.io.emit('data_updated');
-      });
-    }
-
-  } catch (err) {
-    if (!req) {
-      await tx.rollback();
-    }
-    throw err;
-  }
-}
-
-// ==========================================
-// ВСПОМОГАТЕЛЬНАЯ ФУНКЦИЯ ДЛЯ ЧТЕНИЯ И ПАРСИНГА GOOGLE SHEETS
-// ==========================================
-async function fetchGoogleSheetData(project, tx) {
-  let parsedUrl;
-  try {
-    parsedUrl = new URL(project.googleSheetLink);
-  } catch (e) {
-    throw new Error("Invalid URL format. Please check the Google Sheet URL field.");
-  }
-
-  const match = parsedUrl.pathname.match(/\/d\/([a-zA-Z0-9-_]+)/);
-  if (!match) throw new Error("Could not find spreadsheet ID in the URL.");
-  const spreadsheetId = match[1];
-
-  let targetGid = null;
-  const searchGid = parsedUrl.searchParams.get('gid');
-  const hashMatch = parsedUrl.hash.match(/gid=([0-9]+)/);
-  if (hashMatch) {
-    targetGid = parseInt(hashMatch[1], 10);
-  } else if (searchGid) {
-    targetGid = parseInt(searchGid, 10);
-  }
-
-  if (!process.env.GOOGLE_CREDENTIALS) {
-    throw new Error("Environment variable GOOGLE_CREDENTIALS is not set.");
-  }
-
-  const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS);
-  const auth = new google.auth.GoogleAuth({
-    credentials,
-    scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-  });
-  const sheets = google.sheets({ version: 'v4', auth });
-
-  let sheetTitle = 'Economics [Staff]';
-  if (targetGid !== null) {
-    try {
-      const meta = await sheets.spreadsheets.get({ spreadsheetId });
-      const targetSheet = (meta.data.sheets || []).find(
-        s => s.properties && s.properties.sheetId === targetGid
-      );
-      if (targetSheet && targetSheet.properties.title) {
-        sheetTitle = targetSheet.properties.title;
-      }
-    } catch (metaErr) {
-      console.warn(`[Sync] Could not fetch sheet metadata for gid ${targetGid}, using default '${sheetTitle}'`);
-    }
-  }
-
-  const rangeParam = `'${sheetTitle}'!A1:AZ`;
-  const valuesResp = await sheets.spreadsheets.values.get({
-    spreadsheetId, range: rangeParam, valueRenderOption: 'UNFORMATTED_VALUE'
-  });
-  const formulasResp = await sheets.spreadsheets.values.get({
-    spreadsheetId, range: rangeParam, valueRenderOption: 'FORMULA'
-  });
-
-  const rawValues = valuesResp.data.values || [];
-  const rawFormulas = formulasResp.data.values || [];
-
-  if (rawValues.length === 0) return null;
-
-  const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
-  return parsePnLData(rawValues, rawFormulas, currentYear); // Возвращает { positions, projectDates }
 }
 
 hrServiceHandler.executeGoogleSync = executeGoogleSync;

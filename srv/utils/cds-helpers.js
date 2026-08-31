@@ -1,0 +1,86 @@
+const cds = require("@sap/cds");
+
+function neutralizeFilter(where, fieldName) {
+  if (!Array.isArray(where)) return;
+  for (let i = 0; i < where.length; i++) {
+    let token = where[i];
+    if (token && token.xpr) {
+      neutralizeFilter(token.xpr, fieldName);
+    } else if (token && token.ref && token.ref[0] === fieldName) {
+      where[i] = { val: 1 };
+      if (where[i+1]) where[i+1] = '=';
+      if (where[i+2]) where[i+2] = { val: 1 };
+      i += 2;
+    }
+  }
+}
+
+function calculateDurationInMonths(startStr, endStr) {
+  const start = new Date(startStr);
+  const end = new Date(endStr);
+  let months = (end.getFullYear() - start.getFullYear()) * 12;
+  months -= start.getMonth();
+  months += end.getMonth();
+  if (end.getDate() >= start.getDate()) {
+    months += 1;
+  }
+  return months <= 0 ? 1 : months;
+}
+
+const checkIsRMOnly = (req) => {
+  if (!req || !req.user) return false;
+  return req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin");
+};
+
+async function checkAndRevertPositionStatus(positionId, tx) {
+  const { Candidates, Positions } = cds.entities('my.hrms');
+  const cands = await tx.run(SELECT.from(Candidates).where({ position_ID: positionId }));
+  
+  const hasApproved = cands.some(c => c.status === "Approved");
+  const hasProposed = cands.some(c => c.status === "Proposed");
+
+  let targetStatus = "Open";
+  if (hasApproved) targetStatus = "Filled";
+  else if (hasProposed) targetStatus = "In review";
+
+  const pos = await tx.run(SELECT.one.from(Positions).columns('status').where({ ID: positionId }));
+  
+  if (pos && pos.status !== 'Draft' && pos.status !== targetStatus) {
+    await tx.run(UPDATE(Positions).set({ status: targetStatus }).where({ ID: positionId }));
+  }
+}
+
+async function checkAndWithdrawCandidateFromOtherProjects(candId, req) {
+  const tx = cds.tx(req);
+  const { Candidates, Positions } = cds.entities('my.hrms');
+
+  const approvedCand = await tx.run(SELECT.one.from(Candidates).where({ ID: candId }));
+  if (!approvedCand || !approvedCand.employee_ID || !approvedCand.position_ID) return;
+
+  const approvedPos = await tx.run(SELECT.one.from(Positions).where({ ID: approvedCand.position_ID }));
+  if (!approvedPos || !approvedPos.project_ID) return;
+
+  const otherProposedCands = await tx.run(
+    SELECT.from(Candidates).where({ employee_ID: approvedCand.employee_ID, status: 'Proposed' })
+  );
+
+  for (const cand of otherProposedCands) {
+    if (cand.ID === candId) continue;
+    const pos = await tx.run(SELECT.one.from(Positions).where({ ID: cand.position_ID }));
+    if (pos && pos.project_ID !== approvedPos.project_ID) {
+      await tx.run(
+        UPDATE(Candidates)
+          .set({ status: 'Withdrawn', rejectReason: 'Hired on another project' })
+          .where({ ID: cand.ID })
+      );
+    }
+  }
+}
+
+module.exports = {
+  neutralizeFilter,
+  calculateDurationInMonths,
+  checkIsRMOnly,
+  checkAndRevertPositionStatus,
+  checkAndWithdrawCandidateFromOtherProjects
+};
