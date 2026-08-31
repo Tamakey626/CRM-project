@@ -8,7 +8,7 @@ sap.ui.define([
 
     console.log("[ProjectObjectPageExt] *** MODULE LOADED ***");
 
-    var CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js";
+    var CHART_JS_URL = sap.ui.require.toUrl("projectmanager/libs/chart.umd.min.js");
     var PROJECT_CANVAS_ID_1 = "projectFinanceChartCanvas";
     var PROJECT_CANVAS_ID_2 = "projectFinanceNetChartCanvas";
 
@@ -423,7 +423,7 @@ sap.ui.define([
                 window.define = undefined;
 
                 var oScript = document.createElement("script");
-                oScript.src = "https://cdn.socket.io/4.7.2/socket.io.min.js";
+                oScript.src = sap.ui.require.toUrl("projectmanager/libs/socket.io.min.js");
 
                 oScript.onload = function () {
                     window.define = fnOriginalDefine;

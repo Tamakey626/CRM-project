@@ -1,13 +1,14 @@
 networks:
   osm-net:
     driver: bridge
-
+    
 volumes:
   pgdata-dev:
   pgdata-prod:
   grafana-data:
-
+  
 services:
+
   db-dev:
     image: postgres:15-alpine
     container_name: outsource-staff-manager-dev-db
@@ -25,7 +26,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-
+      
   app-dev:
     build: .
     container_name: outsource-staff-manager-dev-app
@@ -48,7 +49,7 @@ services:
       npm run start"
     networks:
       - osm-net
-
+      
   db-prod:
     image: postgres:15-alpine
     container_name: outsource-staff-manager-prod-db
@@ -64,7 +65,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-
+      
   app-prod:
     build: .
     container_name: outsource-staff-manager-prod-app
@@ -104,7 +105,7 @@ services:
       - app-prod
     networks:
       - osm-net
-  
+
   grafana:
     image: grafana/grafana:latest
     container_name: outsource-staff-manager-grafana

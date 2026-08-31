@@ -36,7 +36,12 @@ cds.on('bootstrap', app => {
             return res.json({ token });
         }
 
-        LOG_AUTH.warn('Technical login failed', { userId: username, reason: 'Invalid credentials' })
+        if (username === process.env.TECH_ADMIN_USER && password === process.env.TECH_ADMIN_PASSWORD) {
+            const token = jwt.sign({ email: username, role: 'Admin'}, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'Admin' } })
+            return res.json({ token });
+        }
+
         res.status(401).json({ error: 'Invalid username or password' });
     });
 
@@ -221,6 +226,10 @@ jQuery.sap.registerPreloadedModules({
 },
   "preview/manifest.json":'${JSON.stringify(MANIFEST)}'
 }});`
+
+    app.get('/api/config', (req, res) => {
+        res.json({ appUrl: process.env.APP_URL || 'http://localhost:4004' });
+    });
 
     // Intercept BEFORE cds-fiori registers its router (which happens in 'served' event)
     app.get('/\\$fiori-preview/HRService/Projects/app/Component-preload.js', (req, res) => {

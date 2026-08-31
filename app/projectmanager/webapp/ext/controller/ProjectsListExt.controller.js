@@ -18,27 +18,25 @@ sap.ui.define([
                         oBtn._bClearSelectionAttached = true;
                         
                         oBtn.attachPress(function () {
-                            // Wait 2 seconds for backend to finish
+                            // Очищаем выбор сразу после отработки экшена на бэкенде
                             setTimeout(function () {
                                 var aTables = oView.findAggregatedObjects(true, function(c) {
                                     return c && c.isA && c.isA("sap.ui.mdc.Table");
                                 });
                                 
-                                // Clear selection on all tables found in the List Report tabs
                                 aTables.forEach(function(oTable) {
                                     oTable.clearSelection();
                                 });
-                            }, 2000); 
+                            }, 600); // Оптимизировано с 2000мс до 600мс
                         });
                     }
                 });
+
                 var oUserModel = oView.getModel("userInfo");
                 var oPositionFilter = oView.byId("fe::FilterBar::Projects::FilterField::positionStatus");
-                oPositionFilter.setVisible(false);
+                if (oPositionFilter) oPositionFilter.setVisible(false);
 
-                if (!oUserModel) {
-                    return;
-                }
+                if (!oUserModel) return;
 
                 var fnApplyPermissions = function () {
                     var canCreate = oUserModel.getProperty("/canCreate");
@@ -70,6 +68,7 @@ sap.ui.define([
                         }
                     });
                 }
+
                 var aTabBars = oView.findAggregatedObjects(true, function (oControl) {
                     return oControl.isA("sap.m.IconTabBar");
                 });
@@ -80,25 +79,12 @@ sap.ui.define([
                         oTabBar._bSelectAttached = true;
                         oTabBar.attachSelect(function (oEvent) {
                             var sSelectedKey = oEvent.getParameter("key");
-                            
-
-                            // Replace with your exact app ID and ListReport view ID
                             var oProjectFilter = oView.byId("fe::FilterBar::Projects::FilterField::status");
-                            var oPositionFilter = oView.byId("fe::FilterBar::Projects::FilterField::positionStatus");
-                            if (oProjectFilter && oPositionFilter) {
-                                // Now you have the UI5 object!
-                                oProjectFilter.setVisible(false);
-                                oPositionFilter.setVisible(false);
-                            }
+                            var oPosFilter = oView.byId("fe::FilterBar::Projects::FilterField::positionStatus");
 
-                            console.log("Tab switched to:", sSelectedKey);
-
-                            if (sSelectedKey.includes("ProjectsTab") ) {
-                                oProjectFilter.setVisible(true);
-                                oPositionFilter.setVisible(false);
-                            } else if (sSelectedKey.includes("OpenPositionsTab")) {
-                                oProjectFilter.setVisible(false);
-                                oPositionFilter.setVisible(true);
+                            if (oProjectFilter && oPosFilter) {
+                                oProjectFilter.setVisible(sSelectedKey.includes("ProjectsTab"));
+                                oPosFilter.setVisible(sSelectedKey.includes("OpenPositionsTab"));
                             }
                         });
                     }

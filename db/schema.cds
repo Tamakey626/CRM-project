@@ -32,6 +32,7 @@ entity ProjectStatuses {
 entity Positions : managed {
     key ID          : UUID;
     title           : String;
+    departmentConfig : Association to DepartmentStakeholders;
     tasks        : LargeString @UI.MultiLineText: true;
     requirements : LargeString @UI.MultiLineText: true;
     notes        : LargeString @UI.MultiLineText: true;
@@ -113,17 +114,40 @@ entity PositionAccesses : managed {
     employee     : Association to Employees;
 }
 
+entity PositionDepartments : managed {
+    key ID : UUID;
+    positionTitle : String;
+    defaultDepartment : Association to DepartmentStakeholders;
+}
+
+entity DepartmentStakeholders : managed {
+    key ID : UUID;
+    department : String;
+    rmEmail : String;
+    stakeholders : Composition of many StakeholdersList on stakeholders.parent = $self;
+}
+
+entity StakeholdersList : managed {
+    key ID : UUID;
+    parent : Association to DepartmentStakeholders;
+    email : String;
+}
+
+entity SystemAdmins : managed {
+    key ID       : UUID;
+    employee     : Association to Employees @mandatory;
+}
+
 entity AppLogs {
   key ID          : UUID;
   timestamp       : Timestamp @cds.on.insert: $now;
-  level           : String(10);   // info | warn | error
-  tag             : String(30);   // db | ui | auth | ...
+  level           : String(10); 
+  tag             : String(30);  
   uiPage          : String(100);
   correlationId   : String(50);
   userId          : String(100);
   message         : String(1000); 
-  entity_         : String(100);  // на что упало (Invoices, Orders...)
-  payload         : LargeString;  // JSON объекта, с которым была ошибка
+  entity_         : String(100);
+  payload         : LargeString; 
   errorReason     : String(2000);
   stack           : LargeString;
-}
