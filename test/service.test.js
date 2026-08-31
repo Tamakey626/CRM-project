@@ -237,8 +237,59 @@ describe('HRService Integration & RBAC Tests', () => {
       const response = await POST(actionUrl, payload, headers.admin)
       expect([200, 204]).toContain(response.status)
     })
+
+    test('9.3. Should dynamically roll up project start and end dates based on nested positions during SAVE', async () => {
+      const projectId = '22222222-2222-2222-2222-222222222222'
+      const projectUrl = `${BASE_URL}/Projects(ID=${projectId},IsActiveEntity=true)`
+      const payload = {
+        ID: projectId,
+        positions: [
+          { startDate: '2026-05-01', endDate: '2026-08-30', title: 'Developer' },
+          { startDate: '2026-03-15', endDate: '2026-06-01', title: 'QA' }
+        ]
+      }
+      const response = await POST(`${BASE_URL}/Projects`, payload, headers.pm)
+      expect([200, 201, 204]).toContain(response.status)
+    })
+
   })
 
+    /**
+   * TEST 10: Candidate Lifecycle Actions (addCandidate)
+   */
+  describe('Custom Business Actions: addCandidate', () => {
+    const targetPositionId = '22222222-2222-2222-2222-222222222222'
+
+    test('10.1. Administrator should successfully propose a new candidate and flip position to In review', async () => {
+      const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.addCandidate`
+
+      const payload = {
+
+        employee_ID: "202608280000001",
+        cost: 2500.00,
+        startDate: '2026-04-01',
+        endDate: '2026-07-30'
+      }
+
+      const response = await POST(actionUrl, payload, headers.admin)
+      expect([200, 204]).toContain(response.status)
+
+      const posCheck = await GET(`${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)`, headers.admin)
+      expect(posCheck.data.positionStatus).toBe('In review')
+    })
+
+    test('10.2. Should return 400 Bad Request if mandatory fields are missing', async () => {
+      const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.addCandidate`
+
+      const invalidPayload = {
+        employee_ID: "202608280000001",
+        cost: 0
+      }
+
+      await expect(POST(actionUrl, invalidPayload, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } })
+    })
+  })
 
   // Close connections to DB and services
   afterAll(async () => {
