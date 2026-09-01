@@ -103,7 +103,6 @@ services:
     depends_on:
       - app-dev
       - app-prod
-      - grafana
     networks:
       - osm-net
 
@@ -113,7 +112,7 @@ services:
     env_file:
       - .env.grafana
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3000:3000" 
     environment:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
@@ -121,7 +120,7 @@ services:
       - GF_USERS_ALLOW_ORG_CREATE=false
       - GF_AUTH_ANONYMOUS_ENABLED=false
       - GF_SERVER_SERVE_FROM_SUBPATH=true
-      - GF_SERVER_ROOT_URL=https://%(domain)s/grafana/
+      - GF_SERVER_ROOT_URL=https://prod.outsource-staff-manager.inno.ws/grafana/
     restart: unless-stopped
     volumes:
       - grafana-data:/var/lib/grafana
