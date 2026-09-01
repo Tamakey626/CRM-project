@@ -26,7 +26,7 @@
     "@sap/xssec": "^4"
   },
   "scripts": {
-    "start": "cds deploy && cds-serve"
+    "start": "cds-serve"
   },
   "cds": {
     "fiori": {
