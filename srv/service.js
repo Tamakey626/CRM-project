@@ -12,6 +12,7 @@ const { executeGoogleSync, fetchGoogleSheetData } = require('./utils/google-shee
 const { computeProjectAnalytics, autoUpdateProjectStatus, rollupProjectDates } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
+const { computePositionsRuntimeExtensions } = require('./utils/position-calculators');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
@@ -277,84 +278,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.after("READ", ["Positions", "Positions.drafts"], async (data, req) => {
-    const isRMOnly = checkIsRMOnly(req);
-    const positions = Array.isArray(data) ? data : [data];
-    const posIds = positions.map(p => p.ID).filter(Boolean);
-
-    if (posIds.length > 0) {
-      // 1. Читаем финансы
-      const allFinance = await SELECT.from(PositionMonthlyFinance)
-        .where({ position_ID: { in: posIds } });
-      const financeByPosition = Object.groupBy(allFinance, f => f.position_ID);
-
-      // 2. УМНАЯ ПРОВЕРКА КАНДИДАТОВ И СТАТУСОВ
-      const CandEntity = req.target.name === "HRService.Positions.drafts" ? Candidates.drafts : Candidates;
-      const allCandidates = await SELECT.from(CandEntity)
-        .columns('position_ID', 'status')
-        .where({ position_ID: { in: posIds } });
-      const candsByPos = Object.groupBy(allCandidates, c => c.position_ID);
-
-      // Reading positionStatus from the service entity projection
-      const PosEntity = req.target.name === "HRService.Positions.drafts" ? Positions.drafts : Positions;
-      const dbPositions = await SELECT.from(PosEntity)
-        .columns('ID', 'positionStatus')
-        .where({ ID: { in: posIds } });
-      const statusMap = new Map(dbPositions.map(p => [p.ID, p.positionStatus]));
-
-      for (const pos of positions) {
-        if (!pos.ID) continue;
-        pos.isRM = isRMOnly;
-        pos.editControl = isRMOnly ? 1 : 3;
-        // Достаем всех кандидатов текущей позиции
-        const posCandidates = candsByPos[pos.ID] || [];
-        const isOccupied = posCandidates.some(c => c.status === 'Approved');
-
-        const hasProposed = posCandidates.some(c => c.status === 'Proposed');
-        // Получаем 100% точный статус прямо из базы данных (на случай если Fiori его не запросил)
-        const realStatus = statusMap.get(pos.ID) || 'Draft';
-
-        if (isOccupied) {
-            pos.positionStatus = 'Filled';
-            pos.criticality = 3;
-            pos.isActionEnabled = false;
-        } else if (hasProposed) {
-            // Если есть предложенные кандидаты, статус In review
-            pos.positionStatus = realStatus === 'Draft' ? 'Draft' : 'In review';
-            pos.isActionEnabled = (pos.positionStatus === 'Open' || pos.positionStatus === 'In review' || pos.positionStatus === 'Draft');
-        } else {
-            // Теперь мы опираемся на реальный статус из БД, а не на урезанный как фронтенда
-            pos.positionStatus = realStatus === 'Draft' ? 'Draft' : 'Open';
-
-            // Добавлять кандидатов можно ТОЛЬКО в открытые позиции
-            pos.isActionEnabled = (pos.positionStatus === 'Open' || pos.positionStatus === 'Draft');
-        }
-
-        // 3. Считаем финансы
-        const finance = financeByPosition[pos.ID] || [];
-        const calcPaid = finance.reduce((s, r) => s + (Number(r.paid) || 0), 0);
-        const calcWorked = finance.reduce((s, r) => s + (Number(r.worked) || 0), 0);
-        const calcNetProfit = finance.reduce((s, r) => s + (Number(r.netProfit) || 0), 0);
-        pos.totalPaid = parseFloat(calcPaid.toFixed(2));
-        pos.totalWorked = parseFloat(calcWorked.toFixed(2));
-        pos.totalNetProfit = parseFloat(calcNetProfit.toFixed(2));
-
-        if (realStatus === 'Cancelled') {
-            pos.positionStatus = 'Cancelled';
-            pos.criticality = 0; // Серый цвет
-            pos.isActionEnabled = false;
-            pos.isDeletable = false;
-            pos.isCancelPositionEnabled = false;
-        } else {
-            if (realStatus === 'Draft' || (realStatus === 'Open' && posCandidates.length === 0)) {
-                pos.isDeletable = true;          // Можно удалять крестиком
-                pos.isCancelPositionEnabled = false; // Кнопка Cancel скрыта
-            } else {
-                pos.isDeletable = false;         // Крестик скрыт!
-                pos.isCancelPositionEnabled = true;  // Показываем кнопку Cancel
-            }
-        }
-      }
-    }
+    await computePositionsRuntimeExtensions(data, req);
   });
 
   srv.on("getUserInfo", async (req) => {
