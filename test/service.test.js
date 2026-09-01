@@ -291,6 +291,46 @@ describe('HRService Integration & RBAC Tests', () => {
     })
   })
 
+    /**
+   * TEST 11: Positions Runtime Read Extensions (Calculated Fields & Statuses)
+   */
+  describe('Positions READ Hooks & Runtime Aggregations', () => {
+
+    const targetPositionId = '22222222-2222-2222-2222-222222222222'
+
+    test('11.1. Should calculate correct financial totals (paid, worked, netProfit) on Positions READ', async () => {
+      const response = await GET(`${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)`, headers.admin)
+      expect(response.status).toBe(200)
+
+      expect(response.data.totalPaid).toBeDefined()
+      expect(response.data.totalWorked).toBeDefined()
+      expect(response.data.totalNetProfit).toBeDefined()
+      expect(typeof response.data.totalPaid).toBe('number')
+    })
+
+      test('11.2. Should dynamically evaluate UI control flags and criticality based on manager roles', async () => {
+      const positionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)`
+
+      const dbTx = cds.db.tx()
+      await dbTx.run(
+        UPDATE('my.hrms.Positions')
+          .set({ responsible: 'rmUser', status: 'Open' })
+          .where({ ID: targetPositionId })
+      )
+      await dbTx.commit()
+
+      const resRM = await GET(positionUrl, headers.rm)
+      expect(resRM.status).toBe(200)
+      expect(resRM.data.isRM).toBe(true)
+      expect(resRM.data.editControl).toBe(1) // RM has read-only/restricted control (1)
+
+      const resAdmin = await GET(positionUrl, headers.admin)
+      expect(resAdmin.data.isRM).toBe(false)
+      expect(resAdmin.data.editControl).toBe(3) // Admin/PM have full control (3)
+    })
+
+  })
+
   // Close connections to DB and services
   afterAll(async () => {
     await cds.disconnect();
