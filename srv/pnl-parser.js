@@ -1,4 +1,7 @@
 const { DIRECTORY, LAYOUT } = require('./utils/constants');
+const { getLogger } = require('./logger');
+
+const LOG = getLogger('pnl-parser');
 
 /**
  * SheetWrapper - Simulates standard Google Apps Script 1-based index table APIs
@@ -40,6 +43,7 @@ class SheetWrapper {
  */
 const extractSalaryFromFormula = (formula) => {
     if (!formula) return "";
+    // 2. ИСПРАВЛЕНО: поиск чисел после *
     const re = /\*\s*(\d+(?:\.\d+)?)/g;
     let match, max = null;
     while ((match = re.exec(formula)) !== null) {
@@ -63,7 +67,6 @@ const deriveSalaryFromBlock = (salaryFormulas, worked, paid) => {
         return null;
     };
 
-    // Lookup chain sequence: Active Worked Hours -> Active Paid Hours -> Absolute Structural Fallback
     const activeRate = findFirstActiveRate(worked) || findFirstActiveRate(paid);
     if (activeRate) return activeRate;
 
@@ -114,8 +117,8 @@ const deriveFte = (paidMetrics, normativeHours) => {
         if (paid > 0 && norm > 0) maxFte = Math.max(maxFte, paid / norm);
     }
     if (maxFte <= 0) return "";
-    const roundedFte = Math.round(maxFte * 10) / 10;
-    return roundedFte < 0.1 ? 0.1 : roundedFte;
+    const r = Math.round(maxFte * 10) / 10;
+    return r < 0.1 ? 0.1 : r;
 };
 
 /**
@@ -130,19 +133,23 @@ function parseRoleBlocks(sheet) {
         const startRow = LAYOUT.BLOCK_START_ROW + i * LAYOUT.BLOCK_STRIDE;
         if (startRow > lastRow) break;
 
-        const position = String(sheet.getValues(startRow, 2, 1, 1)[0][0] || "").trim();
-        if (!position) break; // Terminate reading loop upon hitting an empty row block baseline
+        // ИСПРАВЛЕНО: Безопасное чтение значений через опциональную цепочку ?
+        const posRows = sheet.getValues(startRow, 2, 1, 1);
+        const position = String(posRows?.[0]?.[0] || "").trim();
+        if (!position) break;
 
-        const grade = String(sheet.getValues(startRow, 1, 1, 1)[0][0] || "").trim();
+        const gradeRows = sheet.getValues(startRow, 1, 1, 1);
+        const grade = String(gradeRows?.[0]?.[0] || "").trim();
+        
         const dataMatrix = sheet.getValues(startRow, 2, LAYOUT.BLOCK_STRIDE, 14);
-
         const extractMonthlyTimeline = (offset) => dataMatrix[offset].slice(2, 2 + LAYOUT.MONTH_COL_COUNT);
 
         const paid = extractMonthlyTimeline(LAYOUT.OFFSET_PAID);
         const worked = extractMonthlyTimeline(LAYOUT.OFFSET_WORKED);
         const netProfit = extractMonthlyTimeline(LAYOUT.OFFSET_NET_PROFIT);
 
-        const salaryFormulas = sheet.getFormulas(startRow + LAYOUT.OFFSET_SALARY, LAYOUT.MONTH_COL_START, 1, LAYOUT.MONTH_COL_COUNT)[0];
+        const formulaRows = sheet.getFormulas(startRow + LAYOUT.OFFSET_SALARY, LAYOUT.MONTH_COL_START, 1, LAYOUT.MONTH_COL_COUNT);
+        const salaryFormulas = formulaRows?.[0] || [];
         const salaryGross = deriveSalaryFromBlock(salaryFormulas, worked, paid);
 
         blocks.push({ position, grade, salaryGross, netProfit, paid, worked, blockStartRow: startRow });
@@ -154,59 +161,73 @@ function parseRoleBlocks(sheet) {
  * Core PnL Data Parser API Implementation
  */
 function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
-    const sheet = new SheetWrapper(rawValues, rawFormulas);
-    let normativeHours = null;
+    try {
+        const sheet = new SheetWrapper(rawValues, rawFormulas);
+        let normativeHours = null;
 
-    if (includeFte) {
-        const normData = sheet.getValues(LAYOUT.NORM_HOURS_ROW, LAYOUT.NORM_HOURS_COL_START, 1, LAYOUT.MONTH_COL_COUNT);
-        if (normData && normData[0]) normativeHours = normData[0];
-    }
+        if (includeFte) {
+            const normData = sheet.getValues(LAYOUT.NORM_HOURS_ROW, LAYOUT.NORM_HOURS_COL_START, 1, LAYOUT.MONTH_COL_COUNT);
+            if (normData && normData[0]) normativeHours = normData[0];
+        }
 
-    const parsedPositions = parseRoleBlocks(sheet).map((block) => {
-        const range = activeMonthRange(block.paid);
-        const dates = toStartEndDates(range, projectYear);
-        const orgMapping = DIRECTORY[block.position] || { department: 'Unknown', rm: '' };
+        const parsedPositions = parseRoleBlocks(sheet).map((block) => {
+            const range = activeMonthRange(block.paid);
+            const dates = toStartEndDates(range, projectYear);
+            const orgMapping = DIRECTORY[block.position] || { department: 'Unknown', rm: '' };
 
-        const monthlyFinancials = {};
-        for (let m = 0; m < LAYOUT.MONTH_COL_COUNT; m++) {
-            monthlyFinancials[m + 1] = {
-                paid: Number(block.paid[m]) || 0,
-                worked: Number(block.worked[m]) || 0,
-                netProfit: Number(block.netProfit[m]) || 0
+            if (!DIRECTORY[block.position]) {
+                LOG.warn('Position not found in DIRECTORY mapping, using "Unknown"', {
+                    payload: { position: block.position, blockStartRow: block.blockStartRow }
+                });
+            }
+
+            const monthlyFinancials = {};
+            for (let m = 0; m < LAYOUT.MONTH_COL_COUNT; m++) {
+                monthlyFinancials[m + 1] = {
+                    paid: Number(block.paid[m]) || 0,
+                    worked: Number(block.worked[m]) || 0,
+                    netProfit: Number(block.netProfit[m]) || 0
+                };
+            }
+
+            const positionRecord = {
+                position: block.position,
+                grade: block.grade,
+                department: orgMapping.department,
+                responsibleRM: orgMapping.rm,
+                salaryGross: block.salaryGross,
+                startDate: dates.startDate,
+                endDate: dates.endDate,
+                parserCell: `C${block.blockStartRow}`,
+                monthly: monthlyFinancials
             };
-        }
 
-        const positionRecord = {
-            position: block.position,
-            grade: block.grade,
-            department: orgMapping.department,
-            responsibleRM: orgMapping.rm,
-            salaryGross: block.salaryGross,
-            startDate: dates.startDate,
-            endDate: dates.endDate,
-            parserCell: `C${block.blockStartRow}`,
-            monthly: monthlyFinancials
+            if (includeFte && normativeHours) {
+                positionRecord.fte = deriveFte(block.paid, normativeHours);
+            }
+
+            return positionRecord;
+        });
+
+        let projectMinStart = null;
+        let projectMaxEnd = null;
+
+        parsedPositions.forEach(pos => {
+            if (pos.startDate && (!projectMinStart || pos.startDate < projectMinStart)) projectMinStart = pos.startDate;
+            if (pos.endDate && (!projectMaxEnd || pos.endDate > projectMaxEnd)) projectMaxEnd = pos.endDate;
+        });
+
+        return {
+            positions: parsedPositions,
+            projectDates: { startDate: projectMinStart, endDate: projectMaxEnd }
         };
-
-        if (includeFte && normativeHours) {
-            positionRecord.fte = deriveFte(block.paid, normativeHours);
-        }
-
-        return positionRecord;
-    });
-
-    let projectMinStart = null;
-    let projectMaxEnd = null;
-
-    parsedPositions.forEach(pos => {
-        if (pos.startDate && (!projectMinStart || pos.startDate < projectMinStart)) projectMinStart = pos.startDate;
-        if (pos.endDate && (!projectMaxEnd || pos.endDate > projectMaxEnd)) projectMaxEnd = pos.endDate;
-    });
-
-    return {
-        positions: parsedPositions,
-        projectDates: { startDate: projectMinStart, endDate: projectMaxEnd }
-    };
+    } catch (error) {
+        LOG.error('Failed to parse P&L sheet data', {
+            payload: { projectYear, includeFte },
+            reason: error.message,
+            stack: error.stack
+        });
+    }
 }
 
 module.exports = {
