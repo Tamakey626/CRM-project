@@ -1,5 +1,8 @@
 const cds = require("@sap/cds");
 const { syncEmployees } = require("./hrm-sync");
+const { stack } = require("@sap/cds/lib/utils/cds-utils");
+const { parsePnLData } = require('./pnl-parser');
+const { getLogger } = require('./logger')
 const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
 const {
   neutralizeFilter,
@@ -18,36 +21,46 @@ const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
     srv.entities;
 
+  // ловит ошибки ЛЮБОГО CRUD во всех entity этого сервиса автоматически
+  const LOG_DB = getLogger('db')
+  srv.on('error', (err, req) => {
+    LOG_DB.error(err.message, {
+      entity: req.target?.name,
+      operation: req.event,
+      payload: req.data,
+      reason: err.message,
+      stack: err.stack,
+      userId: req.user?.id,
+    });
+  });
+
   // Запуск фоновой синхронизации со справочниками HRM и других фоновых задач
   cds.once('served', async () => {
+    const LOG_SYNC = getLogger('hrm-sync');
+    const LOG_CRON = getLogger('cron')
 
-    // ==========================================
-    // 1. ТВОЙ СТАРЫЙ КОД (Синхронизация HRM)
-    // ==========================================
     if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HRM_SYNC === 'true') {
-      console.log('--- Starting HRM Sync... ---');
+      LOG_SYNC.info('Starting HRM sync');
       try {
         await syncEmployees();
+        LOG_SYNC.info('HRM sync completed successfully');
       } catch (err) {
-        console.error('Initial background sync failed:', err);
+        LOG_SYNC.error('HRM sync failed', { reason: err.message, stack: err.stack });
       }
     } else {
-      console.log('--- Local Dev Mode: Skipping heavy HRM Sync. Using mock Employees from CSV ---');
+      LOG_SYNC.info('Local dev mode: skipping HRM sync, using mock CSV data');
     }
 
     // ==========================================
-    // 2. НАШ НОВЫЙ КОД (Авто-закрытие проектов)
+    // Авто-закрытие проектов
     // ==========================================
-
-  if (process.env.NODE_ENV !== 'test') {   // Запускать таймер только если это НЕ тестовая среда Jest
-    setInterval(async () => {
+    if (process.env.NODE_ENV !== 'test') {   // Запускать таймер только если это НЕ тестовая среда Jest
+      setInterval(async () => {
         try {
-          console.log('--- Checking for expired projects ---');
+          LOG_CRON.info('Checking for expired projects');
           const tx = cds.tx();
-          // Получаем сегодняшнюю дату в формате YYYY-MM-DD
           const today = new Date().toISOString().split('T')[0];
 
-          // Ищем проекты со статусом Active, у которых endDate наступил вчера или раньше
           const expiredProjects = await tx.run(
             SELECT.from('my.hrms.Projects')
               .where({ status: 'Active', endDate: { '<': today } })
@@ -60,14 +73,16 @@ const hrServiceHandler = (srv) => {
                 .set({ status: 'Finished' })
                 .where({ ID: { 'in': ids } })
             );
-            console.log(`[Auto-Finish] Successfully moved ${expiredProjects.length} projects to Finished status.`);
+            // это важное бизнес-событие — стоит видеть в Grafana, что проекты закрылись сами
+            LOG_CRON.info(`Auto-finished ${expiredProjects.length} expired projects`, {
+              payload: { projectIds: ids }
+            });
 
-            // Обновляем фронтенд по вебсокету
             if (global.io) global.io.emit('data_updated');
           }
           await tx.commit();
         } catch (err) {
-          console.error('Error in auto-finish cron job:', err);
+          LOG_CRON.error('Auto-finish cron job failed', { reason: err.message, stack: err.stack });
         }
       }, 24 * 60 * 60 * 1000); // Таймер сработает через 24 часа после старта и будет крутиться каждый день
     }
@@ -84,6 +99,17 @@ srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
     if (req.query && req.query.SELECT && req.query.SELECT.where) {
       neutralizeFilter(req.query.SELECT.where, 'status');
     }
+  });
+
+  srv.before("DELETE", ["Positions", "Positions.drafts"], (req) => {
+      if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+        getLogger('auth').warn('Delete blocked: insufficient permissions', {
+          userId: req.user.id,
+          entity: 'Positions',
+          payload: { attemptedId: req.data?.ID }
+        });
+        return req.error(403, "Forbidden.");
+      }
   });
 
   // 2. Мгновенная блокировка удаления в UI (Draft режим)

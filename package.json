@@ -61,6 +61,9 @@
           "url": "https://hrm.innowise.com"
         }
       }
+    },
+    "log": {
+        "impl": "./srv/logger"
     }
   },
   "jest": {

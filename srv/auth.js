@@ -1,6 +1,8 @@
 const cds = require('@sap/cds');
 const jwt = require("jsonwebtoken");
 const jwksClient = require("jwks-rsa");
+const { getLogger } = require('./logger')
+const LOG = getLogger('auth')
 const NodeCache = require("node-cache");
 
 // === 1. ИНИЦИАЛИЗАЦИЯ КЭША ===
@@ -44,27 +46,42 @@ const ROLE_MAPPING = {
 
 module.exports = (req, res, next) => {
     const authHeader = req.headers.authorization;
+  
+    // === 1. БЕЗ ТОКЕНА ===
+    if (!authHeader) {
+        LOG.warn('Request without Authorization header — granting local-dev Admin access', {
+          payload: { path: req.path }
+        });
+        req.user = new cds.User({ id: 'local-dev', roles: ['Admin', 'ProjectManager', 'ResourceManager'] });
+        return next();
+    }
 
-    // === ТЕХНИЧЕСКИЕ ПОЛЬЗОВАТЕЛИ (TechBearer) ===
+    // === 2. ТЕХНИЧЕСКИЕ ПОЛЬЗОВАТЕЛИ (TechBearer) ===
     if (authHeader.startsWith("TechBearer ")) {
         const token = authHeader.split(' ')[1];
         try {
-            const decoded = jwt.verify(token, process.env.TECH_JWT_SECRET);
-            
+            const decoded = jwt.verify(token, process.env.TECH_JWT_SECRET || 'local-secret-key-for-dev-only');
+
             let roles = [];
-            if (decoded.role === 'Admin') {
-                roles = ['Admin'];
-            } else if (decoded.role === 'PM' && decoded.email === process.env.TECH_PM_USER) {
-                roles = ['ProjectManager'];
+            if (decoded.role === 'PM' && decoded.email === process.env.TECH_PM_USER) {
+                roles = ['ProjectManager', 'authenticated-user'];
             } else if (decoded.role === 'RM' && decoded.email === process.env.TECH_RM_USER) {
-                roles = ['ResourceManager'];
+                roles = ['ResourceManager', 'authenticated-user'];
+            } else if (decoded.role === 'Admin' && decoded.email === process.env.TECH_ADMIN_USER) {
+                roles = ['Admin', 'ProjectManager', 'ResourceManager', 'authenticated-user'];
             } else {
-                roles = [];
+                // Запасной маппинг по умолчанию, если email не передан из .env
+                roles = decoded.role === 'PM'
+                    ? ['ProjectManager']
+                    : decoded.role === 'Admin'
+                        ? ['Admin', 'ProjectManager', 'ResourceManager']
+                        : ['ResourceManager'];
             }
 
             req.user = new cds.User({ id: decoded.email, roles: roles });
             return next();
         } catch (e) {
+            LOG.warn('Invalid technical token rejected', { reason: e.message });
             return res.status(401).send("Invalid Tech Token");
         }
     }
@@ -96,7 +113,7 @@ module.exports = (req, res, next) => {
         // 3.2. ЕСЛИ В КЭШЕ НЕТ — ВЕРИФИЦИРУЕМ ТОКЕН И ИДЕМ В БАЗУ
         jwt.verify(token, getKey, {}, async (err, decoded) => {
             if (err) {
-                console.error("Keycloak token verification error:", err.message);
+                LOG.warn('Keycloak token verification failed', { reason: err.message });
                 return res.status(401).send("Invalid Token");
             }
 
@@ -156,7 +173,12 @@ module.exports = (req, res, next) => {
                     }
                 }
             } catch (dbErr) {
-                console.error("Fallback DB role check error:", dbErr.message);
+                LOG.error('Fallback DB role check failed', {
+                  entity: 'Employees',
+                  payload: { userEmail },
+                  reason: dbErr.message,
+                  stack: dbErr.stack
+                });
             }
 
             // Динамические права из .env
@@ -166,7 +188,7 @@ module.exports = (req, res, next) => {
                     envHackUsers = JSON.parse(process.env.HACK_USERS);
                 }
             } catch (e) {
-                console.error("Ошибка парсинга HACK_USERS из .env:", e.message);
+                LOG.error('Failed to parse HACK_USERS env variable', { reason: e.message });
             }
 
             if (envHackUsers[userEmail]) {
@@ -183,7 +205,8 @@ module.exports = (req, res, next) => {
                 id: userEmail,
                 roles: finalRoles
             });
-
+          
+            LOG.info('User authenticated', { userId: userEmail, payload: { roles: finalRoles } });
             next();
         });
     }

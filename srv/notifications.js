@@ -1,4 +1,8 @@
 const nodemailer = require('nodemailer');
+const cds = require('@sap/cds');
+const { getLogger } = require('./logger')
+
+const LOG = getLogger('notifications')
 
 // Настраиваем почтовый транспорт (данные будем брать из .env)
 const transporter = nodemailer.createTransport({
@@ -14,7 +18,9 @@ const transporter = nodemailer.createTransport({
 async function sendGroupedEmailNotification(rmEmail, positions, project) {
     // Защита: если настройки почты не заданы, просто пишем в консоль
     if (!process.env.SMTP_USER) {
-        console.log(`[Email Mock] SMTP не настроен. Письмо для ${rmEmail} отложено.`);
+        LOG.warn('SMTP not configured, email notification skipped', {
+          payload: { rmEmail, positionsCount: positions.length }
+        });
         return;
     }
 
@@ -72,9 +78,14 @@ async function sendGroupedEmailNotification(rmEmail, positions, project) {
                 </div>
             `
         });
-        console.log(`[Email] Групповое уведомление успешно отправлено на ${rmEmail} (позиций: ${positions.length})`);
+        LOG.info('Grouped email notification sent successfully', {
+          payload: { rmEmail, positionsCount: positions.length, projectId: project.ID }
+        });
     } catch (error) {
-        console.error(`[Email Error] Ошибка отправки письма:`, error.message);
+       LOG.error('Failed to send email notification', {
+          payload: { rmEmail, positions, projectId: project.ID },
+          reason: error.message
+        });
     }
 }
 
@@ -91,7 +102,10 @@ async function postWebhook(url, text, threadKey) {
             body: JSON.stringify({ text: text, thread: { threadKey: threadKey } })
         });
     } catch (e) {
-        console.error("[Chat Error] Ошибка вебхука:", e);
+        LOG.error('Google Chat webhook request failed', {
+          payload: { threadKey, text: text.substring(0, 200) }, // не льём весь текст, если он большой
+          reason: e.message
+        });
     }
 }
 
@@ -99,7 +113,9 @@ async function sendProjectChatNotification(project, rmGroups) {
     const webhookUrl = project.googleChatWebhook;
 
     if (!webhookUrl) {
-        console.log(`[Chat Mock] Webhook для проекта ${project.name} не настроен.`);
+        LOG.info('Google Chat webhook not configured for project, notification skipped', {
+          payload: { projectId: project.ID, projectName: project.name }
+        });
         return;
     }
 
@@ -124,7 +140,9 @@ async function sendProjectChatNotification(project, rmGroups) {
 
         await postWebhook(urlBase, details, threadKey);
     }
-    console.log(`[Chat] Уведомление отправлено в тред проекта ${project.name}`);
+    LOG.info('Project chat notification sent', {
+      payload: { projectId: project.ID, rmCount: rmGroups.length }
+    });
 }
 
 module.exports = {

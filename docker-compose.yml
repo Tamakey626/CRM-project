@@ -1,12 +1,14 @@
 networks:
   osm-net:
     driver: bridge
-
+    
 volumes:
   pgdata-dev:
   pgdata-prod:
-
+  grafana-data:
+  
 services:
+
   db-dev:
     image: postgres:15-alpine
     container_name: outsource-staff-manager-dev-db
@@ -24,7 +26,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-
+      
   app-dev:
     build: .
     container_name: outsource-staff-manager-dev-app
@@ -47,7 +49,7 @@ services:
       npm run start"
     networks:
       - osm-net
-
+      
   db-prod:
     image: postgres:15-alpine
     container_name: outsource-staff-manager-prod-db
@@ -63,7 +65,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-
+      
   app-prod:
     build: .
     container_name: outsource-staff-manager-prod-app
@@ -101,8 +103,31 @@ services:
     depends_on:
       - app-dev
       - app-prod
+      - grafana
     networks:
       - osm-net
+
+  grafana:
+      image: grafana/grafana:latest
+      container_name: outsource-staff-manager-grafana
+      user: "472"
+      env_file:
+        - .env.grafana
+      ports:
+        - "127.0.0.1:3000:3000"
+      environment:
+        - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER}
+        - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+        - GF_USERS_ALLOW_SIGN_UP=false
+        - GF_USERS_ALLOW_ORG_CREATE=false
+        - GF_AUTH_ANONYMOUS_ENABLED=false
+        - GF_SERVER_SERVE_FROM_SUBPATH=true
+        - GF_SERVER_ROOT_URL=https://%(domain)s/grafana/
+      restart: unless-stopped
+      volumes:
+        - grafana-data:/var/lib/grafana
+      networks:
+        - osm-net
 
   certbot:
     image: certbot/certbot
