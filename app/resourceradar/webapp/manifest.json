@@ -1,0 +1,118 @@
+{
+  "_version": "1.86.0",
+  "sap.app": {
+    "id": "my.hrms.resourceradar",
+    "type": "application",
+    "i18n": "i18n/i18n.properties",
+    "applicationVersion": {
+      "version": "0.0.1"
+    },
+    "title": "{{appTitle}}",
+    "description": "{{appDescription}}",
+    "resources": "resources.json",
+    "sourceTemplate": {
+      "id": "@sap/generator-fiori:basic",
+      "version": "1.30.0",
+      "toolsId": "4be8afdb-e1f6-4269-9eef-cd1d254569c4"
+    },
+    "dataSources": {
+      "mainService": {
+        "uri": "/odata/v4/hr/",
+        "type": "OData",
+        "settings": {
+          "annotations": [],
+          "odataVersion": "4.0"
+        }
+      }
+    }
+  },
+  "sap.ui": {
+    "technology": "UI5",
+    "icons": {
+      "icon": "",
+      "favIcon": "",
+      "phone": "",
+      "phone@2": "",
+      "tablet": "",
+      "tablet@2": ""
+    },
+    "deviceTypes": {
+      "desktop": true,
+      "tablet": true,
+      "phone": true
+    }
+  },
+  "sap.ui5": {
+    "flexEnabled": false,
+    "dependencies": {
+      "minUI5Version": "1.151.0",
+      "libs": {
+        "sap.m": {},
+        "sap.ui.core": {},
+        "sap.f": {}
+      }
+    },
+    "contentDensities": {
+      "compact": true,
+      "cozy": true
+    },
+    "models": {
+      "i18n": {
+        "type": "sap.ui.model.resource.ResourceModel",
+        "settings": {
+          "bundleName": "my.hrms.resourceradar.i18n.i18n"
+        }
+      },
+      "": {
+        "dataSource": "mainService",
+        "preload": true,
+        "settings": {
+          "operationMode": "Server",
+          "autoExpandSelect": true,
+          "earlyRequests": true
+        }
+      }
+    },
+    "resources": {
+      "css": [
+        {
+          "uri": "css/style.css"
+        }
+      ]
+    },
+    "routing": {
+      "config": {
+        "routerClass": "sap.m.routing.Router",
+        "controlAggregation": "pages",
+        "controlId": "app",
+        "transition": "slide",
+        "type": "View",
+        "viewType": "XML",
+        "path": "my.hrms.resourceradar.view",
+        "async": true,
+        "viewPath": "my.hrms.resourceradar.view"
+      },
+      "routes": [
+        {
+          "name": "RouteResourceMonitoring",
+          "pattern": ":?query:",
+          "target": [
+            "TargetResourceMonitoring"
+          ]
+        }
+      ],
+      "targets": {
+        "TargetResourceMonitoring": {
+          "id": "ResourceMonitoring",
+          "name": "ResourceMonitoring"
+        }
+      }
+    },
+    "rootView": {
+      "viewName": "my.hrms.resourceradar.view.App",
+      "type": "XML",
+      "id": "App",
+      "async": true
+    }
+  }
+}

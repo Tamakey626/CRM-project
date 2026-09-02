@@ -31,8 +31,9 @@
     "jest": "^30.4.2"
   },
   "scripts": {
-    "start": "cds-serve",
     "watch-adminmanager": "cds watch --open adminmanager/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "watch-resourceradar": "cds watch --open resourceradar/index.html?sap-ui-xx-viewCache=false --livereload false"
+    "start": "cds-serve",
     "test": "jest --runInBand --verbose"
   },
   "cds": {

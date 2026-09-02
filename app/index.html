@@ -9,7 +9,7 @@
     <script>
         window["sap-ushell-config"] = {
             defaultRenderer: "fiori2",
-            // Описание самого приложения (маршрутизация)
+            // Описание приложений и роутинга Fiori Launchpad
             applications: {
                 "projectmanager-display": {
                     title: "Project Management",
@@ -17,6 +17,13 @@
                     additionalInformation: "SAPUI5.Component=projectmanager",
                     applicationType: "URL",
                     url: "/projectmanager/webapp/" 
+                },
+                "resourceradar-display": {
+                    title: "Resource Radar",
+                    description: "Resource Analytics",
+                    additionalInformation: "SAPUI5.Component=my.hrms.resourceradar",
+                    applicationType: "URL",
+                    url: "/resourceradar/webapp/"
                 },
                 "accessmanager-display": {
                     title: "Access Management",
@@ -45,6 +52,7 @@
         data-sap-ui-async="true"
         data-sap-ui-resourceroots='{
             "projectmanager": "./projectmanager/webapp/",
+            "my.hrms.resourceradar": "./resourceradar/webapp/",
             "accessmanager": "./accessmanager/webapp/"
         }' 
         data-sap-ui-libs="sap.m,sap.fe.templates,sap.viz"
@@ -84,6 +92,14 @@
             border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font-size: 16px; font-weight: bold;
         }
         .btn-google:hover { background: #f9f9f9; }
+
+        /* Исключаем дублирование групп Launchpad */
+        .sapUshellDashboardGroupsContainerItem:not(:first-child) {
+            display: none !important;
+        }
+        .sapUshellAnchorItem:not(:first-child) {
+            display: none !important;
+        }
     </style>
 </head>
 
@@ -110,7 +126,7 @@
     <div id="content" style="height:100%;"></div>
 
     <script>
-        // 1. ВОССТАНАВЛИВАЕМ СОСТОЯНИЕ ИЗ SESSION STORAGE (Спасает от вылетов при F5)
+        // 1. ВОССТАНАВЛИВАЕМ СОСТОЯНИЕ ИЗ SESSION STORAGE
         let currentAuthType = sessionStorage.getItem('authType'); 
         let techToken = sessionStorage.getItem('techToken');
         let techEmail = sessionStorage.getItem('techEmail');
@@ -121,10 +137,9 @@
             clientId: 'innowise-group'
         });
 
-        // 2. ПРОАКТИВНОЕ ОБНОВЛЕНИЕ ТОКЕНА KEYCLOAK (Решает проблему вылетов при долгом простое)
+        // 2. ОБНОВЛЕНИЕ ТОКЕНА KEYCLOAK
         keycloak.onTokenExpired = function() {
             keycloak.updateToken(30).catch(function() {
-                // Если сессия совсем умерла - чистим кэш и кидаем на форму логина
                 sessionStorage.clear();
                 window.location.reload();
             });
@@ -147,7 +162,6 @@
             
             const response = await origFetch.call(this, resource, options);
             
-            // Если бэкенд ответил 401 (Токен невалиден / просрочен) - сбрасываем сессию
             if (response.status === 401) {
                 console.warn("Получен 401 Unauthorized. Сброс сессии...");
                 sessionStorage.clear();
@@ -157,7 +171,7 @@
             return response;
         };
 
-        // 4. ПЕРЕХВАТЧИК XHR (Критически важно для Fiori OData V4)
+        // 4. ПЕРЕХВАТЧИК XHR (Для OData V4)
         var origOpen = XMLHttpRequest.prototype.open;
         var origSend = XMLHttpRequest.prototype.send;
 
@@ -173,7 +187,6 @@
                 this.setRequestHeader('Authorization', 'Bearer ' + keycloak.token);
             }
             
-            // Слушаем ответ сервера
             this.addEventListener('load', function() {
                 if (this.status === 401) {
                     console.warn("XHR получил 401 Unauthorized. Сброс сессии...");
@@ -202,7 +215,7 @@
                 isAdmin = false;
             }
 
-            // 4. Скрытие плиток Access Management и администрирования для не-админов
+            // Скрытие админских плиток для не-админов
             if (!isAdmin) {
                 var style = document.createElement('style');
                 style.innerHTML = `
@@ -237,7 +250,6 @@
                         user.getInitials = function () { return calculatedInitials; };
                     }
                     
-                    // Переопределяем кнопку Logout в Fiori, чтобы она очищала наше хранилище
                     sap.ushell.Container.logout = function () {
                         sessionStorage.clear();
                         if (currentAuthType === 'KEYCLOAK') {
@@ -265,8 +277,6 @@
                 });
                 if(res.ok) {
                     const data = await res.json();
-                    
-                    // Сохраняем сессию
                     sessionStorage.setItem('authType', 'TECH');
                     sessionStorage.setItem('techToken', data.token);
                     sessionStorage.setItem('techEmail', u);
@@ -282,12 +292,11 @@
             }
         }
 
-        // 7. ВХОД ДЛЯ ОБЫЧНЫХ ПОЛЬЗОВАТЕЛЕЙ (Google SSO)
+        // 7. ВХОД ДЛЯ ОБЫЧНЫХ ПОЛЬЗОВАТЕЛЕЙ
         function loginGoogleSSO() {
             keycloak.login({ idpHint: "google" });
         }
 
-        // Функция для показа формы, если пользователь не авторизован
         function showLoginForm() {
             document.getElementById('custom-login-overlay').style.display = 'flex';
         }
@@ -315,19 +324,4 @@
         }
     </script>
 </body>
-
-    <style>
-        .sapUshellDashboardGroupsContainerItem:not(:first-child) {
-            display: none !important;
-        }
-        
-        .sapUshellAnchorItem:not(:first-child) {
-            display: none !important;
-        }
-    </style>
-</head>
-
-<body class="sapUiBody" id="content" style="height:100%; overflow:hidden;">
-</body>
-
 </html>

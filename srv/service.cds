@@ -604,4 +604,14 @@ service HRService {
         }
         where
             status = 'Open' or status = 'In review';
+
+    @readonly
+    //@restrict: [{ grant: 'READ', to: ['Admin', 'ProjectManager', 'ResourceManager'] }]
+    entity EmployeeAllocations as projection on my.EmployeeAllocations;
+
+    @readonly
+    entity AllocationWarnings as projection on my.AllocationWarnings;
+
+    @readonly
+    entity ProductionCalendar as projection on my.ProductionCalendar;
 }

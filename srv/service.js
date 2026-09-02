@@ -1,8 +1,7 @@
 const cds = require("@sap/cds");
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
-const { parsePnLData } = require('./pnl-parser');
-const { getLogger } = require('./logger')
+const { parsePnLData, parseAllocationsData } = require('./pnl-parser');
 const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
 const {
   neutralizeFilter,
@@ -52,18 +51,138 @@ const hrServiceHandler = (srv) => {
     }
 
     // ==========================================
-    // Авто-закрытие проектов
+    // MOCK DATA SEEDER FOR RESOURCE RADAR
     // ==========================================
-    if (process.env.NODE_ENV !== 'test') {   // Запускать таймер только если это НЕ тестовая среда Jest
-      setInterval(async () => {
-        try {
-          LOG_CRON.info('Checking for expired projects');
-          const tx = cds.tx();
-          const today = new Date().toISOString().split('T')[0];
+    try {
+    const tx = cds.tx();
+    const existingAlloc = await tx.run(SELECT.one.from('my.hrms.EmployeeAllocations'));
+    
+    if (!existingAlloc) {
+        console.log('--- Seeding Rich Mock Data for MVP ---');
+        
+        const today = new Date();
+        const aMonths = [];
+        for (let i = 0; i < 6; i++) {
+            let d = new Date(today.getFullYear(), today.getMonth() + i, 1);
+            aMonths.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+        }
 
-          const expiredProjects = await tx.run(
-            SELECT.from('my.hrms.Projects')
-              .where({ status: 'Active', endDate: { '<': today } })
+        // 1. Список сотрудников
+        const aEmployees = [
+            { ID: 9901, firstName: "Siarhei", lastName: "Kleshchyk", email: "skles@test.com", grade: "Project Manager Middle", location: "Minsk", lifecycleStatus: "ACTUAL" },
+            { ID: 9902, firstName: "Hanna", lastName: "Voranava", email: "hvor@test.com", grade: "Project Manager Junior", location: "Warsaw", lifecycleStatus: "ACTUAL" },
+            { ID: 9903, firstName: "Aliaksei", lastName: "Semianchuk", email: "asem@test.com", grade: "PM Junior", location: "Any", lifecycleStatus: "ACTUAL" },
+            { ID: 9904, firstName: "Anna", lastName: "Shastakova", email: "asha@test.com", grade: "PM Junior +", location: "Any", lifecycleStatus: "ACTUAL" },
+            { ID: 9905, firstName: "Katsiaryna", lastName: "Trubkina", email: "ktru@test.com", grade: "Project Manager Junior+", location: "Any", lifecycleStatus: "ACTUAL" },
+            { ID: 9906, firstName: "Yuliya", lastName: "Lashkevich", email: "ylash@test.com", grade: "PM Middle", location: "Any", lifecycleStatus: "ACTUAL" },
+            { ID: 9907, firstName: "Mariia", lastName: "Gorinova", email: "mgor@test.com", grade: "Project Manager Middle", location: "Any", lifecycleStatus: "ACTUAL" },
+            { ID: 9908, firstName: "Volha", lastName: "Nikishkina", email: "vnik@test.com", grade: "Project Manager Junior", location: "Any", lifecycleStatus: "ACTUAL" },
+            { ID: 9909, firstName: "Mark", lastName: "Zucarello", email: "markz@test.com", grade: "Frontend Middle", location: "Warsaw", lifecycleStatus: "ACTUAL" },
+            { ID: 9910, firstName: "Andrushkevich", lastName: "M.", email: "am@test.com", grade: "Backend Senior", location: "Minsk", lifecycleStatus: "ACTUAL" }
+        ];
+        await tx.run(INSERT.into('my.hrms.Employees').entries(aEmployees));
+
+        // 2. Список проектов
+        const p1 = cds.utils.uuid(), p2 = cds.utils.uuid(), p3 = cds.utils.uuid(), p4 = cds.utils.uuid(), p5 = cds.utils.uuid();
+        await tx.run(INSERT.into('my.hrms.Projects').entries([
+            { ID: p1, name: "UHCloud 2.0", ownerEmail: "pm.uhcloud@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true },
+            { ID: p2, name: "fastIEP", ownerEmail: "pm.fastiep@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true },
+            { ID: p3, name: "GirlTREK", ownerEmail: "anna.s@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true },
+            { ID: p4, name: "Proleven Project", ownerEmail: "julia.l@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true },
+            { ID: p5, name: "Mottour", ownerEmail: "anna.s@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true }
+        ]));
+
+        const aCalendar = aMonths.map(m => ({ yearMonth: m, normHours: 168.0 }));
+        await tx.run(INSERT.into('my.hrms.ProductionCalendar').entries(aCalendar));
+
+        const aAllocations = [];
+        const warnings = [];
+        
+        const addAlloc = (empId, projId, mIdx, fte, eDate, noEnd, rawName) => {
+            const allocId = cds.utils.uuid();
+            aAllocations.push({
+                ID: allocId, employee_ID: empId, project_ID: projId,
+                yearMonth: aMonths[mIdx], bookedHours: Math.round(fte * 168), fte: fte,
+                startDate: "2026-01-01", endDate: eDate, hasNoEndDate: noEnd, parserRawName: rawName
+            });
+            return allocId;
+        };
+
+        const addAllocRange = (empId, projId, startMIdx, endMIdx, fte, eDate, noEnd, rawName) => {
+            let firstAllocId = null;
+            for (let m = startMIdx; m <= endMIdx && m < aMonths.length; m++) {
+                const allocId = addAlloc(empId, projId, m, fte, eDate, noEnd, rawName);
+                if (firstAllocId === null) firstAllocId = allocId;
+            }
+            return firstAllocId;
+        };
+
+        // Контрольные даты: часть ВНУТРИ 60 дней (для таймлайна), часть ДАЛЬШЕ (для матрицы)
+        const datePast7Aug = new Date(today.getFullYear(), today.getMonth(), 7).toISOString().split('T')[0];
+        const dateAug31    = new Date(today.getFullYear(), today.getMonth(), 31).toISOString().split('T')[0];
+        const dateSep15    = new Date(today.getFullYear(), today.getMonth() + 1, 15).toISOString().split('T')[0];
+        const dateOct10    = new Date(today.getFullYear(), today.getMonth() + 2, 10).toISOString().split('T')[0];
+        const dateJan31    = new Date(today.getFullYear() + 1, 0, 31).toISOString().split('T')[0];
+
+        // 1. Siarhei Kleshchyk: 1.2 FTE во всех 6 месяцах, завершает в Январе 2027
+        const s1 = addAllocRange(9901, p1, 0, 5, 0.8, dateJan31, false, "Kleshchyk Siarhei");
+        addAllocRange(9901, p2, 0, 5, 0.4, dateJan31, false, "Kleshchyk Siarhei");
+
+        // 2. Hanna Voranava: Завершает 7 Августа (Отображается на таймлайне - 30 days ago)
+        addAllocRange(9902, p1, 0, 5, 0.8, datePast7Aug, false, "Voranava Hanna");
+
+        // 3. Aliaksei Semianchuk: Завершает 15 Сентября (Отображается на таймлайне)
+        addAllocRange(9903, p4, 0, 5, 0.8, dateSep15, true, "Semianchuk Aliaksei");
+
+        // 4. Anna Shastakova, Katsiaryna Trubkina, Lashkevich: Завершают 31 Августа (Отображаются на таймлайне)
+        addAllocRange(9904, p3, 0, 5, 0.7, dateAug31, false, "Shastakova Anna");
+        addAllocRange(9905, p2, 0, 5, 0.9, dateAug31, false, "Trubkina Katsiaryna");
+        addAllocRange(9906, p1, 0, 5, 0.5, dateAug31, false, "Lashkevich Yuliya");
+
+        // 5. Mariia Gorinova: Завершает 10 Октября (Отображается на таймлайне +45 days)
+        addAllocRange(9907, p3, 0, 5, 0.5, dateOct10, false, "Mariia Gorinova");
+
+        // 6. Volha Nikishkina, Mark Zucarello: Дальняя дата (Jan 31)
+        addAllocRange(9908, p2, 0, 5, 0.6, dateJan31, false, "Nikishkina Volha");
+        addAllocRange(9909, p5, 0, 5, 1.0, dateJan31, false, "Mark Zucarello");
+
+        // 7. Andrushkevich M.: Завершает 10 Октября (Отображается на таймлайне)
+        const s10 = addAllocRange(9910, p5, 0, 5, 1.1, dateOct10, true, "Andrushkevich M.");
+
+        await tx.run(INSERT.into('my.hrms.EmployeeAllocations').entries(aAllocations));
+
+        warnings.push({ ID: cds.utils.uuid(), allocation_ID: s1, message: "FTE exceeds 1.0 in current month." });
+        warnings.push({ ID: cds.utils.uuid(), allocation_ID: s10, message: "No end date set. Hours booked." });
+
+        await tx.run(INSERT.into('my.hrms.AllocationWarnings').entries(warnings));
+
+        console.log('--- MVP Mock Data Seeded Successfully ---');
+    }
+    await tx.commit();
+} catch (e) {
+    console.error('Error seeding mock data:', e);
+}
+
+
+    setInterval(async () => {
+      try {
+        console.log('--- Checking for expired projects ---');
+        const tx = cds.tx();
+        // Получаем сегодняшнюю дату в формате YYYY-MM-DD
+        const today = new Date().toISOString().split('T')[0];
+        
+        // Ищем проекты со статусом Active, у которых endDate наступил вчера или раньше
+        const expiredProjects = await tx.run(
+          SELECT.from('my.hrms.Projects')
+            .where({ status: 'Active', endDate: { '<': today } })
+        );
+
+        if (expiredProjects.length > 0) {
+          const ids = expiredProjects.map(p => p.ID);
+          await tx.run(
+            UPDATE('my.hrms.Projects')
+              .set({ status: 'Finished' })
+              .where({ ID: { 'in': ids } })
           );
 
           if (expiredProjects.length > 0) {
@@ -315,6 +434,34 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         canCreate: !isRM, 
         isAdmin: isAdmin
     };
+  });
+
+  // === ПОЛУЧЕНИЕ ДОСТУПНЫХ ОТДЕЛОВ ДЛЯ СЕЛЕКТОРА ===
+  srv.on("getAvailableDepartments", async (req) => {
+    const user = req.user;
+    const userEmail = user.id;
+
+    // 1. Для Admin возвращаем все уникальные отделы из таблицы Employees
+    if (user.is("Admin")) {
+      const allDepts = await cds.db.run(
+        SELECT.distinct.from("my.hrms.Employees").columns("department")
+      );
+      return allDepts.map(d => d.department).filter(Boolean);
+    }
+
+    // 2. Для RM ищем его отделы в DepartmentStakeholders по rmEmail
+    if (user.is("ResourceManager")) {
+      const rmDepts = await cds.db.run(
+        SELECT.from("my.hrms.DepartmentStakeholders")
+          .columns("department")
+          .where({ rmEmail: userEmail })
+      );
+
+      return rmDepts.map(d => d.department).filter(Boolean);
+    }
+
+    // 3. Для PM или остальных ролей возвращаем пустой список
+    return [];
   });
 
   // ==========================================
@@ -630,6 +777,68 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
           }
         }
       }
+
+      // ==========================================
+        // RESOURCE RADAR: СОХРАНЕНИЕ АЛЛОКАЦИЙ И АНОМАЛИЙ
+        // ==========================================
+        // Читаем календарь (нормы часов)
+        const dbNorms = await tx.run(SELECT.from('my.hrms.ProductionCalendar'));
+        const dbNormsMap = {};
+        dbNorms.forEach(n => { dbNormsMap[n.yearMonth] = n.normHours; });
+
+        // Вызываем наш парсер аллокаций
+        const { allocations, warnings } = parseAllocationsData(positionsToImport, currentYear, dbNormsMap);
+
+        // 1. Очищаем старые аллокации для выбранных ячеек
+        const importedCells = positionsToImport.map(p => p.parserCell);
+        const projectPos = await tx.run(SELECT.from(Positions).columns('ID').where({ project_ID: projectId, parserCell: { in: importedCells } }));
+        const posIds = projectPos.map(p => p.ID);
+
+        if (posIds.length > 0) {
+          const oldAllocations = await tx.run(SELECT.from('my.hrms.EmployeeAllocations').columns('ID').where({ position_ID: { in: posIds } }));
+          const oldAllocIds = oldAllocations.map(a => a.ID);
+
+          if (oldAllocIds.length > 0) {
+            await tx.run(DELETE.from('my.hrms.AllocationWarnings').where({ allocation_ID: { in: oldAllocIds } }));
+            await tx.run(DELETE.from('my.hrms.EmployeeAllocations').where({ ID: { in: oldAllocIds } }));
+          }
+        }
+
+        // 2. Добавляем новые аллокации
+        const allEmployees = await tx.run(SELECT.from('my.hrms.Employees'));
+        const freshPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
+
+        for (const alloc of allocations) {
+          // Ищем сотрудника в БД по имени из Google Таблицы
+          const matchedEmp = allEmployees.find(e => 
+            `${e.firstName} ${e.lastName}`.toLowerCase().includes((alloc.employeeRawName || '').toLowerCase()) ||
+            (e.email && alloc.employeeRawName && alloc.employeeRawName.toLowerCase().includes(e.email.split('@')[0]))
+          );
+
+          if (matchedEmp) {
+            const matchedPos = freshPositions.find(p => p.parserCell === alloc.parserCell);
+
+            await tx.run(INSERT.into('my.hrms.EmployeeAllocations').entries({
+              ID: alloc.ID,
+              employee_ID: matchedEmp.ID,
+              project_ID: projectId,
+              position_ID: matchedPos ? matchedPos.ID : null,
+              yearMonth: alloc.yearMonth,
+              bookedHours: alloc.bookedHours,
+              fte: alloc.fte,
+              startDate: alloc.startDate,
+              endDate: alloc.endDate,
+              hasNoEndDate: alloc.hasNoEndDate,
+              parserRawName: alloc.employeeRawName
+            }));
+
+            // Сохраняем аномалии (перегруз или отсутствие даты)
+            const allocWarnings = warnings.filter(w => w.allocation_ID === alloc.ID);
+            for (const warn of allocWarnings) {
+              await tx.run(INSERT.into('my.hrms.AllocationWarnings').entries(warn));
+            }
+          }
+        }
 
       req.on('succeeded', () => {
         if (global.io) global.io.emit('data_updated');
