@@ -295,4 +295,13 @@ service HRService {
         project.startDate as projectStartDate : Date,
         project.endDate as projectEndDate : Date
     } where status = 'Open' or status = 'In review';
+
+    @readonly
+    entity EmployeeAllocations as projection on my.EmployeeAllocations;
+
+    @readonly
+    entity AllocationWarnings as projection on my.AllocationWarnings;
+
+    @readonly
+    entity ProductionCalendar as projection on my.ProductionCalendar;
 }

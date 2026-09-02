@@ -45,21 +45,6 @@ class SheetWrapper {
     }
 }
 
-/**
- * Extracts numeric salary multipliers from formula strings using regular expressions.
- */
-const extractSalaryFromFormula = (formula) => {
-    if (!formula) return "";
-    // 2. ИСПРАВЛЕНО: поиск чисел после *
-    const re = /\*\s*(\d+(?:\.\d+)?)/g;
-    let match, max = null;
-    while ((match = re.exec(formula)) !== null) {
-        const num = Number(match[1]);
-        if (max === null || num > max) max = num;
-    }
-    return blocks;
-}
-
 function deriveSalaryFromBlock(salaryFormulas, worked, paid) {
     const firstActive = (activity) => {
         for (let i = 0; i < salaryFormulas.length; i++) {
@@ -71,7 +56,7 @@ function deriveSalaryFromBlock(salaryFormulas, worked, paid) {
         return "";
     };
 
-    const activeRate = findFirstActiveRate(worked) || findFirstActiveRate(paid);
+    const activeRate = firstActive(worked) || firstActive(paid);
     if (activeRate) return activeRate;
 
     for (const formula of salaryFormulas) {
@@ -80,17 +65,20 @@ function deriveSalaryFromBlock(salaryFormulas, worked, paid) {
             if (staticRate !== "") return staticRate;
         }
     }
-    return g;
+    return "";
 }
 
 function extractSalaryFromFormula(formula) {
     if (!formula) return "";
-    const re = /\\s(\d+(?:\.\d+)?)/g;
-    let m, max = null;
-    while ((m = re.exec(formula)) !== null) {
-        const n = Number(m[1]);
-        if (max === null || n > max) max = n;
+    // Ищет максимальное число после знака умножения * (например в формуле =168 * 25.5)
+    const re = /\*\s*(\d+(?:\.\d+)?)/g;
+    let match, max = null;
+    
+    while ((match = re.exec(formula)) !== null) {
+        const num = Number(match[1]);
+        if (max === null || num > max) max = num;
     }
+    
     return max !== null ? max : "";
 }
 
@@ -115,7 +103,7 @@ function deriveFte(paid, norm) {
     if (maxFte <= 0) return "";
     const r = Math.round(maxFte * 10) / 10;
     return r < 0.1 ? 0.1 : r;
-};
+}
 
 /**
  * Parses sequential standalone organizational staffing blocks from the global sheet matrix.
@@ -147,6 +135,19 @@ function parseRoleBlocks(sheet) {
         const formulaRows = sheet.getFormulas(startRow + LAYOUT.OFFSET_SALARY, LAYOUT.MONTH_COL_START, 1, LAYOUT.MONTH_COL_COUNT);
         const salaryFormulas = formulaRows?.[0] || [];
         const salaryGross = deriveSalaryFromBlock(salaryFormulas, worked, paid);
+
+        blocks.push({
+            blockStartRow: startRow,
+            position,
+            grade,
+            paid,
+            worked,
+            netProfit,
+            salaryGross
+        });
+    }
+    return blocks;
+}
 
 function toStartEndDates(range, year) {
     if (range.first < 0 || range.last < 0) return { startDate: null, endDate: null };
@@ -294,5 +295,6 @@ function parseAllocationsData(positionsData, projectYear, dbNormsMap = {}) {
 
 module.exports = {
     parsePnLData,
+    parseAllocationsData,
     DIRECTORY
 };
