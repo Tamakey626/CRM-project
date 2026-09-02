@@ -11,7 +11,6 @@ on:
         options:
           - dev
           - prod
-          - dev & prod
 
 jobs:
   deploy:
@@ -25,14 +24,16 @@ jobs:
         run: |
           rsync -a --exclude='.git' ./ /home/adm650/Outsource-calc/
 
-      - name: 🛠 Build and Deploy DEV
-        if: ${{ github.event.inputs.target_env == 'dev' || github.event.inputs.target_env == 'dev & prod' }}
+      - name: Deploy DEV
+        if: ${{ github.event.inputs.target_env == 'dev' }}
         run: |
           cd /home/adm650/Outsource-calc
-          docker compose up -d --build app-dev nginx
 
-      - name: 🚀 Build and Deploy PROD
-        if: ${{ github.event.inputs.target_env == 'prod' || github.event.inputs.target_env == 'dev & prod' }}
+          docker compose up -d --build db-dev app-dev
+
+      - name: Deploy PROD
+        if: ${{ github.event.inputs.target_env == 'prod' }}
         run: |
           cd /home/adm650/Outsource-calc
-          docker compose up -d --build app-prod nginx
+
+          docker compose up -d --build db-prod app-prod
