@@ -10,7 +10,10 @@
         "uri": "/odata/v4/hr/",
         "type": "OData",
         "settings": {
-          "odataVersion": "4.0"
+          "odataVersion": "4.0",
+          "httpHeaders": {
+            "X-UI-Page": "fiori-elements"
+          }
         }
       }
     }
@@ -123,6 +126,9 @@
               "variantManagement": "None",
               "initialLoad": "Enabled",
               "liveMode": true,
+              "controllerExtensions": {
+                "sap.fe.templates.ListReport.ListReportController": "projectmanager.ext.controller.ProjectsListExt"
+              },
               "views": {      
                 "showCounts": true,
                 "paths": [

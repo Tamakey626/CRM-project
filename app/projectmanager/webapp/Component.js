@@ -19,6 +19,16 @@ sap.ui.define([
 ], function (AppComponent, ServiceFactoryRegistry, ServiceFactory, JSONModel) {
     "use strict";
 
+    const _originalFetch = window.fetch;
+    window.fetch = function (input, init = {}) {
+        const currentHash = window.location.hash || "unknown";
+        init.headers = {
+            ...(init.headers || {}),
+            "X-UI-Page": currentHash
+        };
+        return _originalFetch(input, init);
+    };
+
     function registerMock(sName, oMethods) {
         if (ServiceFactoryRegistry.get(sName)) {
             return; // real factory already present — leave it alone
@@ -71,6 +81,23 @@ sap.ui.define([
             // 2. Set model on the component level (accessible app-wide)
             this.setModel(oUserModel, "userInfo");
 
+            var iSelectionTimer = setInterval(function () {
+                var oTable = sap.ui.getCore().byId("projectmanager::ProjectsList--fe::table::ProjectsTab::LineItem");
+                var oCreateButton = sap.ui.getCore().byId("projectmanager::ProjectsList--fe::table::ProjectsTab::LineItem::StandardAction::Create");
+
+                if (!oTable || !oCreateButton) {
+                    return;
+                }
+
+                clearInterval(iSelectionTimer);
+                var fnUpdateCreateButton = function () {
+                    oCreateButton.setEnabled(oTable.getSelectedContexts().length === 0);
+                };
+
+                oTable.attachSelectionChange(fnUpdateCreateButton);
+                fnUpdateCreateButton();
+            }, 500);
+
             fetch("/odata/v4/hr/getUserInfo()")
                 .then(response => response.json())
                 .then(data => {
@@ -80,9 +107,20 @@ sap.ui.define([
                     oUserModel.setProperty("/isLoaded", true);
                 })
                 .catch(err => {
-                    console.error("Failed to fetch user permissions:", err);
+                    logToBackend('error', 'ui', 'Failed to fetch user permissions', {
+                        reason: err.message
+                    });
                     oUserModel.setProperty("/isLoaded", true);
                 });
         }
     });
 });
+
+// хелпер для отправки клиентских логов на сервер
+function logToBackend(level, tag, message, details) {
+    fetch('/api/client-log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ level, tag, message, ...details })
+    }).catch(() => {}); // намеренно глушим ошибку — не хотим зациклить логирование логов
+}
