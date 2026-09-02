@@ -127,7 +127,6 @@ async function syncEmployees() {
     // 2. Скачиваем справочники для маппинга
     const officeMap = await getOfficesMap(token);
     const { jobTitlesMap, gradesMap } = await getDictionariesMaps(token);
-    const departmentsSet = new Set();
 
     const allEmployeesMap = new Map(); 
 
@@ -192,12 +191,10 @@ async function syncEmployees() {
 
     LOG.info(`Total unique employees downloaded: ${allEmployees.length}`);
 
-    // 4. Передаем собранные данные в твои функции сохранения
+    // 4. Передаем собранные данные в функции сохранения
     await saveLocations(officeMap);
     await saveGrades(gradesMap);
-    await saveToDataBase(allEmployees, officeMap, jobTitlesMap, gradesMap, departmentsSet);
-    await saveDepartments(departmentsSet);
-    await initDepartmentStakeholders(departmentsSet);
+    await saveToDataBase(allEmployees, officeMap, jobTitlesMap, gradesMap);
 
     LOG.info('HRM synchronization finished successfully');
   } catch (error) {
@@ -206,7 +203,7 @@ async function syncEmployees() {
 }
 
 // --- ФУНКЦИЯ СОХРАНЕНИЯ СОТРУДНИКОВ ---
-async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, departmentsSet) {
+async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap) {
   const db = await cds.connect.to("db");
   const { Employees } = db.entities("my.hrms");
 
@@ -230,14 +227,7 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, 
     // 1. Извлекаем Грейд
     const gradeId = emp.professionalLevelId;
     const gradeName = gradesMap[gradeId] || "Unknown";
-
-    // 2. Извлекаем Отдел
-    let departmentName = "Unknown";
-    if (emp.employeeAdditionalInfo?.orgUnitList?.length > 0) {
-      const orgUnits = emp.employeeAdditionalInfo.orgUnitList;
-      departmentName = orgUnits[orgUnits.length - 1].orgUnitName; // Берем последний (самый конкретный)
-    }
-    departmentsSet.add(departmentName); // Кладем в копилку
+    const hrmProfileUrl = `${HRM_HOST}/employee/${emp.id}/company-role`;
 
     return {
       ID: emp.id,
@@ -249,8 +239,7 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap, 
       cost: 0,
       isProjectManager: isPM,
       isResourceManager: isRM,
-      grade: gradeName, // Новое поле
-      department: departmentName // Новое поле
+      grade: gradeName
     };
   });
 
@@ -325,31 +314,6 @@ async function saveLocations(officeMap) {
   }
 }
 
-async function saveDepartments(departmentsSet) {
-  const db = await cds.connect.to("db");
-  const { Departments } = db.entities("my.hrms");
-
-  const uniqueDepts = [...departmentsSet].filter(Boolean);
-  const entries = uniqueDepts.map(name => ({ name: name }));
-
-  if (entries.length === 0) return;
-
-  const tx = db.tx();
-  try {
-    await tx.run(UPSERT.into(Departments).entries(entries));
-    await tx.commit();
-    console.log(`[HRM Sync] ${entries.length} unique departments updated.`);
-  } catch (error) {
-    await tx.rollback();
-    LOG.error('Failed to save locations to database', {
-      entity: 'Locations',
-      payload: entries,
-      reason: error.message,
-      stack: error.stack
-    });
-  }
-}
-
 async function saveGrades(gradesMap) {
   const db = await cds.connect.to("db");
   const { Grades } = db.entities("my.hrms");
@@ -372,36 +336,6 @@ async function saveGrades(gradesMap) {
       reason: error.message,
       stack: error.stack
     });
-  }
-}
-
-async function initDepartmentStakeholders(departmentsSet) {
-  const db = await cds.connect.to("db");
-  const { DepartmentStakeholders } = db.entities("my.hrms");
-
-  const uniqueDepts = [...departmentsSet].filter(Boolean);
-  if (uniqueDepts.length === 0) return;
-
-  const tx = db.tx();
-  try {
-    const existingConfigs = await tx.run(SELECT.from(DepartmentStakeholders).columns('department'));
-    const existingDeptNames = existingConfigs.map(c => c.department);
-    const newDepts = uniqueDepts.filter(d => !existingDeptNames.includes(d));
-
-    if (newDepts.length > 0) {
-      const entries = newDepts.map(deptName => ({
-        department: deptName,
-        rmEmail: ""
-      }));
-
-      await tx.run(INSERT.into(DepartmentStakeholders).entries(entries));
-      console.log(`[HRM Sync] ${entries.length} new department stakeholder configs initialized.`);
-    }
-
-    await tx.commit();
-  } catch (error) {
-    await tx.rollback();
-    console.error('HRM Sync initDepartmentStakeholders ERROR: ', error);
   }
 }
 
