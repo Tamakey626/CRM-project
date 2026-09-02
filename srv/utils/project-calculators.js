@@ -1,0 +1,165 @@
+const cds = require('@sap/cds');
+const { calculateDurationInMonths } = require('./cds-helpers');
+
+/**
+ * Recalculates analytical project financials and budget bounds during runtime READ hook context execution.
+ */
+async function computeProjectAnalytics(projects, req) {
+    const { PositionMonthlyFinance, Candidates, Projects } = cds.entities;
+    const isRMOnly = require('./cds-helpers').checkIsRMOnly(req);
+
+    for (const project of projects) {
+        project.isRM = isRMOnly;
+        project.editControl = isRMOnly ? 1 : 3;
+        project.usedBudget = 0;
+        project.totalPaid = 0;
+        project.totalWorked = 0;
+        project.totalNetProfit = 0;
+        project.profitCoefficient = 0.00;
+
+        if (isRMOnly) {
+            project.isSyncEnabled = false;
+            project.isStartProjectEnabled = false;
+        }
+    }
+
+    const projectIds = projects.map(p => p.ID).filter(Boolean);
+    if (projectIds.length === 0) return;
+
+    // 1. Resolve missing durations asynchronously
+    const projectsMissingDuration = projects.filter(p => p.duration === undefined && !(p.startDate && p.endDate));
+    if (projectsMissingDuration.length > 0) {
+        const missingIds = projectsMissingDuration.map(p => p.ID);
+        const dbProjs = await SELECT.from(Projects).where({ ID: { in: missingIds } }).columns('ID', 'startDate', 'endDate', 'duration');
+        const dbProjsMap = new Map(dbProjs.map(p => [p.ID, p]));
+        for (const p of projectsMissingDuration) {
+            const dbP = dbProjsMap.get(p.ID);
+            if (dbP) {
+                p.duration = dbP.duration || calculateDurationInMonths(dbP.startDate, dbP.endDate);
+            }
+        }
+    }
+
+    // 2. Parallel optimized SQL group-by operations execution
+    const [financeRows, candidateRows] = await Promise.all([
+        SELECT.from(PositionMonthlyFinance)
+            .columns('position.project_ID as project_ID', 'sum(paid) as totalPaid', 'sum(worked) as totalWorked', 'sum(netProfit) as totalNetProfit')
+            .where({ 'position.project_ID': { in: projectIds } })
+            .groupBy('position.project_ID'),
+        SELECT.from(Candidates)
+            .columns('position.project_ID as project_ID', 'sum(cost) as totalCost')
+            .where({ 'position.project_ID': { in: projectIds }, status: 'Approved' })
+            .groupBy('position.project_ID')
+    ]);
+
+    const finMap = new Map(financeRows.map(f => [f.project_ID, f]));
+    const candMap = new Map(candidateRows.map(c => [c.project_ID, c]));
+
+    // 3. Populate values in linear O(N) execution bound sequence
+    for (const project of projects) {
+        if (!project.ID) continue;
+
+        const fin = finMap.get(project.ID);
+        if (fin) {
+            project.totalPaid = parseFloat((Number(fin.totalPaid) || 0).toFixed(2));
+            project.totalWorked = parseFloat((Number(fin.totalWorked) || 0).toFixed(2));
+            project.totalNetProfit = parseFloat((Number(fin.totalNetProfit) || 0).toFixed(2));
+        }
+
+        let currentDuration = project.duration || (project.startDate && project.endDate ? calculateDurationInMonths(project.startDate, project.endDate) : 0);
+        const cand = candMap.get(project.ID);
+        if (cand && currentDuration > 0) {
+            project.usedBudget = parseFloat(((Number(cand.totalCost) || 0) * currentDuration).toFixed(2));
+        }
+
+        if (project.totalWorked > 0) {
+            project.profitCoefficient = parseFloat((project.totalNetProfit / project.totalWorked).toFixed(2));
+        }
+    }
+}
+
+/**
+ * State machine evaluator for operational project status updates.
+ */
+async function autoUpdateProjectStatus(projectId, req) {
+    const { Projects, Positions, Candidates } = cds.entities('my.hrms');
+    const tx = cds.tx(req);
+
+    const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
+    if (!project) return;
+
+    const allPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
+    const relevantPositions = allPositions.filter(p => p.status !== 'Cancelled');
+
+    const allDrafts = relevantPositions.length > 0 && relevantPositions.every(p => p.status === 'Draft');
+    if (relevantPositions.length === 0 || allDrafts) {
+        if (project.status !== 'Draft') {
+            await tx.run(UPDATE(Projects).set({ status: 'Draft' }).where({ ID: projectId }));
+        }
+        return;
+    }
+
+    const activePositions = relevantPositions.filter(p => p.status !== 'Draft');
+    const posIds = activePositions.map(p => p.ID);
+
+    let approvedPosIds = new Set();
+    if (posIds.length > 0) {
+        const approvedCandidates = await tx.run(
+            SELECT.from(Candidates).columns('position_ID').where({ position_ID: { in: posIds }, status: 'Approved' })
+        );
+        approvedPosIds = new Set(approvedCandidates.map(c => c.position_ID));
+    }
+
+    let hasOpen = false;
+    let hasFilled = false;
+
+    for (const pos of activePositions) {
+        let effectiveStatus = pos.status;
+        if (approvedPosIds.has(pos.ID)) effectiveStatus = 'Filled';
+
+        if (effectiveStatus === 'Open' || effectiveStatus === 'In review') hasOpen = true;
+        else if (effectiveStatus === 'Filled') hasFilled = true;
+    }
+
+    let newStatus = project.status;
+    if (hasOpen) newStatus = 'OpenStaffing';
+    else if (hasFilled) newStatus = project.isStarted ? 'Active' : 'ClosedStaffing';
+
+    if (project.status !== newStatus && project.status !== 'Finished') {
+        await tx.run(UPDATE(Projects).set({ status: newStatus }).where({ ID: projectId }));
+    }
+}
+
+/**
+ * Rolls up the earliest start date and latest end date from nested positions into the main project record.
+ */
+function rollupProjectDates(positions, reqData) {
+    if (!positions || positions.length === 0) return;
+
+    const startDates = [];
+    const endDates = [];
+
+    positions.forEach(pos => {
+        if (pos.startDate) startDates.push(new Date(pos.startDate));
+        if (pos.endDate) endDates.push(new Date(pos.endDate));
+    });
+
+    if (startDates.length > 0 && endDates.length > 0) {
+        const startTimestamps = startDates.map(date => date.getTime());
+        const endTimestamps = endDates.map(date => date.getTime());
+
+        const minTimestamp = Math.min(...startTimestamps);
+        const maxTimestamp = Math.max(...endTimestamps);
+
+        reqData.startDate = new Date(minTimestamp).toISOString().split('T')[0];
+        reqData.endDate = new Date(maxTimestamp).toISOString().split('T')[0];
+
+        console.log(`[Date Rollup] Computed boundaries: ${reqData.startDate} -> ${reqData.endDate}`);
+    }
+}
+
+module.exports = {
+    computeProjectAnalytics,
+    autoUpdateProjectStatus,
+    rollupProjectDates
+};

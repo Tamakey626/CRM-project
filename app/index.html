@@ -264,7 +264,7 @@
                 });
             });
         }
-
+        
         // 6. ВХОД ДЛЯ ТЕХ. ПОЛЬЗОВАТЕЛЯ
         async function loginTechUser() {
             const u = document.getElementById('tech-username').value;
@@ -301,9 +301,13 @@
             document.getElementById('custom-login-overlay').style.display = 'flex';
         }
 
-        // 8. АВТОМАТИЧЕСКОЕ ВОССТАНОВЛЕНИЕ СЕССИИ
+        const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
         if (currentAuthType === 'TECH' && techToken) {
+            // Если тех-пользователь уже залогинен - просто открываем интерфейс
             launchFiori(techEmail);
+        } else if (isLocalhost) {
+            showLoginForm();
         } else {
             keycloak.init({ onLoad: 'check-sso' }).then(function(authenticated) {
                 if (authenticated) {
@@ -313,7 +317,8 @@
                 } else {
                     showLoginForm();
                 }
-            }).catch(function() {
+            }).catch(function(err) {
+                console.error("Keycloak init error:", err);
                 showLoginForm();
             });
         }

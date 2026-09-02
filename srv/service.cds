@@ -18,12 +18,30 @@ service HRService {
     entity PositionStatuses as projection on my.PositionStatuses;
     entity PositionAccesses as projection on my.PositionAccesses;
 
-    @restrict: [{ grant: '*', to: 'Admin' }]
     @odata.draft.enabled
+    @restrict: [
+        { 
+            grant: '*', 
+            to: 'Admin' 
+        },
+        { 
+            grant: 'READ', 
+            to: ['ProjectManager', 'ResourceManager', 'Observer'] 
+        }
+    ]
     entity PositionDepartments as projection on my.PositionDepartments;
 
-    @restrict: [{ grant: '*', to: 'Admin' }]
     @odata.draft.enabled
+    @restrict: [
+        { 
+            grant: '*', 
+            to: 'Admin' 
+        },
+        { 
+            grant: 'READ', 
+            to: ['ProjectManager', 'ResourceManager', 'Observer'] 
+        }
+    ]
     entity DepartmentStakeholders as projection on my.DepartmentStakeholders;
 
     @odata.draft.enabled
