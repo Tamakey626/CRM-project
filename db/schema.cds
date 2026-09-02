@@ -162,3 +162,18 @@ entity ProductionCalendar : managed {
     key yearMonth : String; // Формат 'YYYY-MM'
     normHours : Decimal(5,2);
 }
+
+entity AppLogs {
+  key ID          : UUID;
+  timestamp       : Timestamp @cds.on.insert: $now;
+  level           : String(10); 
+  tag             : String(30);  
+  uiPage          : String(100);
+  correlationId   : String(50);
+  userId          : String(100);
+  message         : String(1000); 
+  entity_         : String(100);
+  payload         : LargeString; 
+  errorReason     : String(2000);
+  stack           : LargeString;
+}
