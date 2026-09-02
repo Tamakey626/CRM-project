@@ -33,7 +33,7 @@
   "scripts": {
     "watch-adminmanager": "cds watch --open adminmanager/index.html?sap-ui-xx-viewCache=false --livereload false",
     "watch-resourceradar": "cds watch --open resourceradar/index.html?sap-ui-xx-viewCache=false --livereload false",
-    "start": "cds-serve",
+    "start": "cds build --profile production && cds deploy --profile production && cds-serve --profile production",
     "test": "jest --runInBand --verbose"
   },
   "cds": {
@@ -41,11 +41,13 @@
       "lean": true
     },
     "requires": {
-      "db": {
-        "[production]": {
+      "[production]": {
+        "db": {
           "kind": "postgres"
-        },
-        "[development]": {
+        }
+      },
+      "[development]": {
+        "db": {
           "kind": "sqlite",
           "credentials": {
             "url": "db.sqlite"
