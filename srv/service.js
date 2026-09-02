@@ -1,4 +1,5 @@
 const cds = require("@sap/cds");
+const getLogger = (name) => cds.log(name);
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
 const { parsePnLData, parseAllocationsData } = require('./pnl-parser');
@@ -168,10 +169,8 @@ const hrServiceHandler = (srv) => {
       try {
         console.log('--- Checking for expired projects ---');
         const tx = cds.tx();
-        // Получаем сегодняшнюю дату в формате YYYY-MM-DD
         const today = new Date().toISOString().split('T')[0];
         
-        // Ищем проекты со статусом Active, у которых endDate наступил вчера или раньше
         const expiredProjects = await tx.run(
           SELECT.from('my.hrms.Projects')
             .where({ status: 'Active', endDate: { '<': today } })
@@ -185,26 +184,17 @@ const hrServiceHandler = (srv) => {
               .where({ ID: { 'in': ids } })
           );
 
-          if (expiredProjects.length > 0) {
-            const ids = expiredProjects.map(p => p.ID);
-            await tx.run(
-              UPDATE('my.hrms.Projects')
-                .set({ status: 'Finished' })
-                .where({ ID: { 'in': ids } })
-            );
-            // это важное бизнес-событие — стоит видеть в Grafana, что проекты закрылись сами
-            LOG_CRON.info(`Auto-finished ${expiredProjects.length} expired projects`, {
-              payload: { projectIds: ids }
-            });
+          LOG_CRON.info(`Auto-finished ${expiredProjects.length} expired projects`, {
+            payload: { projectIds: ids }
+          });
 
-            if (global.io) global.io.emit('data_updated');
-          }
+          if (global.io) global.io.emit('data_updated');
           await tx.commit();
-        } catch (err) {
-          LOG_CRON.error('Auto-finish cron job failed', { reason: err.message, stack: err.stack });
         }
-      }, 24 * 60 * 60 * 1000); // Таймер сработает через 24 часа после старта и будет крутиться каждый день
-    }
+      } catch (err) {
+        LOG_CRON.error('Auto-finish cron job failed', { reason: err.message, stack: err.stack });
+      }
+    }, 24 * 60 * 60 * 1000);
   });
 
   // ==========================================
