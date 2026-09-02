@@ -25,7 +25,11 @@ async function flush() {
   }
 }
 
-setInterval(flush, FLUSH_INTERVAL)
+// Ignoring test env
+if (process.env.NODE_ENV !== 'test') {
+  setInterval(flush, FLUSH_INTERVAL);
+}
+
 process.on('beforeExit', flush)
 
 module.exports = { enqueue }
