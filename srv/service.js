@@ -15,7 +15,7 @@ const { executeGoogleSync, fetchGoogleSheetData } = require('./utils/google-shee
 const { computeProjectAnalytics, autoUpdateProjectStatus, rollupProjectDates } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
-const { computePositionsRuntimeExtensions } = require('./utils/position-calculators');
+const { computePositionsRuntimeExtensions, processPositionCancellation } = require('./utils/position-calculators');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
@@ -496,47 +496,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("cancelPosition", [Positions, Positions.drafts], async (req) => {
-    const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
-    if (!posId) return req.error(400, "Position ID is missing");
-
-    const tx = cds.tx(req);
-    const { Positions, Candidates, PositionMonthlyFinance, Projects } = cds.entities('my.hrms');
-
-    const pos = await tx.run(SELECT.one.from(Positions).where({ ID: posId }));
-    if (!pos) return req.error(404, "Position not found");
-    if (pos.status === 'Cancelled') return req.info("Position is already cancelled.");
-
-    const cands = await tx.run(SELECT.from(Candidates).where({ position_ID: posId }));
-    const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
-    const currentMonthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-
-    for (const cand of cands) {
-      if (cand.status === 'Proposed') {
-        await tx.run(UPDATE(Candidates).set({ status: 'Rejected', rejectReason: 'Position cancelled' }).where({ ID: cand.ID }));
-      } else if (cand.status === 'Approved') {
-        await tx.run(UPDATE(Candidates).set({ endDate: todayStr }).where({ ID: cand.ID }));
-      }
-    }
-
-    const finances = await tx.run(SELECT.from(PositionMonthlyFinance).where({ position_ID: posId }));
-    for (const fin of finances) {
-      if (fin.month > currentMonthStr) {
-        await tx.run(UPDATE(PositionMonthlyFinance).set({ paid: 0, worked: 0, netProfit: 0 }).where({ ID: fin.ID }));
-      }
-    }
-
-    await tx.run(UPDATE(Positions).set({ status: 'Cancelled' }).where({ ID: posId }));
-
-    if (pos.project_ID) {
-      await autoUpdateProjectStatus(pos.project_ID, req);
-      await tx.run(UPDATE(Projects).set({ modifiedAt: today.toISOString() }).where({ ID: pos.project_ID }));
-      // Оставляем обычный вызов сокета без задержек
-      if (global.io) global.io.emit('data_updated'); 
-    }
-
-    req.info("Position successfully cancelled.");
-    return await tx.run(SELECT.one.from(req.target).where({ ID: posId }));
+    return await processPositionCancellation(req);
   });
 
   // 1. ПРЕВЬЮ ПОЗИЦИЙ ДЛЯ МОДАЛЬНОГО ОКНА

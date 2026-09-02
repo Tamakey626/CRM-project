@@ -89,6 +89,60 @@ async function computePositionsRuntimeExtensions(data, req) {
     }
 }
 
+/**
+ * Safely cancels a specific resource request position, cascades rejection statuses
+ * to proposed candidates, clamps active bounds, clears future financials, and triggers hooks.
+ */
+async function processPositionCancellation(req) {
+    const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
+    if (!posId) return req.error(400, "Position ID is missing");
+
+    const tx = cds.tx(req);
+    const { Positions, Candidates, PositionMonthlyFinance, Projects } = cds.entities('my.hrms');
+
+    const pos = await tx.run(SELECT.one.from(Positions).where({ ID: posId }));
+    if (!pos) return req.error(404, "Position not found");
+    if (pos.status === 'Cancelled') return req.info("Position is already cancelled.");
+
+    const cands = await tx.run(SELECT.from(Candidates).where({ position_ID: posId }));
+    const today = new Date();
+    const todayStr = today.toISOString().split('T')[0];
+    const currentMonthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+
+    // 1. Cascade rejections to associated candidate pools
+    for (const cand of cands) {
+        if (cand.status === 'Proposed') {
+            await tx.run(UPDATE(Candidates).set({ status: 'Rejected', rejectReason: 'Position cancelled' }).where({ ID: cand.ID }));
+        } else if (cand.status === 'Approved') {
+            await tx.run(UPDATE(Candidates).set({ endDate: todayStr }).where({ ID: cand.ID }));
+        }
+    }
+
+    // 2. Wipe structural financial performance forecasts for subsequent months
+    const finances = await tx.run(SELECT.from(PositionMonthlyFinance).where({ position_ID: posId }));
+    for (const fin of finances) {
+        if (fin.month > currentMonthStr) {
+            await tx.run(UPDATE(PositionMonthlyFinance).set({ paid: 0, worked: 0, netProfit: 0 }).where({ ID: fin.ID }));
+        }
+    }
+
+    // 3. Commit explicit terminal lifecycle state
+    await tx.run(UPDATE(Positions).set({ status: 'Cancelled' }).where({ ID: posId }));
+
+    // 4. Fire cross-entity project side effects and flush websockets
+    if (pos.project_ID) {
+        const { autoUpdateProjectStatus } = require('./project-calculators');
+        await autoUpdateProjectStatus(pos.project_ID, req);
+        await tx.run(UPDATE(Projects).set({ modifiedAt: today.toISOString() }).where({ ID: pos.project_ID }));
+        if (global.io) global.io.emit('data_updated');
+    }
+
+    req.info("Position successfully cancelled.");
+    return await tx.run(SELECT.one.from(req.target).where({ ID: posId }));
+}
+
 module.exports = {
-    computePositionsRuntimeExtensions
+    computePositionsRuntimeExtensions,
+    processPositionCancellation
 };
+
