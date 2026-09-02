@@ -28,12 +28,12 @@ jobs:
         if: ${{ github.event.inputs.target_env == 'dev' }}
         run: |
           cd /home/adm650/Outsource-calc
-
-          docker compose up -d --build db-dev app-dev
+          docker compose up -d --build app-dev
+          docker compose restart nginx
 
       - name: Deploy PROD
         if: ${{ github.event.inputs.target_env == 'prod' }}
         run: |
           cd /home/adm650/Outsource-calc
-
-          docker compose up -d --build db-prod app-prod
+          docker compose up -d --build app-prod
+          docker compose restart nginx
