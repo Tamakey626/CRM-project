@@ -4,7 +4,8 @@ const { getLogger } = require('./logger');
 const LOG = getLogger('pnl-parser');
 
 /**
- * SheetWrapper - Simulates standard Google Apps Script 1-based index table APIs
+ * Обертка для симуляции методов Google Apps Script (1-based index)
+ * Работает поверх сырых 0-based массивов из Google Sheets API.
  */
 class SheetWrapper {
     constructor(values, formulas) {
@@ -12,12 +13,13 @@ class SheetWrapper {
         this.formulas = formulas || [];
     }
 
-    _sliceGrid(matrix, row, col, numRows, numCols) {
+    getValues(row, col, numRows, numCols) {
         const rIdx = row - 1;
         const cIdx = col - 1;
         const result = [];
         for (let i = 0; i < numRows; i++) {
-            const rowData = matrix[rIdx + i] || [];
+            const rowData = this.values[rIdx + i] || [];
+            // Добиваем пустые ячейки, если строка короче нужного
             const slice = rowData.slice(cIdx, cIdx + numCols);
             while (slice.length < numCols) slice.push("");
             result.push(slice);
@@ -25,12 +27,17 @@ class SheetWrapper {
         return result;
     }
 
-    getValues(row, col, numRows, numCols) {
-        return this._sliceGrid(this.values, row, col, numRows, numCols);
-    }
-
     getFormulas(row, col, numRows, numCols) {
-        return this._sliceGrid(this.formulas, row, col, numRows, numCols);
+        const rIdx = row - 1;
+        const cIdx = col - 1;
+        const result = [];
+        for (let i = 0; i < numRows; i++) {
+            const rowData = this.formulas[rIdx + i] || [];
+            const slice = rowData.slice(cIdx, cIdx + numCols);
+            while (slice.length < numCols) slice.push("");
+            result.push(slice);
+        }
+        return result;
     }
 
     lastRow() {
@@ -50,21 +57,18 @@ const extractSalaryFromFormula = (formula) => {
         const num = Number(match[1]);
         if (max === null || num > max) max = num;
     }
-    return max !== null ? max : "";
-};
+    return blocks;
+}
 
-/**
- * Evaluates active monthly gross compensation boundaries based on historical resource engagement.
- */
-const deriveSalaryFromBlock = (salaryFormulas, worked, paid) => {
-    const findFirstActiveRate = (activityMetrics) => {
+function deriveSalaryFromBlock(salaryFormulas, worked, paid) {
+    const firstActive = (activity) => {
         for (let i = 0; i < salaryFormulas.length; i++) {
-            if (salaryFormulas[i] && (Number(activityMetrics[i]) || 0) > 0) {
-                const rate = extractSalaryFromFormula(salaryFormulas[i]);
-                if (rate !== "" && Number(rate) > 0) return rate;
-            }
+            if (!salaryFormulas[i]) continue;
+            if ((Number(activity[i]) || 0) <= 0) continue;
+            const g = extractSalaryFromFormula(salaryFormulas[i]);
+            if (g !== "" && Number(g) > 0) return g;
         }
-        return null;
+        return "";
     };
 
     const activeRate = findFirstActiveRate(worked) || findFirstActiveRate(paid);
@@ -76,45 +80,37 @@ const deriveSalaryFromBlock = (salaryFormulas, worked, paid) => {
             if (staticRate !== "") return staticRate;
         }
     }
-    return "";
-};
+    return g;
+}
 
-/**
- * Calculates linear start/end month indexes based on non-zero financial interactions.
- */
-const activeMonthRange = (paidMetrics) => {
+function extractSalaryFromFormula(formula) {
+    if (!formula) return "";
+    const re = /\\s(\d+(?:\.\d+)?)/g;
+    let m, max = null;
+    while ((m = re.exec(formula)) !== null) {
+        const n = Number(m[1]);
+        if (max === null || n > max) max = n;
+    }
+    return max !== null ? max : "";
+}
+
+function activeMonthRange(paid) {
     let first = -1, last = -1;
-    for (let i = 0; i < paidMetrics.length; i++) {
-        if ((Number(paidMetrics[i]) || 0) > 0) {
+    for (let i = 0; i < paid.length; i++) {
+        if ((Number(paid[i]) || 0) > 0) {
             if (first === -1) first = i;
             last = i;
         }
     }
     return { first, last };
-};
+}
 
-/**
- * Translates linear spreadsheet month boundaries into normative ISO-8601 calendar strings.
- */
-const toStartEndDates = (range, year) => {
-    if (range.first < 0 || range.last < 0) return { startDate: null, endDate: null };
-    const pad = (x) => String(x).padStart(2, '0');
-    return {
-        startDate: `${year}-${pad(range.first + 1)}-01`,
-        endDate: `${year}-${pad(range.last + 1)}-${pad(LAYOUT.MONTH_LAST_DAY[range.last])}`
-    };
-};
-
-/**
- * Computes maximum operational Full-Time Equivalent (FTE) against standard benchmark hour frames.
- */
-const deriveFte = (paidMetrics, normativeHours) => {
+function deriveFte(paid, norm) {
     let maxFte = 0;
-    const boundaryLength = Math.min(paidMetrics.length, normativeHours.length);
-    for (let i = 0; i < boundaryLength; i++) {
-        const paid = Number(paidMetrics[i]) || 0;
-        const norm = Number(normativeHours[i]) || 0;
-        if (paid > 0 && norm > 0) maxFte = Math.max(maxFte, paid / norm);
+    const n = Math.min(paid.length, norm.length);
+    for (let i = 0; i < n; i++) {
+        const p = Number(paid[i]) || 0, nm = Number(norm[i]) || 0;
+        if (p > 0 && nm > 0) maxFte = Math.max(maxFte, p / nm);
     }
     if (maxFte <= 0) return "";
     const r = Math.round(maxFte * 10) / 10;
@@ -152,13 +148,22 @@ function parseRoleBlocks(sheet) {
         const salaryFormulas = formulaRows?.[0] || [];
         const salaryGross = deriveSalaryFromBlock(salaryFormulas, worked, paid);
 
-        blocks.push({ position, grade, salaryGross, netProfit, paid, worked, blockStartRow: startRow });
-    }
-    return blocks;
+function toStartEndDates(range, year) {
+    if (range.first < 0 || range.last < 0) return { startDate: null, endDate: null };
+    const pad = (x) => (x < 10 ? "0" + x : "" + x);
+    return {
+        startDate: `${year}-${pad(range.first + 1)}-01`,
+        endDate: `${year}-${pad(range.last + 1)}-${pad(MONTH_LAST_DAY[range.last])}`
+    };
 }
 
 /**
- * Core PnL Data Parser API Implementation
+ * Главная экспортируемая функция
+ * @param {Array} rawValues - Сырые значения (UNFORMATTED_VALUE) от Google Sheets API
+ * @param {Array} rawFormulas - Сырые формулы (FORMULA) от Google Sheets API
+ * @param {Number} projectYear - Год проекта (из контекста SAP)
+ * @param {Boolean} includeFte - Считать ли FTE (по умолчанию true)
+ * @returns {Array} Массив готовых объектов с позициями
  */
 function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
     try {
@@ -288,5 +293,6 @@ function parseAllocationsData(positionsData, projectYear, dbNormsMap = {}) {
 }
 
 module.exports = {
-    parsePnLData
+    parsePnLData,
+    DIRECTORY
 };
