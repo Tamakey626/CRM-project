@@ -130,7 +130,36 @@ async function autoUpdateProjectStatus(projectId, req) {
     }
 }
 
+/**
+ * Rolls up the earliest start date and latest end date from nested positions into the main project record.
+ */
+function rollupProjectDates(positions, reqData) {
+    if (!positions || positions.length === 0) return;
+
+    const startDates = [];
+    const endDates = [];
+
+    positions.forEach(pos => {
+        if (pos.startDate) startDates.push(new Date(pos.startDate));
+        if (pos.endDate) endDates.push(new Date(pos.endDate));
+    });
+
+    if (startDates.length > 0 && endDates.length > 0) {
+        const startTimestamps = startDates.map(date => date.getTime());
+        const endTimestamps = endDates.map(date => date.getTime());
+
+        const minTimestamp = Math.min(...startTimestamps);
+        const maxTimestamp = Math.max(...endTimestamps);
+
+        reqData.startDate = new Date(minTimestamp).toISOString().split('T')[0];
+        reqData.endDate = new Date(maxTimestamp).toISOString().split('T')[0];
+
+        console.log(`[Date Rollup] Computed boundaries: ${reqData.startDate} -> ${reqData.endDate}`);
+    }
+}
+
 module.exports = {
     computeProjectAnalytics,
-    autoUpdateProjectStatus
+    autoUpdateProjectStatus,
+    rollupProjectDates
 };

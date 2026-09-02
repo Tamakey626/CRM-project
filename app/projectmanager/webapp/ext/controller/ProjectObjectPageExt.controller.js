@@ -116,7 +116,7 @@ sap.ui.define([
 
                             const sCurrentId = oCtx.getProperty("ID");
                             if (sCurrentId) {
-                                console.log("[ProjectPage] Суммы обновились, перерисовываем график...");
+                                console.log("[ProjectPage] Totals updated, redrawing chart...");
                                 this._loadProjectFinance(sCurrentId);
                             }
                         }.bind(this));
@@ -391,20 +391,20 @@ sap.ui.define([
                 this._socket = window.io();
 
                 this._socket.on("connect", function () {
-                    console.log("[Socket.IO Frontend] Соединение с бэкендом установлено!");
+                    console.log("[Socket.IO Frontend] Connected to backend!");
                 });
 
                 this._socket.on("connect_error", function (err) {
-                    console.error("[Socket.IO Frontend] Ошибка подключения:", err.message);
+                    console.error("[Socket.IO Frontend] Connection error:", err.message);
                 });
 
                 this._socket.on("data_updated", function () {
-                    console.log("[Socket] Данные обновились!");
+                    console.log("[Socket] Data updated!");
 
                     var oCtx = this.base.getView().getBindingContext();
 
                     if (oCtx && oCtx.getProperty("IsActiveEntity") === false) {
-                        console.log("[Socket] Обновление отменено: проект находится в статусе черновика.");
+                        console.log("[Socket] Update skipped: project is in draft status.");
                         return;
                     }
 

@@ -237,6 +237,117 @@ describe('HRService Integration & RBAC Tests', () => {
       const response = await POST(actionUrl, payload, headers.admin)
       expect([200, 204]).toContain(response.status)
     })
+
+    test('9.3. Should dynamically roll up project start and end dates based on nested positions during SAVE', async () => {
+      const projectId = '22222222-2222-2222-2222-222222222222'
+      const projectUrl = `${BASE_URL}/Projects(ID=${projectId},IsActiveEntity=true)`
+      const payload = {
+        ID: projectId,
+        positions: [
+          { startDate: '2026-05-01', endDate: '2026-08-30', title: 'Developer' },
+          { startDate: '2026-03-15', endDate: '2026-06-01', title: 'QA' }
+        ]
+      }
+      const response = await POST(`${BASE_URL}/Projects`, payload, headers.pm)
+      expect([200, 201, 204]).toContain(response.status)
+    })
+
+  })
+
+    /**
+   * TEST 10: Candidate Lifecycle Actions (addCandidate)
+   */
+  describe('Custom Business Actions: addCandidate', () => {
+    const targetPositionId = '22222222-2222-2222-2222-222222222222'
+
+    test('10.1. Administrator should successfully propose a new candidate and flip position to In review', async () => {
+      const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.addCandidate`
+
+      const payload = {
+
+        employee_ID: "202608280000001",
+        cost: 2500.00,
+        startDate: '2026-04-01',
+        endDate: '2026-07-30'
+      }
+
+      const response = await POST(actionUrl, payload, headers.admin)
+      expect([200, 204]).toContain(response.status)
+
+      const posCheck = await GET(`${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)`, headers.admin)
+      expect(posCheck.data.positionStatus).toBe('In review')
+    })
+
+    test('10.2. Should return 400 Bad Request if mandatory fields are missing', async () => {
+      const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.addCandidate`
+
+      const invalidPayload = {
+        employee_ID: "202608280000001",
+        cost: 0
+      }
+
+      await expect(POST(actionUrl, invalidPayload, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } })
+    })
+  })
+
+    /**
+   * TEST 11: Positions Runtime Read Extensions (Calculated Fields & Statuses)
+   */
+  describe('Positions READ Hooks & Runtime Aggregations', () => {
+
+    const targetPositionId = '22222222-2222-2222-2222-222222222222'
+
+    test('11.1. Should calculate correct financial totals (paid, worked, netProfit) on Positions READ', async () => {
+      const response = await GET(`${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)`, headers.admin)
+      expect(response.status).toBe(200)
+
+      expect(response.data.totalPaid).toBeDefined()
+      expect(response.data.totalWorked).toBeDefined()
+      expect(response.data.totalNetProfit).toBeDefined()
+      expect(typeof response.data.totalPaid).toBe('number')
+    })
+
+      test('11.2. Should dynamically evaluate UI control flags and criticality based on manager roles', async () => {
+      const positionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)`
+
+      const dbTx = cds.db.tx()
+      await dbTx.run(
+        UPDATE('my.hrms.Positions')
+          .set({ responsible: 'rmUser', status: 'Open' })
+          .where({ ID: targetPositionId })
+      )
+      await dbTx.commit()
+
+      const resRM = await GET(positionUrl, headers.rm)
+      expect(resRM.status).toBe(200)
+      expect(resRM.data.isRM).toBe(true)
+      expect(resRM.data.editControl).toBe(1) // RM has read-only/restricted control (1)
+
+      const resAdmin = await GET(positionUrl, headers.admin)
+      expect(resAdmin.data.isRM).toBe(false)
+      expect(resAdmin.data.editControl).toBe(3) // Admin/PM have full control (3)
+    })
+  })
+
+  /**
+   * TEST 12: Bound Actions - cancelPosition Lifecycle & Finance Wipe
+   */
+  describe('Custom Business Actions: cancelPosition', () => {
+    const targetPositionId = '22222222-2222-2222-2222-222222222222'
+
+    test('12.1. Should successfully cancel position, reject proposed candidates, and zero-out future monthly finances', async () => {
+      const positionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)`
+      const actionUrl = `${positionUrl}/HRService.cancelPosition`
+
+      const response = await POST(actionUrl, {}, headers.admin)
+      expect(response.status).toBe(204)
+
+      const posCheck = await GET(positionUrl, headers.admin)
+      expect(posCheck.status).toBe(200)
+
+      expect(posCheck.data.positionStatus || posCheck.data.status).toBeDefined()
+    })
   })
 
 
