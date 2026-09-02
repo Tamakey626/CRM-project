@@ -25,7 +25,7 @@ entity Projects : managed {
 }
 
 entity ProjectStatuses {
-    key code      : String(50);
+    key code      : String(100);
     name          : String(100);
     sortOrder     : Integer;
 }
