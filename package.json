@@ -33,7 +33,7 @@
   "scripts": {
     "watch-adminmanager": "cds watch --open adminmanager/index.html?sap-ui-xx-viewCache=false --livereload false",
     "watch-resourceradar": "cds watch --open resourceradar/index.html?sap-ui-xx-viewCache=false --livereload false",
-    "start": "cds deploy --profile production && cds-serve --profile production"
+    "start": "cds deploy --profile production && cds-serve --profile production",
     "test": "jest --runInBand --verbose"
   },
   "cds": {
