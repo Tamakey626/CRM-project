@@ -14,6 +14,129 @@ const transporter = nodemailer.createTransport({
         pass: process.env.SMTP_PASS
     }
 });
+const { DIRECTORY } = require('./pnl-parser');
+
+// Helper: Format Google Chat mention with fallback
+function formatMention(googleId, fallbackName) {
+    return googleId ? `<users/${googleId}>` : `*${fallbackName}*`;
+}
+
+// Helper: Base app URL, shared by every deep link so they can't drift out of sync
+function getAppUrl() {
+    return process.env.APP_URL || 'https://outsource-staff-manager.inno.ws';
+}
+
+// Helper: Generate the Project Deep Link
+function getProjectLink(project) {
+    return `${getAppUrl()}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)`;
+}
+
+function getPositionLink(project, position) {
+    return `${getAppUrl()}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)/positions(ID=${position.ID},IsActiveEntity=true)`;
+}
+// Helper: Generate the Department-specific Thread Key
+function getThreadKey(project, position) {
+    const dept = (DIRECTORY[position.title] && DIRECTORY[position.title].department) || 'Unknown';
+    return `PROJECT_${project.ID}_DEPT_${dept.replace(/\s+/g, '_')}`;
+}
+
+async function sendCandidateAddedNotification(pmEmail, employee, position, project,pmGoogleId) {
+    const positionLink = getPositionLink(project, position);
+    const pmMention = formatMention(pmGoogleId, pmEmail);
+    // 1. Email to PM
+    if (process.env.SMTP_USER) {
+        const subject = `Review Required: New Candidate for ${position.title} [${project.name}]`;
+        await transporter.sendMail({
+            from: `"Staff Manager" <${process.env.SMTP_USER}>`,
+            to: pmEmail,
+            subject: subject,
+            html: `
+                <div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
+                    <h2 style="color: #0070f2; margin-top: 0;">Candidate Proposed</h2>
+                    <p style="color: #333; font-size: 16px;">Ресурсный менеджер предложил кандидата <strong>${employee.lastName} ${employee.firstName}</strong> на позицию <strong>${position.title}</strong> в проекте <strong>${project.name}</strong>.</p>
+                    <div style="margin-top: 20px;">
+                        <a href="${positionLink}" style="background-color: #0070f2; color: white; padding: 10px 20px; text-decoration: none; border-radius: 4px;">Перейти к ревью</a>
+                    </div>
+                </div>
+            `
+        }).catch(err => console.error(`[Email Error]`, err.message));
+    }
+
+    // 2. Google Chat Notification
+    if (project.googleChatWebhook) {
+        const threadKey = getThreadKey(project, position);
+        const text = `👀 ${pmMention} Action Required: RM has proposed candidate *${employee.lastName} ${employee.firstName}* for the *${position.title}* role in *${project.name}*.\n<${positionLink}|Review Candidate>`;
+        await postWebhook(project.googleChatWebhook + REPLY_OPTION, text, threadKey);
+    }
+}
+
+// Note: Added pmEmail to notify both RM and PM as per your state diagram
+async function sendCandidateApprovedNotification(rmEmail, pmEmail, employee, position, project,rmGoogleId, pmGoogleId) {
+    const projectLink = getProjectLink(project);
+    const positionLink = getPositionLink(project, position);
+    const rmMention = formatMention(rmGoogleId, rmEmail);
+
+    // 1. Email to RM and PM
+    if (process.env.SMTP_USER) {
+        const subject = `Approved: Candidate for ${position.title} [${project.name}]`;
+        await transporter.sendMail({
+            from: `"Staff Manager" <${process.env.SMTP_USER}>`,
+            to: [rmEmail, pmEmail].join(','),
+            subject: subject,
+            html: `
+                <div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
+                    <h2 style="color: #5CB85C; margin-top: 0;">Candidate Approved!</h2>
+                    <p style="color: #333; font-size: 16px;">Кандидат <strong>${employee.lastName} ${employee.firstName}</strong> утвержден на позицию <strong>${position.title}</strong>.</p>
+                    <p style="color: #333;">Позиция теперь переведена в статус <strong>Filled</strong>.</p>
+                    <div style="margin-top: 20px;">
+                        <a href="${projectLink}" style="background-color: #0070f2; color: white; padding: 10px 20px; text-decoration: none; border-radius: 4px;">Открыть проект</a>
+                    </div>
+                </div>
+            `
+        }).catch(err => console.error(`[Email Error]`, err.message));
+    }
+
+    // 2. Google Chat Notification
+    if (project.googleChatWebhook) {
+        const threadKey = getThreadKey(project, position);
+        const text = `✅ ${rmMention} *Approved:* PM approved candidate *${employee.lastName} ${employee.firstName}* for the *${position.title}* role in *${project.name}*! The position is now Filled.\n<${positionLink}|View Position>`;
+        await postWebhook(project.googleChatWebhook + REPLY_OPTION, text, threadKey);
+    }
+}
+
+async function sendCandidateRejectedNotification(rmEmail, reason, employee, position, project,rmGoogleId) {
+    const projectLink = getProjectLink(project);
+    const positionLink = getPositionLink(project, position);
+    const rmMention = formatMention(rmGoogleId, rmEmail);
+
+    // 1. Email to RM
+    if (process.env.SMTP_USER) {
+        const subject = `Rejected: Candidate for ${position.title} [${project.name}]`;
+        await transporter.sendMail({
+            from: `"Staff Manager" <${process.env.SMTP_USER}>`,
+            to: rmEmail,
+            subject: subject,
+            html: `
+                <div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
+                    <h2 style="color: #D9534F; margin-top: 0;">Candidate Rejected</h2>
+                    <p style="color: #333; font-size: 16px;">Кандидат <strong>${employee.lastName} ${employee.firstName}</strong> был отклонен с позиции <strong>${position.title}</strong>.</p>
+                    <p style="color: #333;"><strong>Причина:</strong> ${reason}</p>
+                    <p style="color: #333;">Пожалуйста, подберите нового кандидата.</p>
+                    <div style="margin-top: 20px;">
+                        <a href="${projectLink}" style="background-color: #0070f2; color: white; padding: 10px 20px; text-decoration: none; border-radius: 4px;">Открыть проект</a>
+                    </div>
+                </div>
+            `
+        }).catch(err => console.error(`[Email Error]`, err.message));
+    }
+
+    // 2. Google Chat Notification
+    if (project.googleChatWebhook) {
+        const threadKey = getThreadKey(project, position);
+        const text = `❌ ${rmMention} *Rejected:* PM rejected candidate *${employee.lastName} ${employee.firstName}* for the *${position.title}* role in *${project.name}*.\n*Reason:* ${reason}\n<${positionLink}|Propose New Candidate>`;
+        await postWebhook(project.googleChatWebhook + REPLY_OPTION, text, threadKey);
+    }
+}
 
 async function sendGroupedEmailNotification(rmEmail, positions, project) {
     // Защита: если настройки почты не заданы, просто пишем в консоль
@@ -111,6 +234,7 @@ async function postWebhook(url, text, threadKey) {
 
 async function sendProjectChatNotification(project, rmGroups) {
     const webhookUrl = project.googleChatWebhook;
+    if (!webhookUrl) return;
 
     if (!webhookUrl) {
         LOG.info('Google Chat webhook not configured for project, notification skipped', {
@@ -121,24 +245,36 @@ async function sendProjectChatNotification(project, rmGroups) {
 
     const threadKey = `PROJECT_${project.ID}`;
     const urlBase = webhookUrl + REPLY_OPTION;
-    const appUrl = process.env.APP_URL;
-    const projectLink = `${appUrl}/index.html#projectmanager-display&/Projects(ID=${project.ID},IsActiveEntity=true)`;
+    const projectLink = getProjectLink(project);
 
-    // 1. Отправляем ОДИН заголовок на весь проект и тегаем всех через <users/all>
-    const header = `<users/all> 🚀 *${project.name}* - Staffing updates`;
-    await postWebhook(urlBase, header, threadKey);
-
-    // 2. Проходимся по каждому RM и кидаем его позиции отдельным ответом в тред
+    const deptGroups = {};
     for (const group of rmGroups) {
+        for (const pos of group.positions) {
+            const dept = (DIRECTORY[pos.title] && DIRECTORY[pos.title].department) || 'Unknown';
+            if (!deptGroups[dept]) deptGroups[dept] = [];
+            deptGroups[dept].push({ ...pos, rmGoogleId: group.rmGoogleId, rmEmail: group.rmEmail });
+        }
+    }
+
+    for (const [dept, posList] of Object.entries(deptGroups)) {
+        const threadKey = `PROJECT_${project.ID}_DEPT_${dept.replace(/\s+/g, '_')}`;
+        
+        // 1. Keep <users/all> in the header to ensure the thread is created successfully
+        const header = `<users/all> 🚀 *${project.name}* - Staffing updates for *${dept}* department`;
+        await postWebhook(urlBase, header, threadKey);
         await delay(RATE_LIMIT_MS);
 
-        const rolesList = group.positions.map(pos =>
-            `• *${pos.title}* (${pos.grade || 'N/A'}) | Stack: ${pos.stack || 'N/A'}`
+        // 2. Put the specific RM mentions in the details block
+        const rmMentions = [...new Set(posList.map(p => formatMention(p.rmGoogleId, p.rmEmail)))].join(', ');
+        
+        const rolesList = posList.map(pos =>
+            `• *${pos.title}* (${pos.grade || 'N/A'}) | Stack: ${pos.stack || 'N/A'} | Assigned to: ${pos.responsible}`
         ).join('\n');
+        console.log("mention",rmMentions);
 
-        const details = `*Assigned to:* ${group.rmEmail}\n\n${rolesList}\n\n<${projectLink}|Открыть проект в Staff Manager>`;
-
+        const details = `Attention ${rmMentions}:\n\n${rolesList}\n\n<${projectLink}|Open in Staff Manager>`;
         await postWebhook(urlBase, details, threadKey);
+        await delay(RATE_LIMIT_MS);
     }
     LOG.info('Project chat notification sent', {
       payload: { projectId: project.ID, rmCount: rmGroups.length }
@@ -147,5 +283,8 @@ async function sendProjectChatNotification(project, rmGroups) {
 
 module.exports = {
     sendGroupedEmailNotification,
-    sendProjectChatNotification
+    sendProjectChatNotification,
+    sendCandidateAddedNotification,
+    sendCandidateApprovedNotification,
+    sendCandidateRejectedNotification
 };
