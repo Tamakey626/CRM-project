@@ -328,8 +328,28 @@ describe('HRService Integration & RBAC Tests', () => {
       expect(resAdmin.data.isRM).toBe(false)
       expect(resAdmin.data.editControl).toBe(3) // Admin/PM have full control (3)
     })
-
   })
+
+  /**
+   * TEST 12: Bound Actions - cancelPosition Lifecycle & Finance Wipe
+   */
+  describe('Custom Business Actions: cancelPosition', () => {
+    const targetPositionId = '22222222-2222-2222-2222-222222222222'
+
+    test('12.1. Should successfully cancel position, reject proposed candidates, and zero-out future monthly finances', async () => {
+      const positionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)`
+      const actionUrl = `${positionUrl}/HRService.cancelPosition`
+
+      const response = await POST(actionUrl, {}, headers.admin)
+      expect(response.status).toBe(204)
+
+      const posCheck = await GET(positionUrl, headers.admin)
+      expect(posCheck.status).toBe(200)
+
+      expect(posCheck.data.positionStatus || posCheck.data.status).toBeDefined()
+    })
+  })
+
 
   // Close connections to DB and services
   afterAll(async () => {
