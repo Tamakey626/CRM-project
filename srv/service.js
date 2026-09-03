@@ -1,7 +1,7 @@
 const cds = require("@sap/cds");
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
-const { parsePnLData } = require('./pnl-parser');
+const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
 const { getLogger } = require('./logger')
 const { sendGroupedEmailNotification, sendProjectChatNotification } = require('./notifications');
 const {
@@ -643,43 +643,13 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("giveAccess", "Projects", async (req) => {
-    const projectId = req.params[req.params.length - 1].ID;
-    const { employee_ID, position_IDs } = req.data;
-    const { PositionAccesses } = srv.entities;
-
-    if (!employee_ID || !position_IDs || position_IDs.length === 0) {
-      return req.error(400, "Please select an employee and at least one position.");
-    }
-
-    const tx = cds.tx(req);
-    let count = 0;
-
-    for (const posId of position_IDs) {
-      // Проверяем, нет ли уже такого доступа
-      const exists = await tx.run(
-        SELECT.one.from(PositionAccesses).where({ position_ID: posId, employee_ID: employee_ID })
-      );
-      if (!exists) {
-        await tx.run(INSERT.into(PositionAccesses).entries({
-          ID: cds.utils.uuid(),
-          project_ID: projectId,
-          position_ID: posId,
-          employee_ID: employee_ID
-        }));
-        count++;
-      }
-    }
-    
-    req.info(`Successfully granted access to ${count} positions!`);
+    return await grantBulkPositionAccess(req);
   });
 
   srv.on("revokeAccess", "Projects", async (req) => {
-    const { access_ID } = req.data;
-    const { PositionAccesses } = srv.entities;
-    
-    await cds.tx(req).run(DELETE.from(PositionAccesses).where({ ID: access_ID }));
-    req.info("Access revoked successfully.");
+    return await revokePositionAccess(req);
   });
+
 
   // Отключаем старый "Auto-sync" на SAVE (он больше не нужен, PM должен всё делать осознанно через кнопку)
   srv.on("SAVE", "Projects", async (req, next) => {
