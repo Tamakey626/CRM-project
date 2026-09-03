@@ -7,6 +7,7 @@
   "private": true,
   "dependencies": {
     "@cap-js/postgres": "^1.11.0",
+    "@cap-js/sqlite": "^1",
     "@sap/cds": "^8",
     "@sap/cds-dk": "^8",
     "@sap/xssec": "^4.13.0",
@@ -22,7 +23,6 @@
   },
   "devDependencies": {
     "@cap-js/cds-types": "^0.10.0",
-    "@cap-js/sqlite": "^1",
     "@sap/cds-fiori": "^2.3.0",
     "@sap/xsenv": "^5",
     "@sap/xssec": "^4",
@@ -31,48 +31,34 @@
     "jest": "^30.4.2"
   },
   "scripts": {
-    "start": "cds-serve",
     "watch-adminmanager": "cds watch --open adminmanager/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "watch-resourceradar": "cds watch --open resourceradar/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "start": "cds deploy --profile production && cds-serve --profile production",
     "test": "jest --runInBand --verbose"
   },
   "cds": {
-    "fiori": {
-      "lean": true
-    },
+    "fiori": { "lean": true },
     "requires": {
-      "db": {
-        "[production]": {
+      "[production]": {
+        "db": {
           "kind": "postgres"
-        },
-        "[development]": {
-          "kind": "sqlite",
-          "credentials": {
-            "url": "db.sqlite"
-          }
         }
       },
-      "auth": {
-        "kind": "custom",
-        "impl": "./srv/auth.js"
+      "[development]": {
+        "db": {
+          "kind": "sqlite",
+          "credentials": { "url": "db.sqlite" }
+        }
       },
+      "auth": { "kind": "custom", "impl": "./srv/auth.js" },
       "HRM_API": {
         "kind": "rest",
-        "credentials": {
-          "url": "https://hrm.innowise.com"
-        }
+        "credentials": { "url": "https://hrm.innowise.com" }
       }
     },
-    "log": {
-        "impl": "./srv/logger"
-    }
+    "log": { "impl": "./srv/logger" }
   },
-  "jest": {
-    "testEnvironment": "node"
-  },
-  "workspaces": [
-    "app/*"
-  ],
-  "sapux": [
-    "app/adminmanager"
-  ]
+  "jest": { "testEnvironment": "node" },
+  "workspaces": [ "app/*" ],
+  "sapux": [ "app/adminmanager" ]
 }
