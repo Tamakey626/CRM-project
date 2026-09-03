@@ -1,8 +1,11 @@
 const cds = require("@sap/cds");
-const getLogger = (name) => cds.log(name);
 const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
-const { parsePnLData, parseAllocationsData } = require('./pnl-parser');
+const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
+const { getLogger } = require('./logger');
+const { seedResourceRadarMockData } = require('./utils/radar-seeder');
+
+const { parseAllocationsData } = require('./pnl-parser');
 const {
     sendGroupedEmailNotification,
     sendProjectChatNotification,
@@ -60,115 +63,7 @@ const hrServiceHandler = (srv) => {
     // ==========================================
     // MOCK DATA SEEDER FOR RESOURCE RADAR
     // ==========================================
-    try {
-    const tx = cds.tx();
-    const existingAlloc = await tx.run(SELECT.one.from('my.hrms.EmployeeAllocations'));
-    
-    if (!existingAlloc) {
-        console.log('--- Seeding Rich Mock Data for MVP ---');
-        
-        const today = new Date();
-        const aMonths = [];
-        for (let i = 0; i < 6; i++) {
-            let d = new Date(today.getFullYear(), today.getMonth() + i, 1);
-            aMonths.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-        }
-
-        // 1. Список сотрудников
-        const aEmployees = [
-            { ID: 9901, firstName: "Siarhei", lastName: "Kleshchyk", email: "skles@test.com", grade: "Project Manager Middle", location: "Minsk", lifecycleStatus: "ACTUAL" },
-            { ID: 9902, firstName: "Hanna", lastName: "Voranava", email: "hvor@test.com", grade: "Project Manager Junior", location: "Warsaw", lifecycleStatus: "ACTUAL" },
-            { ID: 9903, firstName: "Aliaksei", lastName: "Semianchuk", email: "asem@test.com", grade: "PM Junior", location: "Any", lifecycleStatus: "ACTUAL" },
-            { ID: 9904, firstName: "Anna", lastName: "Shastakova", email: "asha@test.com", grade: "PM Junior +", location: "Any", lifecycleStatus: "ACTUAL" },
-            { ID: 9905, firstName: "Katsiaryna", lastName: "Trubkina", email: "ktru@test.com", grade: "Project Manager Junior+", location: "Any", lifecycleStatus: "ACTUAL" },
-            { ID: 9906, firstName: "Yuliya", lastName: "Lashkevich", email: "ylash@test.com", grade: "PM Middle", location: "Any", lifecycleStatus: "ACTUAL" },
-            { ID: 9907, firstName: "Mariia", lastName: "Gorinova", email: "mgor@test.com", grade: "Project Manager Middle", location: "Any", lifecycleStatus: "ACTUAL" },
-            { ID: 9908, firstName: "Volha", lastName: "Nikishkina", email: "vnik@test.com", grade: "Project Manager Junior", location: "Any", lifecycleStatus: "ACTUAL" },
-            { ID: 9909, firstName: "Mark", lastName: "Zucarello", email: "markz@test.com", grade: "Frontend Middle", location: "Warsaw", lifecycleStatus: "ACTUAL" },
-            { ID: 9910, firstName: "Andrushkevich", lastName: "M.", email: "am@test.com", grade: "Backend Senior", location: "Minsk", lifecycleStatus: "ACTUAL" }
-        ];
-        await tx.run(INSERT.into('my.hrms.Employees').entries(aEmployees));
-
-        // 2. Список проектов
-        const p1 = cds.utils.uuid(), p2 = cds.utils.uuid(), p3 = cds.utils.uuid(), p4 = cds.utils.uuid(), p5 = cds.utils.uuid();
-        await tx.run(INSERT.into('my.hrms.Projects').entries([
-            { ID: p1, name: "UHCloud 2.0", ownerEmail: "pm.uhcloud@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true },
-            { ID: p2, name: "fastIEP", ownerEmail: "pm.fastiep@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true },
-            { ID: p3, name: "GirlTREK", ownerEmail: "anna.s@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true },
-            { ID: p4, name: "Proleven Project", ownerEmail: "julia.l@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true },
-            { ID: p5, name: "Mottour", ownerEmail: "anna.s@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true }
-        ]));
-
-        const aCalendar = aMonths.map(m => ({ yearMonth: m, normHours: 168.0 }));
-        await tx.run(INSERT.into('my.hrms.ProductionCalendar').entries(aCalendar));
-
-        const aAllocations = [];
-        const warnings = [];
-        
-        const addAlloc = (empId, projId, mIdx, fte, eDate, noEnd, rawName) => {
-            const allocId = cds.utils.uuid();
-            aAllocations.push({
-                ID: allocId, employee_ID: empId, project_ID: projId,
-                yearMonth: aMonths[mIdx], bookedHours: Math.round(fte * 168), fte: fte,
-                startDate: "2026-01-01", endDate: eDate, hasNoEndDate: noEnd, parserRawName: rawName
-            });
-            return allocId;
-        };
-
-        const addAllocRange = (empId, projId, startMIdx, endMIdx, fte, eDate, noEnd, rawName) => {
-            let firstAllocId = null;
-            for (let m = startMIdx; m <= endMIdx && m < aMonths.length; m++) {
-                const allocId = addAlloc(empId, projId, m, fte, eDate, noEnd, rawName);
-                if (firstAllocId === null) firstAllocId = allocId;
-            }
-            return firstAllocId;
-        };
-
-        // Контрольные даты: часть ВНУТРИ 60 дней (для таймлайна), часть ДАЛЬШЕ (для матрицы)
-        const datePast7Aug = new Date(today.getFullYear(), today.getMonth(), 7).toISOString().split('T')[0];
-        const dateAug31    = new Date(today.getFullYear(), today.getMonth(), 31).toISOString().split('T')[0];
-        const dateSep15    = new Date(today.getFullYear(), today.getMonth() + 1, 15).toISOString().split('T')[0];
-        const dateOct10    = new Date(today.getFullYear(), today.getMonth() + 2, 10).toISOString().split('T')[0];
-        const dateJan31    = new Date(today.getFullYear() + 1, 0, 31).toISOString().split('T')[0];
-
-        // 1. Siarhei Kleshchyk: 1.2 FTE во всех 6 месяцах, завершает в Январе 2027
-        const s1 = addAllocRange(9901, p1, 0, 5, 0.8, dateJan31, false, "Kleshchyk Siarhei");
-        addAllocRange(9901, p2, 0, 5, 0.4, dateJan31, false, "Kleshchyk Siarhei");
-
-        // 2. Hanna Voranava: Завершает 7 Августа (Отображается на таймлайне - 30 days ago)
-        addAllocRange(9902, p1, 0, 5, 0.8, datePast7Aug, false, "Voranava Hanna");
-
-        // 3. Aliaksei Semianchuk: Завершает 15 Сентября (Отображается на таймлайне)
-        addAllocRange(9903, p4, 0, 5, 0.8, dateSep15, true, "Semianchuk Aliaksei");
-
-        // 4. Anna Shastakova, Katsiaryna Trubkina, Lashkevich: Завершают 31 Августа (Отображаются на таймлайне)
-        addAllocRange(9904, p3, 0, 5, 0.7, dateAug31, false, "Shastakova Anna");
-        addAllocRange(9905, p2, 0, 5, 0.9, dateAug31, false, "Trubkina Katsiaryna");
-        addAllocRange(9906, p1, 0, 5, 0.5, dateAug31, false, "Lashkevich Yuliya");
-
-        // 5. Mariia Gorinova: Завершает 10 Октября (Отображается на таймлайне +45 days)
-        addAllocRange(9907, p3, 0, 5, 0.5, dateOct10, false, "Mariia Gorinova");
-
-        // 6. Volha Nikishkina, Mark Zucarello: Дальняя дата (Jan 31)
-        addAllocRange(9908, p2, 0, 5, 0.6, dateJan31, false, "Nikishkina Volha");
-        addAllocRange(9909, p5, 0, 5, 1.0, dateJan31, false, "Mark Zucarello");
-
-        // 7. Andrushkevich M.: Завершает 10 Октября (Отображается на таймлайне)
-        const s10 = addAllocRange(9910, p5, 0, 5, 1.1, dateOct10, true, "Andrushkevich M.");
-
-        await tx.run(INSERT.into('my.hrms.EmployeeAllocations').entries(aAllocations));
-
-        warnings.push({ ID: cds.utils.uuid(), allocation_ID: s1, message: "FTE exceeds 1.0 in current month." });
-        warnings.push({ ID: cds.utils.uuid(), allocation_ID: s10, message: "No end date set. Hours booked." });
-
-        await tx.run(INSERT.into('my.hrms.AllocationWarnings').entries(warnings));
-
-        console.log('--- MVP Mock Data Seeded Successfully ---');
-    }
-    await tx.commit();
-} catch (e) {
-    console.error('Error seeding mock data:', e);
-}
+    await seedResourceRadarMockData();
 
 
     setInterval(async () => {
@@ -850,43 +745,13 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("giveAccess", "Projects", async (req) => {
-    const projectId = req.params[req.params.length - 1].ID;
-    const { employee_ID, position_IDs } = req.data;
-    const { PositionAccesses } = srv.entities;
-
-    if (!employee_ID || !position_IDs || position_IDs.length === 0) {
-      return req.error(400, "Please select an employee and at least one position.");
-    }
-
-    const tx = cds.tx(req);
-    let count = 0;
-
-    for (const posId of position_IDs) {
-      // Проверяем, нет ли уже такого доступа
-      const exists = await tx.run(
-        SELECT.one.from(PositionAccesses).where({ position_ID: posId, employee_ID: employee_ID })
-      );
-      if (!exists) {
-        await tx.run(INSERT.into(PositionAccesses).entries({
-          ID: cds.utils.uuid(),
-          project_ID: projectId,
-          position_ID: posId,
-          employee_ID: employee_ID
-        }));
-        count++;
-      }
-    }
-    
-    req.info(`Successfully granted access to ${count} positions!`);
+    return await grantBulkPositionAccess(req);
   });
 
   srv.on("revokeAccess", "Projects", async (req) => {
-    const { access_ID } = req.data;
-    const { PositionAccesses } = srv.entities;
-    
-    await cds.tx(req).run(DELETE.from(PositionAccesses).where({ ID: access_ID }));
-    req.info("Access revoked successfully.");
+    return await revokePositionAccess(req);
   });
+
 
   // Отключаем старый "Auto-sync" на SAVE (он больше не нужен, PM должен всё делать осознанно через кнопку)
   srv.on("SAVE", "Projects", async (req, next) => {

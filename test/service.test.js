@@ -1,3 +1,14 @@
+jest.mock('../server.js', () => ({}));
+
+jest.mock('../srv/logger', () => ({
+  getLogger: () => ({
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn()
+  })
+}));
+
 const cds = require('@sap/cds')
 
 if (!cds.env.requires) cds.env.requires = {}
@@ -350,6 +361,30 @@ describe('HRService Integration & RBAC Tests', () => {
     })
   })
 
+  /**
+   * TEST 13: Bulk Access Management (giveAccess & revokeAccess)
+   */
+  describe('Pessimistic Access Control Actions: giveAccess & revokeAccess', () => {
+    const targetProjectId = '22222222-2222-2222-2222-222222222222'
+
+    const posId1 = '22222222-2222-2222-2222-222222222222'
+    const posId2 = 'fc3e48ed-f200-46b0-b2ec-ae2560ca7924'
+    test('13.1. Should successfully grant access to multiple positions at once (Bulk Operations)', async () => {
+      const actionUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)/HRService.giveAccess`
+      const payload = {
+        employee_ID: 1,
+        position_IDs: [posId1, posId2]
+      }
+
+      const response = await POST(actionUrl, payload, headers.admin)
+      expect([200, 204]).toContain(response.status)
+
+      const accessCheck = await GET(`${BASE_URL}/PositionAccesses?$filter=project_ID eq '${targetProjectId}'`, headers.admin)
+      expect(accessCheck.status).toBe(200)
+      expect(accessCheck.data.value.length).toBeGreaterThanOrEqual(1)
+    })
+
+  })
 
   // Close connections to DB and services
   afterAll(async () => {
