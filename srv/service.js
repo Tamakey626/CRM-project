@@ -3,7 +3,6 @@ const { syncEmployees } = require("./hrm-sync");
 const { stack } = require("@sap/cds/lib/utils/cds-utils");
 const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
 const { getLogger } = require('./logger');
-const { seedResourceRadarMockData } = require('./utils/radar-seeder');
 
 const { parseAllocationsData } = require('./pnl-parser');
 const {
@@ -59,12 +58,6 @@ const hrServiceHandler = (srv) => {
     } else {
       LOG_SYNC.info('Local dev mode: skipping HRM sync, using mock CSV data');
     }
-
-    // ==========================================
-    // MOCK DATA SEEDER FOR RESOURCE RADAR
-    // ==========================================
-    await seedResourceRadarMockData();
-
 
     setInterval(async () => {
       try {
