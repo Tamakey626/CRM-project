@@ -139,6 +139,22 @@ sap.ui.define(
             if (!aContexts || aContexts.length === 0) return;
             Promise.all(aContexts.map((c) => c.requestObject())).then(
               (aRawAllocations) => {
+
+                // 👇👇👇 НАЧАЛО КОСТЫЛЯ ДЛЯ ДЕМО 👇👇👇
+                aRawAllocations.forEach(alloc => {
+                    if (!alloc.employee && alloc.parserRawName) {
+                        const nameParts = alloc.parserRawName.split(" ");
+                        alloc.employee = {
+                            ID: alloc.employee_ID || alloc.parserRawName,
+                            firstName: nameParts.length > 1 ? nameParts.slice(1).join(" ") : "",
+                            lastName: nameParts[0] || "Unknown",
+                            grade: "Specialist",
+                            location: "Mocked"
+                        };
+                    }
+                });
+                // 👆👆👆 КОНЕЦ КОСТЫЛЯ 👆👆👆
+
                 this._buildMatrixData(aRawAllocations);
                 this._buildComingFreeData(aRawAllocations);
               }
