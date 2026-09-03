@@ -34,7 +34,7 @@
     "watch-adminmanager": "cds watch --open adminmanager/index.html?sap-ui-xx-viewCache=false --livereload false",
     "watch-resourceradar": "cds watch --open resourceradar/index.html?sap-ui-xx-viewCache=false --livereload false",
     "start": "cds deploy --profile production && cds-serve --profile production",
-    "test": "jest --runInBand --verbose"
+    "test": "jest"
   },
   "cds": {
     "fiori": { "lean": true },
@@ -58,7 +58,6 @@
     },
     "log": { "impl": "./srv/logger" }
   },
-  "jest": { "testEnvironment": "node" },
   "workspaces": [ "app/*" ],
   "sapux": [ "app/adminmanager" ]
 }

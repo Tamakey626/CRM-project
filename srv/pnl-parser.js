@@ -151,12 +151,13 @@ function parseRoleBlocks(sheet) {
 
 function toStartEndDates(range, year) {
     if (range.first < 0 || range.last < 0) return { startDate: null, endDate: null };
-    const pad = (x) => (x < 10 ? "0" + x : "" + x);
+    const pad = (x) => String(x).padStart(2, '0');
     return {
         startDate: `${year}-${pad(range.first + 1)}-01`,
-        endDate: `${year}-${pad(range.last + 1)}-${pad(MONTH_LAST_DAY[range.last])}`
+        endDate: `${year}-${pad(range.last + 1)}-${pad(LAYOUT.MONTH_LAST_DAY[range.last])}`
     };
 }
+
 
 /**
  * Главная экспортируемая функция
@@ -233,6 +234,7 @@ function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
             reason: error.message,
             stack: error.stack
         });
+        return { positions: [], projectDates: { startDate: null, endDate: null } };
     }
 }
 

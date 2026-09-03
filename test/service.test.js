@@ -1,3 +1,14 @@
+jest.mock('../server.js', () => ({}));
+
+jest.mock('../srv/logger', () => ({
+  getLogger: () => ({
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn()
+  })
+}));
+
 const cds = require('@sap/cds')
 
 if (!cds.env.requires) cds.env.requires = {}
