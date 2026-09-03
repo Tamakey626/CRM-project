@@ -49,7 +49,29 @@ annotate HRService.SystemAdmins with {
     employee @(
         title: 'Employee / Email',
         Common.Text: employee.email,
-        Common.TextArrangement: #TextOnly
+        Common.TextArrangement: #TextOnly,
+        Common.ValueList: {
+            CollectionPath: 'Employees',
+            Parameters: [
+                {
+                    $Type: 'Common.ValueListParameterInOut',
+                    LocalDataProperty: employee_ID,
+                    ValueListProperty: 'ID'
+                },
+                {
+                    $Type: 'Common.ValueListParameterDisplayOnly',
+                    ValueListProperty: 'email'
+                },
+                {
+                    $Type: 'Common.ValueListParameterDisplayOnly',
+                    ValueListProperty: 'fullName'
+                },
+                {
+                    $Type: 'Common.ValueListParameterDisplayOnly',
+                    ValueListProperty: 'department'
+                }
+            ]
+        }
     );
 };
 
@@ -61,7 +83,28 @@ annotate HRService.Projects actions {
         requirements @title: 'Requirements' @UI.MultiLineText: true,
         notes @title: 'Notes' @UI.MultiLineText: true,
         location @title: 'Location',
-        responsible @title: 'Responsible RM',
+        responsible @title: 'Responsible RM' @(
+            Common.Text: responsible,
+            Common.ValueList: {
+                Label         : 'Select RM',
+                CollectionPath: 'ResourceManagers',
+                Parameters    : [
+                    {
+                        $Type            : 'Common.ValueListParameterInOut',
+                        LocalDataProperty: responsible,
+                        ValueListProperty: 'email'
+                    },
+                    {
+                        $Type            : 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'fullName'
+                    },
+                    {
+                        $Type            : 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'location'
+                    }
+                ]
+            }
+        ),
         stack @title: 'Tech Stack',
         grade @title: 'Grade',
         parserCell @title: 'Positions Cell'
@@ -70,7 +113,26 @@ annotate HRService.Projects actions {
 
 annotate HRService.Positions actions {
     addCandidate(
-        employee_ID @title: 'Candidate Name',
+        employee_ID @title: 'Candidate Name' @(
+            Common.ValueList: {
+                CollectionPath: 'Employees',
+                Parameters    : [
+                    {
+                        $Type            : 'Common.ValueListParameterInOut',
+                        LocalDataProperty: employee_ID,
+                        ValueListProperty: 'ID'
+                    },
+                    {
+                        $Type            : 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'fullName'
+                    },
+                    {
+                        $Type            : 'Common.ValueListParameterDisplayOnly',
+                        ValueListProperty: 'location'
+                    }
+                ]
+            }
+        ),
         cost @title: 'Cost',
         startDate @title: 'Start Date',
         endDate @title: 'End Date'
