@@ -999,17 +999,6 @@ annotate service.Positions with actions {
                 'in/isActionEnabled'
             ]
         }
-    )
-    (
-        employee_ID @(Common.ValueList: {
-            CollectionPath: 'Employees',
-            Parameters    : [
-                { $Type: 'Common.ValueListParameterInOut', LocalDataProperty: employee_ID, ValueListProperty: 'ID' },
-                { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'grade' },
-                { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'department' },
-                { $Type: 'Common.ValueListParameterDisplayOnly', ValueListProperty: 'location' }
-            ]
-        })
     );
 };
 
