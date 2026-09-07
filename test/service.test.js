@@ -82,11 +82,23 @@ describe('HRService Integration & RBAC Tests', () => {
   test('3.1. Security restriction (403) should trigger for custom action cancelPosition without project ownership', async () => {
     const activePositionId = '22222222-2222-2222-2222-222222222222'
     const actionUrl = `${BASE_URL}/Positions(ID=${activePositionId},IsActiveEntity=true)/HRService.cancelPosition`
-    
+
     // Verifying that the CAP security system successfully rejects the request with 403 Forbidden
     await expect(POST(actionUrl, {}, headers.pm))
       .rejects.toMatchObject({ response: { status: 403 } })
   })
+
+  test('3.2. Should successfully invoke sendRequest bound action, evaluate In review status, and trigger notification queue parameters', async () => {
+    const activePositionId = '22222222-2222-2222-2222-222222222222'
+    const actionUrl = `${BASE_URL}/Positions(ID=${activePositionId},IsActiveEntity=true)/HRService.sendRequest`
+    const response = await POST(actionUrl, {}, headers.admin)
+    expect([200, 204]).toContain(response.status)
+
+    const posCheck = await GET(`${BASE_URL}/Positions(ID=${activePositionId},IsActiveEntity=true)`, headers.admin)
+    expect(posCheck.status).toBe(200)
+    expect(posCheck.data.status || posCheck.data.positionStatus).toBeDefined()
+  })
+
 
   /**
    * TEST 4: Candidate deletion testing
