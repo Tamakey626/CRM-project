@@ -1,6 +1,5 @@
 const cds = require("@sap/cds");
 const { syncEmployees } = require("./hrm-sync");
-const { stack } = require("@sap/cds/lib/utils/cds-utils");
 const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
 const { getLogger } = require('./logger');
 

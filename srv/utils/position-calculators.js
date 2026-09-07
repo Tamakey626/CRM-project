@@ -170,7 +170,7 @@ function _bufferAndDispatchNotifications(req, pos, proj, Employees) {
       req.context._emailQueue.clear();
       delete req.context._emailTimeout;
 
-      cds.spawn({ every: 0 }, async (tx) => {
+     cds.spawn({ every: 0 }, async (tx) => {
         const chatProjects = new Map();
 
         for (const group of groups) {
@@ -183,10 +183,17 @@ function _bufferAndDispatchNotifications(req, pos, proj, Employees) {
             chatProjects.set(group.project.ID, { project: group.project, rmGroups: [] });
           }
 
-          const rmEmp = await tx.run(SELECT.one.from(Employees).columns("googleId").where({ email: group.rmEmail }));
+          const hasGoogleId = 'googleId' in Employees.elements;
+          let rmGoogleId = null;
+
+          if (hasGoogleId) {
+            const rmEmp = await tx.run(SELECT.one.from(Employees).columns("googleId").where({ email: group.rmEmail }));
+            if (rmEmp) rmGoogleId = rmEmp.googleId;
+          }
+
           chatProjects.get(group.project.ID).rmGroups.push({
             rmEmail: group.rmEmail,
-            rmGoogleId: rmEmp ? rmEmp.googleId : null,
+            rmGoogleId: rmGoogleId,
             positions: group.positions
           });
         }
