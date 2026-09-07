@@ -791,8 +791,7 @@ annotate service.Candidates with @(
             Action: 'HRService.quickEditCandidate',
             Label : 'Edit',
             Inline: true,
-            ![@UI.Importance] : #High,
-            @UI.Hidden: { $edmJson: { $Ne: [{ $Path: 'isRM' }, true] } }
+            ![@UI.Importance] : #High
         },
 
         {
