@@ -1,5 +1,4 @@
 const cds = require("@sap/cds");
-const { google } = require('googleapis');
 const { parsePnLData } = require('../pnl-parser');
 const { calculateDurationInMonths } = require('./cds-helpers');
 
@@ -11,6 +10,7 @@ const sheetCache = new NodeCache({ stdTTL: 180 });
  * Internal Helper: Retrieves table ID, authenticates, and retrieves raw data and formulas
  */
 async function _fetchRawGoogleData(googleSheetLink) {
+  const { google } = require('googleapis');
   if (!googleSheetLink) return null;
 
   let parsedUrl;
@@ -200,7 +200,160 @@ async function fetchGoogleSheetData(project, tx) {
   return parsedData;
 }
 
+/**
+ * Internal Helper: Expands parent project date frames based on selective position boundaries.
+ */
+async function _rollupProjectDateBounds(tx, Projects, projectId, positions, currentProject, calculateDurationInMonths) {
+  let minStart = currentProject.startDate || null;
+  let maxEnd = currentProject.endDate || null;
+
+  positions.forEach(p => {
+    if (p.startDate && (!minStart || p.startDate < minStart)) minStart = p.startDate;
+    if (p.endDate && (!maxEnd || p.endDate > maxEnd)) maxEnd = p.endDate;
+  });
+
+  if (minStart && maxEnd) {
+    const calcDuration = calculateDurationInMonths(minStart, maxEnd);
+    await tx.run(UPDATE(Projects).set({ startDate: minStart, endDate: maxEnd, duration: calcDuration }).where({ ID: projectId }));
+  }
+}
+
+/**
+ * Internal Helper: Batch upserts granular position target finance plans to optimize database overhead.
+ */
+async function _batchUpsertPositionFinances(tx, PositionMonthlyFinance, dbPositions, positionsToImport, currentYear) {
+  const existingPosIds = dbPositions.map(p => p.ID).filter(Boolean);
+  const allExistingFinances = existingPosIds.length > 0 
+    ? await tx.run(SELECT.from(PositionMonthlyFinance).where({ position_ID: { in: existingPosIds } }))
+    : [];
+
+  const financeUpsertPlans = [];
+  const financeInsertEntries = [];
+
+  for (const parsed of positionsToImport) {
+    for (const [monthNum, metrics] of Object.entries(parsed.monthly)) {
+      const monthStr = `${currentYear}-${String(monthNum).padStart(2, '0')}`;
+      const existingFin = allExistingFinances.find(f => f.position_ID === parsed.ID && f.month === monthStr);
+
+      if (existingFin) {
+        financeUpsertPlans.push(
+          tx.run(UPDATE(PositionMonthlyFinance).set({ paid: metrics.paid, worked: metrics.worked, netProfit: metrics.netProfit }).where({ ID: existingFin.ID }))
+        );
+      } else {
+        financeInsertEntries.push({
+          ID: cds.utils.uuid(), position_ID: parsed.ID, month: monthStr,
+          paid: metrics.paid, worked: metrics.worked, netProfit: metrics.netProfit, IsActiveEntity: true
+        });
+      }
+    }
+  }
+
+  if (financeUpsertPlans.length > 0) await Promise.all(financeUpsertPlans);
+  if (financeInsertEntries.length > 0) await tx.run(INSERT.into(PositionMonthlyFinance).entries(financeInsertEntries));
+}
+
+/**
+ * Internal Helper: Commits bulk array footprints for structural capacity allocations and warnings.
+ */
+async function _batchInsertEmployeeAllocations(tx, EmployeeAllocations, AllocationWarnings, Employees, allocations, warnings, freshPositions, projectId) {
+  const allEmployees = await tx.run(SELECT.from(Employees));
+  const bulkAllocEntries = [];
+  const bulkWarningEntries = [];
+
+  for (const alloc of allocations) {
+    const matchedEmp = allEmployees.find(e => `${e.firstName} ${e.lastName}`.toLowerCase().includes((alloc.employeeRawName || '').toLowerCase()) || (e.email && alloc.employeeRawName && alloc.employeeRawName.toLowerCase().includes(e.email.split('@'))));
+    if (matchedEmp) {
+      const matchedPos = freshPositions.find(p => p.parserCell === alloc.parserCell);
+      bulkAllocEntries.push({
+        ID: alloc.ID, employee_ID: matchedEmp.ID, project_ID: projectId, position_ID: matchedPos ? matchedPos.ID : null,
+        yearMonth: alloc.yearMonth, bookedHours: alloc.bookedHours, fte: alloc.fte, startDate: alloc.startDate,
+        endDate: alloc.endDate, hasNoEndDate: alloc.hasNoEndDate, parserRawName: alloc.employeeRawName
+      });
+
+      const allocWarnings = warnings.filter(w => w.allocation_ID === alloc.ID);
+      allocWarnings.forEach(warn => {
+        bulkWarningEntries.push({ ID: warn.ID, allocation_ID: alloc.ID, type: warn.type || 'ExceedsNorm', message: warn.message });
+      });
+    }
+  }
+
+  if (bulkAllocEntries.length > 0) await tx.run(INSERT.into(EmployeeAllocations).entries(bulkAllocEntries));
+  if (bulkWarningEntries.length > 0) await tx.run(INSERT.into(AllocationWarnings).entries(bulkWarningEntries));
+}
+
+/**
+ * Core Export: Public API to process selective import of positions from parsed Google Sheet data.
+ */
+async function importPositionsFromPnL(req) {
+  const projectId = req.params[req.params.length - 1].ID;
+  const { selectedCells } = req.data;
+  const { Projects, Positions, PositionMonthlyFinance, Employees, ProductionCalendar, EmployeeAllocations, AllocationWarnings } = cds.entities('my.hrms');
+
+  if (!selectedCells || selectedCells.length === 0) return req.info("Import canceled: no positions selected.");
+
+  const tx = cds.tx(req);
+  const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
+
+  try {
+    const parsedData = await module.exports.fetchGoogleSheetData(project, tx);
+    if (!parsedData) return req.error(404, "No data found in the spreadsheet.");
+
+    const { parseAllocationsData } = require('../pnl-parser');
+    const { calculateDurationInMonths } = require('./cds-helpers');
+
+    const positionsToImport = parsedData.positions.filter(p => selectedCells.includes(p.parserCell));
+
+    await _rollupProjectDateBounds(tx, Projects, projectId, positionsToImport, project, calculateDurationInMonths);
+
+    const allPosDepts = await tx.run(SELECT.from('my.hrms.PositionDepartments'));
+    const dbPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
+    const currentYear = project.startDate ? new Date(project.startDate).getFullYear() : new Date().getFullYear();
+
+    for (const parsed of positionsToImport) {
+      const posDept = allPosDepts.find(pd => (pd.positionTitle || '').toLowerCase() === (parsed.position || '').toLowerCase());
+      const deptId = posDept ? posDept.defaultDepartment_ID : null;
+      let dbPos = dbPositions.find(p => p.parserCell === parsed.parserCell) || dbPositions.find(p => (p.title || '').toLowerCase() === parsed.position.toLowerCase());
+
+      if (dbPos) {
+        parsed.ID = dbPos.ID;
+        await tx.run(UPDATE(Positions).set({ title: parsed.position, departmentConfig_ID: deptId, grade: parsed.grade || dbPos.grade, responsible: parsed.responsibleRM || dbPos.responsible, parserCell: parsed.parserCell, plannedCost: parsed.salaryGross || 0, startDate: parsed.startDate || dbPos.startDate, endDate: parsed.endDate || dbPos.endDate }).where({ ID: dbPos.ID }));
+      } else {
+        parsed.ID = cds.utils.uuid();
+        await tx.run(INSERT.into(Positions).entries({ ID: parsed.ID, project_ID: projectId, title: parsed.position, departmentConfig_ID: deptId, grade: parsed.grade, location: "any", responsible: parsed.responsibleRM || "", parserCell: parsed.parserCell, plannedCost: parsed.salaryGross || 0, startDate: parsed.startDate, endDate: parsed.endDate, status: 'Draft', IsActiveEntity: true }));
+      }
+    }
+    await _batchUpsertPositionFinances(tx, PositionMonthlyFinance, dbPositions, positionsToImport, currentYear);
+
+    const freshPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
+    const importedCells = positionsToImport.map(p => p.parserCell);
+    const targetPosIds = freshPositions.filter(p => importedCells.includes(p.parserCell)).map(p => p.ID);
+
+    if (targetPosIds.length > 0) {
+      const oldAllocations = await tx.run(SELECT.from(EmployeeAllocations).columns('ID').where({ position_ID: { in: targetPosIds } }));
+      const oldAllocIds = oldAllocations.map(a => a.ID);
+      if (oldAllocIds.length > 0) {
+        await tx.run(DELETE.from(AllocationWarnings).where({ allocation_ID: { in: oldAllocIds } }));
+        await tx.run(DELETE.from(EmployeeAllocations).where({ ID: { in: oldAllocIds } }));
+      }
+    }
+
+    const dbNorms = await tx.run(SELECT.from(ProductionCalendar));
+    const dbNormsMap = {};
+    dbNorms.forEach(n => { dbNormsMap[n.yearMonth] = n.normHours; });
+    const { allocations, warnings } = parseAllocationsData(positionsToImport, currentYear, dbNormsMap);
+
+    await _batchInsertEmployeeAllocations(tx, EmployeeAllocations, AllocationWarnings, Employees, allocations, warnings, freshPositions, projectId);
+
+    tx.context.on('succeeded', () => { if (global.io) global.io.emit('data_updated'); });
+    req.info(`Successfully imported positions: ${positionsToImport.length}`);
+
+  } catch (e) {
+    return req.error(500, e.message);
+  }
+}
+
 module.exports = {
   executeGoogleSync,
-  fetchGoogleSheetData
+  fetchGoogleSheetData,
+  importPositionsFromPnL
 };

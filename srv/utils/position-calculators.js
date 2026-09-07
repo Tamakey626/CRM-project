@@ -141,8 +141,113 @@ async function processPositionCancellation(req) {
     return await tx.run(SELECT.one.from(req.target).where({ ID: posId }));
 }
 
+/**
+ * Internal Helper: Buffers and dispatches grouped email and Google Chat
+ * notifications safely using cds.spawn to avoid closed transaction traps.
+ */
+function _bufferAndDispatchNotifications(req, pos, proj, Employees) {
+  req.context._emailQueue = req.context._emailQueue || new Map();
+  const key = `${pos.responsible}|${proj.ID}`;
+
+  // 1. Initialize buffered layout bucket for target RM if missing
+  if (!req.context._emailQueue.has(key)) {
+    req.context._emailQueue.set(key, {
+      rmEmail: pos.responsible,
+      project: proj,
+      positions: []
+    });
+  }
+
+  // 2. Queue position context snapshot
+  req.context._emailQueue.get(key).positions.push(pos);
+
+  // 3. Defer processing using cds.spawn to handle asynchronous decoupled DB contexts
+  if (!req.context._emailTimeout) {
+    const { sendGroupedEmailNotification, sendProjectChatNotification } = require('../notifications');
+
+    req.context._emailTimeout = setTimeout(() => {
+      const groups = Array.from(req.context._emailQueue.values());
+      req.context._emailQueue.clear();
+      delete req.context._emailTimeout;
+
+     cds.spawn({ every: 0 }, async (tx) => {
+        const chatProjects = new Map();
+
+        for (const group of groups) {
+          // Safe dispatch async email sequence
+          sendGroupedEmailNotification(group.rmEmail, group.positions, group.project)
+            .catch(err => console.error("[Notification] Grouped email failed:", err));
+
+          // Aggregate structural metadata layouts for combined Google Chat message
+          if (!chatProjects.has(group.project.ID)) {
+            chatProjects.set(group.project.ID, { project: group.project, rmGroups: [] });
+          }
+
+          const hasGoogleId = 'googleId' in Employees.elements;
+          let rmGoogleId = null;
+
+          if (hasGoogleId) {
+            const rmEmp = await tx.run(SELECT.one.from(Employees).columns("googleId").where({ email: group.rmEmail }));
+            if (rmEmp) rmGoogleId = rmEmp.googleId;
+          }
+
+          chatProjects.get(group.project.ID).rmGroups.push({
+            rmEmail: group.rmEmail,
+            rmGoogleId: rmGoogleId,
+            positions: group.positions
+          });
+        }
+
+        // Safe dispatch combined Google Chat adaptive logs
+        for (const chatData of chatProjects.values()) {
+          sendProjectChatNotification(chatData.project, chatData.rmGroups)
+            .catch(err => console.error("[Notification] Google Chat cascade failed:", err));
+        }
+      });
+    }, 500);
+  }
+}
+
+/**
+ * Core Export: Processes position request routing, evaluates target lifecycle states (Open/Filled/In review),
+ * triggers cascaded project rollups, and buffers bulk notification event frames.
+ */
+async function processPositionRequest(req) {
+  const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
+  if (!posId) return req.error(400, "Position ID is missing");
+
+  const { Candidates, Positions, Projects, Employees } = cds.entities('my.hrms');
+  const tx = cds.tx(req);
+
+  // 1. Evaluate candidate matrices to determine the target position status frame
+  const approvedCands = await tx.run(SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" }));
+  const proposedCands = await tx.run(SELECT.from(Candidates).where({ position_ID: posId, status: "Proposed" }));
+
+  let targetStatus = "Open";
+  if (approvedCands.length > 0) targetStatus = "Filled";
+  else if (proposedCands.length > 0) targetStatus = "In review";
+
+  // 2. Commit target lifecycle state parameters
+  await tx.run(UPDATE(Positions).with({ status: targetStatus }).where({ ID: posId }));
+
+  // 3. Trigger project status cascaded calculations and dispatch background notifications
+  const pos = await tx.run(SELECT.one.from(Positions).where({ ID: posId }));
+  if (pos && pos.project_ID) {
+    const { autoUpdateProjectStatus } = require('./project-calculators');
+    await autoUpdateProjectStatus(pos.project_ID, req);
+
+    const proj = await tx.run(SELECT.one.from(Projects).where({ ID: pos.project_ID }));
+    if (proj && pos.responsible) {
+      _bufferAndDispatchNotifications(req, pos, proj, Employees);
+    }
+  }
+
+  req.info(`Request sent! Position status updated to ${targetStatus}.`);
+}
+
 module.exports = {
     computePositionsRuntimeExtensions,
-    processPositionCancellation
+    processPositionCancellation,
+    processPositionRequest
 };
 
