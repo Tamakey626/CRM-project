@@ -95,6 +95,7 @@ entity Employees : managed {
     isResourceManager     : Boolean default false;
     department            : String(100);
     grade                 : String(50);
+    profileLink           : String(1000);
 }
 
 entity Locations {

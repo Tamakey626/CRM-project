@@ -264,6 +264,23 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
   });
 
+  srv.on("openHrmProfile", [Candidates, Candidates.drafts], async (req) => {
+    const candidateId = req.params?.at(-1)?.ID || req.data.ID;
+    if (!candidateId) return req.error(400, "Candidate ID not found");
+
+    const data = await SELECT.one.from(Candidates)
+        .columns('employee.profileLink')
+        .where({ ID: candidateId });
+
+    const link = data?.employee?.profileLink;
+
+    if (link) {
+        req.info(`HRM Link: ${link}`);
+    } else {
+        req.warn('Warning: profileLink is missing for this employee');
+    }
+});
+
   // Создание позиции
   srv.before("addPosition", "Projects", async (req) => {
     if (!req.user.is("ProjectManager") && !req.user.is("Admin")) {
@@ -353,6 +370,14 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
     await computeProjectAnalytics(projects, req);
+
+    const isRMOnly = checkIsRMOnly(req);
+    if (isRMOnly) {
+        projects.forEach(p => {
+            p.isStartProjectEnabled = false;
+            p.isFinishProjectEnabled = false;
+        });
+    }
   });
 
   srv.after("READ", ["Candidates", "Candidates.drafts"], async (data, req) => {

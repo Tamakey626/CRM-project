@@ -193,6 +193,8 @@ service HRService {
     ]
     entity Candidates as projection on my.Candidates {
         *,
+        employee : redirected to Employees,
+        employee.profileLink as profileLink : String(1000),
         case
             when status = 'Proposed' then 2 
             when status = 'Approved' then 3 
@@ -208,6 +210,8 @@ service HRService {
         employee.department as department : String(100),
         employee.location as location : String(100)
     } actions {
+        @cds.odata.bindingparameter.name: 'in'
+        action openHrmProfile();
         @cds.odata.bindingparameter.name: 'in'
         @Core.OperationAvailable: in.isActionEnabled
         @Common.SideEffects: {
