@@ -23,7 +23,7 @@ const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = requ
 const { computeProjectAnalytics, autoUpdateProjectStatus, rollupProjectDates } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
-const { computePositionsRuntimeExtensions, processPositionCancellation } = require('./utils/position-calculators');
+const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest } = require('./utils/position-calculators');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
@@ -429,92 +429,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("sendRequest", [Positions, Positions.drafts], async (req) => {
-    const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
-    if (!posId) return req.error(400, "Position ID is missing");
-
-    const { Candidates, Positions, Projects } = cds.entities('my.hrms');
-
-    // --- НАШИ ИЗМЕНЕНИЯ ДЛЯ IN REVIEW ---
-    const approvedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" });
-    const proposedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Proposed" });
-    
-    let targetStatus = "Open";
-    if (approvedCands.length > 0) targetStatus = "Filled";
-    else if (proposedCands.length > 0) targetStatus = "In review";
-    // ------------------------------------
-
-    // 1. Меняем статус позиции
-    await UPDATE(Positions).with({ status: targetStatus }).where({ ID: posId });
-
-    // 2. ЗАПУСКАЕМ АВТООБНОВЛЕНИЕ СТАТУСА ПРОЕКТА (из ветки main)
-    const pos = await SELECT.one.from(Positions).where({ ID: posId });
-    if (pos && pos.project_ID) {
-      await autoUpdateProjectStatus(pos.project_ID, req);
-
-      // 3. НОТИФИКАЦИИ (из твоей ветки feature/notifications)
-      // Нам нужен объект проекта, чтобы передать его в письмо/чат
-      const proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
-
-      if (proj && pos.responsible) {
-        // --- ГРУППИРОВКА ПИСЕМ В ОДНО (ЧЕРЕЗ ГЛОБАЛЬНЫЙ КОНТЕКСТ) ---
-        // 1. Создаем Map (корзину) в рамках единого Batch-запроса от Fiori
-        req.context._emailQueue = req.context._emailQueue || new Map();
-
-        // 2. Ключ группировки: email RM + ID проекта
-        const key = `${pos.responsible}|${proj.ID}`;
-        const rmEmp = await SELECT.one.from(Employees).where({ email: pos.responsible });
-        if (!req.context._emailQueue.has(key)) {
-          // Если для этого RM еще нет корзины, создаем её
-          req.context._emailQueue.set(key, {
-            rmEmail: pos.responsible,
-            rmGoogleId: rmEmp ? rmEmp.googleId : null,
-            project: proj,
-            positions: []
-          });
-        }
-
-        // 3. Кладем позицию в корзину нужного RM
-        req.context._emailQueue.get(key).positions.push(pos);
-
-        // 4. Ставим таймер на полсекунды
-        if (!req.context._emailTimeout) {
-          req.context._emailTimeout = setTimeout(() => {
-            const groups = Array.from(req.context._emailQueue.values());
-            req.context._emailQueue.clear(); // clearing queue
-
-            // Специальная корзина для чата (группируем по проектам)
-            const chatProjects = new Map();
-
-            for (const group of groups) {
-              // Send grouped email to each RM
-              sendGroupedEmailNotification(group.rmEmail, group.positions, group.project)
-                .catch(err => console.error("Error sending email:", err));
-
-              // Собираем данные для Google Chat в новую структуру
-              if (!chatProjects.has(group.project.ID)) {
-                chatProjects.set(group.project.ID, {
-                  project: group.project,
-                  rmGroups: [] // Сюда сложим всех RM этого проекта
-                });
-              }
-              chatProjects.get(group.project.ID).rmGroups.push({
-                rmEmail: group.rmEmail,
-                rmGoogleId: group.rmGoogleId,
-                positions: group.positions
-              });
-            }
-
-            // Отправляем единое уведомление в чат (один заголовок + ответы)
-            for (const chatData of chatProjects.values()) {
-                sendProjectChatNotification(chatData.project, chatData.rmGroups)
-                .catch(err => console.error("Error sending to Chat:", err));
-            }
-          }, 500);
-        }
-      }
-    }
-
-    req.info(`Request sent! Position status updated to ${targetStatus}.`);
+    return await processPositionRequest(req);
   });
 
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
