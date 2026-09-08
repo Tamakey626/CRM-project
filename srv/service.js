@@ -3,11 +3,7 @@ const { syncEmployees } = require("./hrm-sync");
 const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
 const { getLogger } = require('./logger');
 
-const { parseAllocationsData } = require('./pnl-parser');
 const {
-    sendGroupedEmailNotification,
-    sendProjectChatNotification,
-    sendCandidateAddedNotification,
     sendCandidateApprovedNotification,
     sendCandidateRejectedNotification
 } = require('./notifications');
@@ -25,7 +21,7 @@ const { proposeNewCandidate } = require('./utils/candidate-service');
 const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition  } = require('./utils/position-calculators');
 
 const hrServiceHandler = (srv) => {
-  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
+  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
     srv.entities;
 
   // ловит ошибки ЛЮБОГО CRUD во всех entity этого сервиса автоматически
@@ -628,7 +624,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
       if (pos && proj && emp) {
         const rmEmp = await tx.run(SELECT.one.from(Employees).where({ email: pos.responsible }));
-        const pmEmp = await tx.run(SELECT.one.from(Employees).where({ email: proj.ownerEmail }));
         sendCandidateRejectedNotification(
           pos.responsible,
           reason,

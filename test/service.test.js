@@ -22,7 +22,7 @@ cds.env.requires.auth = {
   }
 }
 
-const { GET, POST, PATCH, DELETE } = cds.test(__dirname + '/..', '--in-memory')
+const { GET, POST, DELETE } = cds.test(__dirname + '/..', '--in-memory')
 
 describe('HRService Integration & RBAC Tests', () => {
   const BASE_URL = '/odata/v4/hr'
@@ -352,7 +352,6 @@ describe('HRService Integration & RBAC Tests', () => {
 
     test('9.3. Should dynamically roll up project start and end dates based on nested positions during SAVE', async () => {
       const projectId = '22222222-2222-2222-2222-222222222222'
-      const projectUrl = `${BASE_URL}/Projects(ID=${projectId},IsActiveEntity=true)`
       const payload = {
         ID: projectId,
         positions: [

@@ -19,7 +19,7 @@ sap.ui.define([
             }
         },
 
-        onEmployeeValueHelp: function(oEvent) {
+        onEmployeeValueHelp: function() {
             var oDialog = this._oAccessDialog;
             
             if (!this._oEmpVHDialg) {
@@ -59,7 +59,7 @@ sap.ui.define([
             }
         },
 
-        onGrantAccess: function(oEvent) {
+        onGrantAccess: function() {
             var oDialog = this._oAccessDialog;
             var oProjectContext = this._oProjectContext;
             

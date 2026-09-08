@@ -1,5 +1,4 @@
 const nodemailer = require('nodemailer');
-const cds = require('@sap/cds');
 const { getLogger } = require('./logger')
 
 const LOG = getLogger('notifications')
@@ -71,7 +70,7 @@ async function sendCandidateAddedNotification(pmEmail, employee, position, proje
 }
 
 // Note: Added pmEmail to notify both RM and PM as per your state diagram
-async function sendCandidateApprovedNotification(rmEmail, pmEmail, employee, position, project,rmGoogleId, pmGoogleId) {
+async function sendCandidateApprovedNotification(rmEmail, pmEmail, employee, position, project,rmGoogleId) {
     const projectLink = getProjectLink(project);
     const positionLink = getPositionLink(project, position);
     const rmMention = formatMention(rmGoogleId, rmEmail);
@@ -243,7 +242,6 @@ async function sendProjectChatNotification(project, rmGroups) {
         return;
     }
 
-    const threadKey = `PROJECT_${project.ID}`;
     const urlBase = webhookUrl + REPLY_OPTION;
     const projectLink = getProjectLink(project);
 

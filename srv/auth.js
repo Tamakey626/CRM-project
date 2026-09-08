@@ -113,6 +113,7 @@ module.exports = (req, res, next) => {
             }
         } catch (e) {
             // Игнорируем ошибки декодирования на этапе быстрой проверки
+            LOG.warn('Failed to decode token for quick email check', { reason: e.message });
         }
 
         // 3.1. ПРОВЕРКА КЭША ПО EMAIL (Fast Path)
