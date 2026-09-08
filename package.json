@@ -28,6 +28,7 @@
     "@sap/xssec": "^4",
     "axios": "^1.19.0",
     "cds-plugin-ui5": "^0.17.0",
+    "eslint": "^10.10.0",
     "jest": "^30.4.2"
   },
   "scripts": {
@@ -37,7 +38,9 @@
     "test:ci": "jest --ci --passWithNoTests"
   },
   "cds": {
-    "fiori": { "lean": true },
+    "fiori": {
+      "lean": true
+    },
     "requires": {
       "[production]": {
         "db": {
@@ -47,17 +50,30 @@
       "[development]": {
         "db": {
           "kind": "sqlite",
-          "credentials": { "url": "db.sqlite" }
+          "credentials": {
+            "url": "db.sqlite"
+          }
         }
       },
-      "auth": { "kind": "custom", "impl": "./srv/auth.js" },
+      "auth": {
+        "kind": "custom",
+        "impl": "./srv/auth.js"
+      },
       "HRM_API": {
         "kind": "rest",
-        "credentials": { "url": "https://hrm.innowise.com" }
+        "credentials": {
+          "url": "https://hrm.innowise.com"
+        }
       }
     },
-    "log": { "impl": "./srv/logger" }
+    "log": {
+      "impl": "./srv/logger"
+    }
   },
-  "workspaces": [ "app/*" ],
-  "sapux": [ "app/adminmanager" ]
+  "workspaces": [
+    "app/*"
+  ],
+  "sapux": [
+    "app/adminmanager"
+  ]
 }
