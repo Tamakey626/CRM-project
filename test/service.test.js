@@ -99,6 +99,56 @@ describe('HRService Integration & RBAC Tests', () => {
     expect(posCheck.data.status || posCheck.data.positionStatus).toBeDefined()
   })
 
+  test('3.3. Should successfully invoke addPosition bound action, generate 12 monthly finance slots, and rollup project metrics', async () => {
+    const isolatedProjectId = '22222222-2222-2222-2222-222222222222'
+    const projectUrl = `${BASE_URL}/Projects(ID=${isolatedProjectId},IsActiveEntity=true)`
+    const actionUrl = `${projectUrl}/HRService.addPosition`
+
+    const payload = {
+      title: 'Backend Developer (Node.js)',
+      responsible: 'tech_rm@innowise.com',
+      location: 'Remote',
+      grade: 'Senior'
+    }
+
+    const response = await POST(actionUrl, payload, headers.admin)
+    expect([200, 201, 204]).toContain(response.status)
+
+
+    const positionsCheck = await GET(`${BASE_URL}/Positions?$filter=project_ID eq '${isolatedProjectId}' and title eq 'Backend Developer (Node.js)'`, headers.admin)
+    expect(positionsCheck.status).toBe(200)
+    expect(positionsCheck.data.value.length).toBeGreaterThanOrEqual(1)
+
+    const newPosId = positionsCheck.data.value[0].ID
+
+    const financeCheck = await GET(`${BASE_URL}/PositionMonthlyFinance?$filter=position_ID eq '${newPosId}'`, headers.admin)
+    expect(financeCheck.status).toBe(200)
+    expect(financeCheck.data.value.length).toBe(12)
+  })
+
+  test('3.4. Should successfully invoke addCandidate bound action and create proposed lifecycle footprint', async () => {
+    const targetPositionId = '22222222-2222-2222-2222-222222222222'
+    const testEmployeeId = 1
+
+    const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.addCandidate`
+
+    const payload = {
+      employee_ID: testEmployeeId,
+      cost: 2500.00,
+      startDate: '2026-04-01',
+      endDate: '2026-09-30'
+    }
+
+    const response = await POST(actionUrl, payload, headers.admin)
+
+    expect([200, 201, 204]).toContain(response.status)
+
+    const candidateCheck = await GET(`${BASE_URL}/Candidates?$filter=position_ID eq '${targetPositionId}' and employee_ID eq ${testEmployeeId}`, headers.admin)
+    expect(candidateCheck.status).toBe(200)
+    expect(candidateCheck.data.value.length).toBeGreaterThanOrEqual(1)
+
+    expect(candidateCheck.data.value[0].status).toBe('Proposed')
+  })
 
   /**
    * TEST 4: Candidate deletion testing

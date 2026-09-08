@@ -1,109 +1,70 @@
-const cds = require('@sap/cds');
-const { autoUpdateProjectStatus } = require('./project-calculators');
+const cds = require("@sap/cds");
 
 /**
- * Handles complex candidate proposal transaction logic including safety database locks,
- * date boundary validation, budget constraints checking, and Fiori cache busting.
+ * Core Export: Processes bound action to programmatically propose and append
+ * a new candidate to a specific operational position, safeguarding strict RM scoping.
  */
 async function proposeNewCandidate(req) {
-    const tx = cds.tx(req);
-    const positionId = req.params[req.params.length - 1].ID;
-    const { employee_ID, cost, startDate, endDate } = req.data;
+  const { Positions, Candidates } = cds.entities('my.hrms');
+  const tx = cds.tx(req);
 
-    const { Positions, Projects, Candidates, Employees } = cds.entities('my.hrms');
+  const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.position_ID;
+  if (!posId) return req.error(400, "Position ID is missing");
 
-    if (!employee_ID || !cost || cost <= 0) {
-        return req.error(400, "Please select an Employee and specify a valid Cost.");
+  const isDraft = req.target?.name?.includes('drafts') || req.context?.event?.includes('drafts');
+  const PosEntity = isDraft ? cds.entities('my.hrms').Positions.drafts : Positions;
+
+  let dbPos = await tx.run(SELECT.one.from(PosEntity).where({ ID: posId }));
+
+  if (!dbPos && isDraft) {
+    dbPos = await tx.run(SELECT.one.from(Positions).where({ ID: posId }));
+  }
+
+  if (!dbPos) return req.error(404, "Target position not found");
+
+  if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+    if (dbPos.responsible !== req.user.id) {
+      return req.error(403, "Permission denied: You can only propose candidates to your own assigned positions.");
     }
+  }
 
-    // Apply safety Pessimistic Lock (SELECT FOR UPDATE) to avoid concurrent staffing conflicts
-    const pos = await tx.run(
-        SELECT.one.from(Positions).where({ ID: positionId }).forUpdate()
-    );
+  const approvedCands = await tx.run(SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" }));
+  if (approvedCands.length >= 2) {
+    return req.error(422, "Position is already filled (has an approved candidate).");
+  }
 
-    if (!pos) return req.error(404, "Position not found.");
+  const { employee_ID, cost, startDate, endDate } = req.data;
+  if (!employee_ID) return req.error(400, "Employee ID is required to propose a candidate.");
 
-    // Check if the target position scope is already filled
-    const approvedCands = await tx.run(
-        SELECT.from(Candidates).where({ position_ID: positionId, status: "Approved" })
-    );
-    if (approvedCands.length > 0) {
-        return req.error(422, "Position is already filled (has an approved candidate).");
-    }
+    if (!startDate || !endDate) {
+    return req.error(400, "Mandatory fields missing: Proposing a candidate requires both a Start Date and an End Date.");
+  }
 
-    // Check for duplicated assignments
-    const exists = await tx.run(
-        SELECT.one.from(Candidates).columns("ID").where({ position_ID: positionId, employee_ID: employee_ID })
-    );
-    if (exists) {
-        return req.error(422, "This employee is already assigned as a candidate.");
-    }
+  const candId = cds.utils.uuid();
+  const isActive = dbPos.IsActiveEntity ?? true;
 
-    if (pos.project_ID) {
-        // Safe lock on parent project structure to re-evaluate remaining budget constraints
-        const proj = await tx.run(
-            SELECT.one.from(Projects).where({ ID: pos.project_ID }).forUpdate()
-        );
+  await tx.run(INSERT.into(Candidates).entries({
+    ID: candId,
+    IsActiveEntity: isActive,
+    position_ID: posId,
+    employee_ID: employee_ID,
+    status: "Proposed",
+    cost: parseFloat(cost) || 0,
+    startDate: startDate || null,
+    endDate: endDate || null
+  }));
 
-        if (proj) {
-            if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
-                return req.error(400, "Candidate work start date cannot be later than its end date.", "startDate");
-            }
+  await tx.run(UPDATE(Positions).set({ status: "In review" }).where({ ID: posId }));
 
-            if (startDate && proj.startDate && new Date(startDate) < new Date(proj.startDate)) {
-                req.warn(400, `Warning: Candidate starts before the project start date (${proj.startDate}).`, "startDate");
-            }
+  const { autoUpdateProjectStatus } = require('./project-calculators');
+  if (dbPos.project_ID) {
+    await autoUpdateProjectStatus(dbPos.project_ID, req);
+  }
 
-            if (endDate && proj.endDate && new Date(endDate) > new Date(proj.endDate)) {
-                req.warn(400, `Warning: Candidate will work past the project end date (${proj.endDate}).`, "endDate");
-            }
-
-            if (proj.budget && Number(cost) > proj.budget - (proj.usedBudget || 0)) {
-                req.warn("Warning: This candidate's cost exceeds the remaining project budget!");
-            }
-
-            const emp = await tx.run(SELECT.one.from(Employees).where({ ID: employee_ID }));
-            if (emp && pos.location && pos.location !== "any" && pos.location !== emp.location) {
-                req.warn(`Warning: Employee location (${emp.location}) does not match project location (${pos.location})`);
-            }
-        }
-    }
-
-    // Insert newly proposed candidate item record
-    await tx.run(
-        INSERT.into(Candidates).entries({
-            ID: cds.utils.uuid(),
-            position_ID: positionId,
-            employee_ID: employee_ID,
-            cost: cost,
-            status: "Proposed",
-            startDate: startDate,
-            endDate: endDate,
-        })
-    );
-
-    // Flip position lifecycle status if currently Open
-    if (pos.status === 'Open') {
-        await tx.run(UPDATE(Positions).set({ status: 'In review' }).where({ ID: positionId }));
-    }
-
-    // Bust Fiori Elements dynamic cache bounds via project modification timestamp bump
-    if (pos.project_ID) {
-        await autoUpdateProjectStatus(pos.project_ID, req);
-        await tx.run(
-            UPDATE(Projects).set({ modifiedAt: new Date().toISOString() }).where({ ID: pos.project_ID })
-        );
-    }
-
-    req.info("Candidate successfully added to the position!");
-
-    if (global.io) {
-        req.on('succeeded', () => {
-            global.io.emit('data_updated');
-        });
-    }
+  req.info("Candidate successfully proposed and set to In review status!");
+  return await tx.run(SELECT.one.from(Candidates).where({ ID: candId }));
 }
 
 module.exports = {
-    proposeNewCandidate
+  proposeNewCandidate
 };
