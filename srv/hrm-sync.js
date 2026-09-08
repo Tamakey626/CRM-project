@@ -239,7 +239,8 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap) 
       cost: 0,
       isProjectManager: isPM,
       isResourceManager: isRM,
-      grade: gradeName
+      grade: gradeName,
+      profileLink: hrmProfileUrl
     };
   });
 

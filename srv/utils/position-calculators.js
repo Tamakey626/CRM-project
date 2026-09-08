@@ -9,7 +9,7 @@ async function computePositionsRuntimeExtensions(data, req) {
 
     if (!req.target || !req.target.name || !req.target.name.includes('Positions')) return;
 
-    const { PositionMonthlyFinance, Candidates, Positions } = cds.entities;
+    const { PositionMonthlyFinance, Candidates, Positions } = cds.entities("HRService");
     const isRMOnly = checkIsRMOnly(req);
 
     const positions = Array.isArray(data) ? data : [data];
