@@ -489,5 +489,8 @@ describe('HRService Integration & RBAC Tests', () => {
   // Close connections to DB and services
   afterAll(async () => {
     await cds.disconnect();
+    if (cds.server) {
+      await cds.server.close();
+    }
   });
 })
