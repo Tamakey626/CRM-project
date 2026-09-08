@@ -25,3 +25,5 @@ jobs:
 
       - name: Run Jest Tests
         run: npm run test:ci
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
