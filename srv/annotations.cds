@@ -150,9 +150,9 @@ annotate HRService.PositionMonthlyFinance actions {
 annotate HRService.Candidates actions {
     rejectCandidate(reason @title: 'Rejection reason');
     quickEditCandidate(
-        cost @title: 'Cost',
-        startDate @title: 'Start Date',
-        endDate @title: 'End Date'
+        cost @title: 'Cost' @UI.ParameterDefaultValue : in.cost,
+        startDate @title: 'Start Date' @UI.ParameterDefaultValue : in.startDate,
+        endDate @title: 'End Date' @UI.ParameterDefaultValue : in.endDate
     );
 };
 

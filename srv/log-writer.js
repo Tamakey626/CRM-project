@@ -11,7 +11,6 @@ function enqueue(entry) {
 
 async function flush() {
   if (buffer.length === 0) {
-    console.log('[log-writer] flush tick: buffer empty, skipping')
     return
   }
   const batch = buffer.splice(0, buffer.length)
