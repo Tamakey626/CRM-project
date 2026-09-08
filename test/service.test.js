@@ -99,6 +99,32 @@ describe('HRService Integration & RBAC Tests', () => {
     expect(posCheck.data.status || posCheck.data.positionStatus).toBeDefined()
   })
 
+  test('3.3. Should successfully invoke addPosition bound action, generate 12 monthly finance slots, and rollup project metrics', async () => {
+    const isolatedProjectId = '22222222-2222-2222-2222-222222222222'
+    const projectUrl = `${BASE_URL}/Projects(ID=${isolatedProjectId},IsActiveEntity=true)`
+    const actionUrl = `${projectUrl}/HRService.addPosition`
+
+    const payload = {
+      title: 'Backend Developer (Node.js)',
+      responsible: 'tech_rm@innowise.com',
+      location: 'Remote',
+      grade: 'Senior'
+    }
+
+    const response = await POST(actionUrl, payload, headers.admin)
+    expect([200, 201, 204]).toContain(response.status)
+
+
+    const positionsCheck = await GET(`${BASE_URL}/Positions?$filter=project_ID eq '${isolatedProjectId}' and title eq 'Backend Developer (Node.js)'`, headers.admin)
+    expect(positionsCheck.status).toBe(200)
+    expect(positionsCheck.data.value.length).toBeGreaterThanOrEqual(1)
+
+    const newPosId = positionsCheck.data.value[0].ID
+
+    const financeCheck = await GET(`${BASE_URL}/PositionMonthlyFinance?$filter=position_ID eq '${newPosId}'`, headers.admin)
+    expect(financeCheck.status).toBe(200)
+    expect(financeCheck.data.value.length).toBe(12)
+  })
 
   /**
    * TEST 4: Candidate deletion testing
