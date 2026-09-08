@@ -245,9 +245,79 @@ async function processPositionRequest(req) {
   req.info(`Request sent! Position status updated to ${targetStatus}.`);
 }
 
+/**
+ * Core Export: Processes bound action to programmatically append a new position blueprint 
+ * along with 12 structured monthly finance slots for the current calendar year.
+ */
+async function proposeNewPosition(req) {
+  const { Projects, Positions } = cds.entities('my.hrms');
+  const tx = cds.tx(req);
+  
+  const proj = await tx.run(SELECT.one.from(req.subject));
+  if (!proj) return req.error(404, "Project not found");
+
+  const { title, tasks, requirements, notes, location, responsible, stack, grade, parserCell } = req.data;
+
+  if (!title || !responsible) {
+    return req.error(400, "Please provide a Title and assign a Responsible RM.");
+  }
+
+  // Check strict project ownership boundaries unless actor is Admin
+  if (proj.ownerEmail !== req.user.id && !req.user.is("Admin")) {
+    return req.error(403, "You can only add positions to your own projects.");
+  }
+
+  const isActive = proj.IsActiveEntity;
+  const monthlyEntries = [];
+  const currentYear = new Date().getFullYear();
+
+  // Populate dynamic calendar matrix footprints
+  for (let i = 1; i <= 12; i++) {
+    const monthStr = String(i).padStart(2, "0");
+    monthlyEntries.push({
+      ID: cds.utils.uuid(),
+      IsActiveEntity: isActive,
+      month: `${currentYear}-${monthStr}`,
+      paid: 0.0,
+      worked: 0.0,
+      netProfit: 0.0,
+    });
+  }
+
+  const posDept = await tx.run(SELECT.one.from('my.hrms.PositionDepartments').where({ positionTitle: title }));
+  const deptId = posDept ? posDept.defaultDepartment_ID : null;
+  const posId = cds.utils.uuid();
+
+  // Commit atomic insertion footprint
+  await tx.run(INSERT.into(Positions).entries({
+    ID: posId,
+    IsActiveEntity: isActive,
+    project: { ID: proj.ID },
+    title: title,
+    departmentConfig_ID: deptId,
+    tasks: tasks,
+    requirements: requirements,
+    notes: notes,
+    location: location || "any",
+    responsible: responsible,
+    stack: stack || "",
+    grade: grade || "",
+    status: "Draft",
+    parserCell: parserCell || "",
+    monthlyFinance: monthlyEntries,
+  }));
+
+  const { autoUpdateProjectStatus } = require('./project-calculators');
+  await autoUpdateProjectStatus(proj.ID, req);
+
+  req.info("Position successfully added with monthly finance schedule!");
+}
+
+
 module.exports = {
     computePositionsRuntimeExtensions,
     processPositionCancellation,
-    processPositionRequest
+    processPositionRequest,
+    proposeNewPosition
 };
 

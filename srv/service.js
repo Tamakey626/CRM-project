@@ -22,7 +22,7 @@ const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = requ
 const { computeProjectAnalytics, autoUpdateProjectStatus, rollupProjectDates } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
-const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest } = require('./utils/position-calculators');
+const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition  } = require('./utils/position-calculators');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
@@ -720,63 +720,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("addPosition", async (req) => {
-    const proj = await SELECT.one.from(req.subject);
-    if (!proj) return req.error(404, "Project not found");
-
-    const { title, tasks, requirements, notes, location, responsible, stack, grade, parserCell } = req.data;
-
-    if (!title || !responsible) {
-      return req.error(
-        400,
-        "Please provide a Title and assign a Responsible RM."
-      );
-    }
-
-    if (proj.ownerEmail !== req.user.id && !req.user.is("Admin")) {
-      return req.error(403, "You can only add positions to your own projects.");
-    }
-
-    const isActive = proj.IsActiveEntity;
-    const monthlyEntries = [];
-    const currentYear = new Date().getFullYear();
-
-    for (let i = 1; i <= 12; i++) {
-      const monthStr = String(i).padStart(2, "0");
-
-      monthlyEntries.push({
-        ID: cds.utils.uuid(),
-        IsActiveEntity: isActive,
-        month: `${currentYear}-${monthStr}`,
-        paid: 0.0,
-        worked: 0.0,
-        netProfit: 0.0,
-      });
-    }
-    const posDept = await SELECT.one.from('my.hrms.PositionDepartments').where({ positionTitle: title });
-    const deptId = posDept ? posDept.defaultDepartment_ID : null;
-    const posId = cds.utils.uuid(); // <-- СОХРАНЯЕМ СГЕНЕРИРОВАННЫЙ ID
-
-    await INSERT.into(Positions).entries({
-      ID: posId, // <-- Используем переменную
-      IsActiveEntity: isActive,
-      project: { ID: proj.ID },
-      title: title,
-      departmentConfig_ID: deptId,
-      tasks: tasks,
-      requirements: requirements,
-      notes: notes,
-      location: location || "any",
-      responsible: responsible,
-      stack: stack || "",
-      grade: grade || "",
-      status: "Draft",
-      parserCell: parserCell || "",
-      monthlyFinance: monthlyEntries,
-    });
-
-    await autoUpdateProjectStatus(proj.ID, req);
-
-    req.info("Position successfully added with monthly finance schedule!");
+    return await proposeNewPosition(req);
   });
 
   srv.on("quickEditCandidate", [Candidates, Candidates.drafts], async (req) => {
