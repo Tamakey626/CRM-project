@@ -126,6 +126,30 @@ describe('HRService Integration & RBAC Tests', () => {
     expect(financeCheck.data.value.length).toBe(12)
   })
 
+  test('3.4. Should successfully invoke addCandidate bound action and create proposed lifecycle footprint', async () => {
+    const targetPositionId = '22222222-2222-2222-2222-222222222222'
+    const testEmployeeId = 1
+
+    const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.addCandidate`
+
+    const payload = {
+      employee_ID: testEmployeeId,
+      cost: 2500.00,
+      startDate: '2026-04-01',
+      endDate: '2026-09-30'
+    }
+
+    const response = await POST(actionUrl, payload, headers.admin)
+
+    expect([200, 201, 204]).toContain(response.status)
+
+    const candidateCheck = await GET(`${BASE_URL}/Candidates?$filter=position_ID eq '${targetPositionId}' and employee_ID eq ${testEmployeeId}`, headers.admin)
+    expect(candidateCheck.status).toBe(200)
+    expect(candidateCheck.data.value.length).toBeGreaterThanOrEqual(1)
+
+    expect(candidateCheck.data.value[0].status).toBe('Proposed')
+  })
+
   /**
    * TEST 4: Candidate deletion testing
    */
