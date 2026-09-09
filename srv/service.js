@@ -23,6 +23,7 @@ const { computeProjectAnalytics, autoUpdateProjectStatus, rollupProjectDates } =
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
 const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition  } = require('./utils/position-calculators');
+const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance, SystemAdmins } =
@@ -511,122 +512,13 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("approve", [Candidates, Candidates.drafts], async (req) => {
-    const candidateId = req.params[req.params.length - 1].ID;
-    const tx = cds.tx(req);
-
-    // FIX: Include employee_ID in the query
-    const candidate = await tx.run(SELECT.one.from(req.target).columns("position_ID", "employee_ID").where({ ID: candidateId }));
-    if (!candidate) return req.error(404, "Candidate not found");
-
-    let projectId = null;
-    if (candidate.position_ID) {
-      const PosEntity = req.target.name.includes('drafts') ? Positions.drafts : Positions;
-      const pos = await tx.run(SELECT.one.from(PosEntity).columns("project_ID").where({ ID: candidate.position_ID }));
-      if (pos) projectId = pos.project_ID;
-    }
-
-    const approvedInPos = await tx.run(SELECT.from(Candidates).where({ position_ID: candidate.position_ID, status: "Approved" }));
-    if (approvedInPos.length >= 2) {
-      return req.error(400, "This position is already filled with 2 candidates.");
-    }
-
-    await tx.run(UPDATE(req.target).set({ status: "Approved" }).where({ ID: candidateId }));
-
-    await UPDATE(Positions)
-      .set({ status: "Filled" })
-      .where({ ID: candidate.position_ID });
-
-    if (projectId) {
-      const proj = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
-      const pos = await tx.run(SELECT.one.from(Positions).where({ ID: candidate.position_ID }));
-      await autoUpdateProjectStatus(projectId, req); 
-      const emp = await tx.run(SELECT.one.from(Employees).where({ ID: candidate.employee_ID }));
-
-      if (proj && pos && emp) {
-        const rmEmp = await tx.run(SELECT.one.from(Employees).where({ email: pos.responsible }));
-        const pmEmp = await tx.run(SELECT.one.from(Employees).where({ email: proj.ownerEmail }));
-        sendCandidateApprovedNotification(
-          pos.responsible, 
-          proj.ownerEmail, 
-          emp, 
-          pos, 
-          proj,
-          rmEmp ? rmEmp.googleId : null,
-          pmEmp ? pmEmp.googleId : null
-        ).catch(console.error);
-      }
-      
-      await tx.run(UPDATE(Projects)
-          .set({ modifiedAt: new Date().toISOString() })
-          .where({ ID: projectId }));
-
-      req.info("Candidate approved successfully.");
-      if (global.io) {
-        global.io.emit('data_updated');
-      }
-      return await tx.run(SELECT.one.from(req.target).where({ ID: candidateId }));
-    }
+    return await approveCandidate(req);
   });
 
-  // --- ИСПРАВЛЕННЫЙ ЭКШЕН ОТКЛОНЕНИЯ ---
   srv.on("rejectCandidate", [Candidates, Candidates.drafts], async (req) => {
-    const candidateId = req.params[req.params.length - 1].ID;
-    const { reason } = req.data;
-
-    if (!reason || reason.trim() === "") {
-      return req.error(400, "A rejection reason is required.");
-    }
-
-    const tx = cds.tx(req);
-
-    // FIX: Include employee_ID in the query
-    const candidate = await tx.run(SELECT.one.from(req.target).columns("position_ID", "employee_ID").where({ ID: candidateId }));
-    let projectId = null;
-
-    if (candidate && candidate.position_ID) {
-      const PosEntity = req.target.name.includes('drafts') ? Positions.drafts : Positions;
-      const pos = await tx.run(SELECT.one.from(PosEntity).columns("project_ID").where({ ID: candidate.position_ID }));
-      if (pos) projectId = pos.project_ID;
-    }
-
-    await tx.run(UPDATE(req.target)
-      .set({ status: "Rejected", rejectReason: reason })
-      .where({ ID: candidateId })
-    );
-
-    if (candidate && candidate.position_ID) {
-      await checkAndRevertPositionStatus(candidate.position_ID, tx);
-
-      const pos = await tx.run(SELECT.one.from(Positions).where({ ID: candidate.position_ID }));
-      const proj = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
-      const emp = await tx.run(SELECT.one.from(Employees).where({ ID: candidate.employee_ID }));
-
-      if (pos && proj && emp) {
-        const rmEmp = await tx.run(SELECT.one.from(Employees).where({ email: pos.responsible }));
-        const pmEmp = await tx.run(SELECT.one.from(Employees).where({ email: proj.ownerEmail }));
-        sendCandidateRejectedNotification(
-          pos.responsible,
-          reason,
-          emp,
-          pos,
-          proj,
-          rmEmp ? rmEmp.googleId : null
-        ).catch(console.error);
-      }
-    }
-
-    if (projectId) {
-      await autoUpdateProjectStatus(projectId, req);
-
-      await tx.run(UPDATE(Projects)
-          .set({ modifiedAt: new Date().toISOString() })
-          .where({ ID: projectId }));
-
-      return await tx.run(SELECT.one.from(req.target).where({ ID: candidateId }));
-    }
-
-    req.info("Candidate rejected. Reason saved.");
+    return await rejectCandidate(req);
   });
+
 
 // ==========================================
   // AUTO-WITHDRAW CANDIDATE FROM OTHER PROJECTS

@@ -23,10 +23,14 @@ async function proposeNewCandidate(req) {
   if (!dbPos) return req.error(404, "Target position not found");
 
   if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-    if (dbPos.responsible !== req.user.id) {
+    const currentUserId = (req.user.id || '').toLowerCase();
+    const positionOwnerId = (dbPos.responsible || '').toLowerCase();
+
+    if (positionOwnerId !== currentUserId) {
       return req.error(403, "Permission denied: You can only propose candidates to your own assigned positions.");
     }
   }
+
 
   const approvedCands = await tx.run(SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" }));
   if (approvedCands.length >= 2) {
@@ -36,12 +40,13 @@ async function proposeNewCandidate(req) {
   const { employee_ID, cost, startDate, endDate } = req.data;
   if (!employee_ID) return req.error(400, "Employee ID is required to propose a candidate.");
 
-    if (!startDate || !endDate) {
+  if (!startDate || !endDate) {
     return req.error(400, "Mandatory fields missing: Proposing a candidate requires both a Start Date and an End Date.");
   }
 
   const candId = cds.utils.uuid();
   const isActive = dbPos.IsActiveEntity ?? true;
+
 
   await tx.run(INSERT.into(Candidates).entries({
     ID: candId,
@@ -50,8 +55,8 @@ async function proposeNewCandidate(req) {
     employee_ID: employee_ID,
     status: "Proposed",
     cost: parseFloat(cost) || 0,
-    startDate: startDate || null,
-    endDate: endDate || null
+    startDate: startDate,
+    endDate: endDate
   }));
 
   await tx.run(UPDATE(Positions).set({ status: "In review" }).where({ ID: posId }));
