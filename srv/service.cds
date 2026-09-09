@@ -10,7 +10,8 @@ type PnLPreview {
 @requires: [
     'Admin',
     'ProjectManager',
-    'ResourceManager'
+    'ResourceManager',
+    'DeliveryManager'
 ]
 service HRService {
 
@@ -55,10 +56,11 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: '*', to: 'ProjectManager', where: 'ownerEmail = $user' },
-        { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: '(exists positions[(responsible = $user or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and positionStatus <> ''Draft''] or exists accesses[employee.email = $user]) and status <> ''Draft''' }
-    ]
+        { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: '(exists positions[(responsible = $user or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and positionStatus <> ''Draft''] or exists accesses[employee.email = $user]) and status <> ''Draft''' },
+        { grant: ['READ', 'UPDATE'], to: 'DeliveryManager', where: 'ownerEmail = $user or exists positions[exists accesses[employee.email = $user]]' }    ]
     entity Projects as projection on my.Projects {
         *,
+        virtual null as isDM : Boolean,
         virtual null as positionStatus : String(50),
         case
             when status = 'Draft' then 0
@@ -118,8 +120,8 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: '*', to: 'ProjectManager', where: 'project.ownerEmail = $user' },
-        { grant: [ 'READ', 'UPDATE', 'addCandidate' ], to: 'ResourceManager', where: '(responsible = $user or exists accesses[employee.email = $user] or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and project.status <> ''Draft''' }
-    ]
+        { grant: [ 'READ', 'UPDATE', 'addCandidate' ], to: 'ResourceManager', where: '(responsible = $user or exists accesses[employee.email = $user] or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and project.status <> ''Draft''' },
+        { grant: ['READ', 'UPDATE'], to: 'DeliveryManager', where: 'project.ownerEmail = $user or exists accesses[employee.email = $user]' }    ]
     entity Positions as projection on my.Positions {
         ID, title, tasks, requirements, notes, location, responsible, stack, startDate, endDate, grade, project, parserCell, plannedCost, candidates, monthlyFinance, totalPaid, totalWorked, totalNetProfit, accesses, departmentConfig,
         @readonly @Core.Computed @Common.FieldControl: #ReadOnly
@@ -139,6 +141,7 @@ service HRService {
         virtual true as isDeletable : Boolean,
         virtual false as isCancelPositionEnabled : Boolean,
         virtual null as isRM : Boolean,
+        virtual null as isDM : Boolean,
         virtual 1 as editControl : Integer
     } actions {
         @Core.OperationAvailable: in.isSendRequestEnabled
@@ -171,13 +174,15 @@ service HRService {
         isRM: Boolean;
         canCreate: Boolean;
         isAdmin: Boolean;
+        isDM: Boolean;
     };
     
     @cds.redirection.target
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: '*', to: 'ProjectManager', where: 'position.project.ownerEmail = $user' },
-        { grant: 'READ', to: 'ResourceManager', where: 'position.responsible = $user or exists position.accesses[employee.email = $user] or position.departmentConfig.rmEmail = $user or exists position.departmentConfig.stakeholders[email = $user]' }
+        { grant: 'READ', to: 'ResourceManager', where: 'position.responsible = $user or exists position.accesses[employee.email = $user] or position.departmentConfig.rmEmail = $user or exists position.departmentConfig.stakeholders[email = $user]' },
+        { grant: 'READ', to: 'DeliveryManager', where: 'position.project.ownerEmail = $user or exists position[exists accesses[employee.email = $user]]' }
     ]
     entity PositionMonthlyFinance as projection on my.PositionMonthlyFinance actions {
         @Core.OperationAvailable: true
@@ -189,8 +194,8 @@ service HRService {
     @restrict: [
         { grant: '*', to: 'Admin' },
         { grant: '*', to: 'ProjectManager', where: 'position.project.ownerEmail = $user' },
-        { grant: '*', to: 'ResourceManager', where: '(position.responsible = $user or exists position.accesses[employee.email = $user] or position.departmentConfig.rmEmail = $user or exists position.departmentConfig.stakeholders[email = $user]) and position.positionStatus <> ''Draft''' }
-    ]
+        { grant: '*', to: 'ResourceManager', where: '(position.responsible = $user or exists position.accesses[employee.email = $user] or position.departmentConfig.rmEmail = $user or exists position.departmentConfig.stakeholders[email = $user]) and position.positionStatus <> ''Draft''' },
+        { grant: ['READ', 'UPDATE', 'approve', 'rejectCandidate'], to: 'DeliveryManager', where: 'position.project.ownerEmail = $user or exists position[exists accesses[employee.email = $user]]' }    ]
     entity Candidates as projection on my.Candidates {
         *,
         employee : redirected to Employees,
@@ -204,6 +209,7 @@ service HRService {
         end as criticality : Integer,
         cast(case when position.status != 'Filled' then true else false end as Boolean) as isActionEnabled : Boolean,
         virtual null as isRM : Boolean,
+        virtual null as isDM : Boolean,
         position.project.ID as projectId : UUID,
         (employee.lastName || ' ' || employee.firstName) as employeeName : String(200),
         employee.grade as grade : String(50),

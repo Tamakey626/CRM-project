@@ -35,12 +35,12 @@ const ROLE_MAPPING = {
     'HEAD_OF_BA': 'ResourceManager',
     'VP_OF_SALES_EUROPE': 'ResourceManager',
     'PROJECT_MANAGER': 'ProjectManager',
-    'DELIVERY_MANAGER': 'ProjectManager',
     'PROJECT_COORDINATOR': 'ProjectManager',
     'HEAD_OF_PMO': 'ProjectManager',
     'RESOURCE_MANAGER': 'ResourceManager',
     'ASSISTANT_RESOURCE_MANAGER': 'ResourceManager',
     'HEAD_OF_RMS': 'ResourceManager',
+    'DELIVERY_MANAGER': 'DeliveryManager',
     'STAFFING_COORDINATOR': 'ResourceManager'
 };
 
@@ -83,6 +83,8 @@ module.exports = (req, res, next) => {
                 roles = ['ResourceManager', 'authenticated-user'];
             } else if (decoded.role === 'Admin' && decoded.email === process.env.TECH_ADMIN_USER) {
                 roles = ['Admin', 'ProjectManager', 'ResourceManager', 'authenticated-user'];
+            } else if (decoded.role === 'DM' && decoded.email === process.env.TECH_DM_USER) {
+                roles = ['DeliveryManager', 'authenticated-user'];
             } else {
                 // Запасной маппинг по умолчанию, если email не передан из .env
                 roles = decoded.role === 'PM'
@@ -143,6 +145,7 @@ module.exports = (req, res, next) => {
             if (appRoles.has('ADMIN') || appRoles.has('admin')) appRoles.add('Admin');
             if (appRoles.has('PROJECT_MANAGER')) appRoles.add('ProjectManager');
             if (appRoles.has('RESOURCE_MANAGER')) appRoles.add('ResourceManager');
+            if (appRoles.has('DELIVERY_MANAGER')) appRoles.add('DeliveryManager');
 
             // Нормализация строки должности из Keycloak
             const jobTitle = decoded.jobTitle || decoded.job_title || decoded.title || decoded.jobtitle;

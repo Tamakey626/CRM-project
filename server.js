@@ -28,6 +28,13 @@ cds.on('bootstrap', app => {
             LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'PM' } })
             return res.json({ token });
         }
+
+        // Проверяем Delivery Manager
+        if (username === process.env.TECH_DM_USER && password === process.env.TECH_DM_PASS) {
+            const token = jwt.sign({ email: username, role: 'DM' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'DM' } })
+            return res.json({ token });
+        }
         
         // Проверяем Resource Manager
         if (username === process.env.TECH_RM_USER && password === process.env.TECH_RM_PASS) {
@@ -211,7 +218,7 @@ cds.on('bootstrap', app => {
                                             "ProjectFinanceChart": {
                                                 "template": "projectmanager.ext.fragment.ProjectFinanceChart",
                                                 "title": "Finance Chart",
-                                                "visible": "{= ${IsActiveEntity} === true || ${HasActiveEntity} === true }"
+                                                "visible": "{= (${IsActiveEntity} === true || ${HasActiveEntity} === true) && ${isDM} !== true }"
                                             }
                                         }
                                     }
@@ -237,7 +244,8 @@ cds.on('bootstrap', app => {
                                         "sections": {
                                             "FinanceChart": {
                                                 "template": "projectmanager.ext.fragment.FinanceChart",
-                                                "title": "Finance Chart"
+                                                "title": "Finance Chart",
+                                                "visible": "{= ${isDM} !== true }"
                                             }
                                         }
                                     }
