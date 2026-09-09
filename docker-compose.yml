@@ -103,6 +103,7 @@ services:
     depends_on:
       - app-dev
       - app-prod
+      - grafana
     networks:
       - osm-net
 
@@ -111,8 +112,6 @@ services:
     container_name: outsource-staff-manager-grafana
     env_file:
       - .env.grafana
-    ports:
-      - "3000:3000"
     restart: unless-stopped
     volumes:
       - grafana-data:/var/lib/grafana
