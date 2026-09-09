@@ -31,7 +31,8 @@ async function handleCallback(code, state) {
     try {
         statePayload = jwt.verify(state, STATE_SECRET);
     } catch (e) {
-        throw new Error('Invalid or expired state');
+        console.error('[Google OAuth state error]', e.message);
+        throw new Error('Invalid or expired state parameter');
     }
 
     const client = getOAuthClient();

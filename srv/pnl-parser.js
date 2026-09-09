@@ -1,3 +1,4 @@
+const cds = require('@sap/cds');
 const { DIRECTORY, LAYOUT } = require('./utils/constants');
 const { getLogger } = require('./logger');
 

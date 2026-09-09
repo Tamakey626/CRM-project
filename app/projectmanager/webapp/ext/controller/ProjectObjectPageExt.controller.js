@@ -3,7 +3,7 @@ sap.ui.define([
     "sap/ui/model/json/JSONModel",
     "sap/ui/model/Filter",
     "sap/ui/model/FilterOperator"
-], function (ControllerExtension, JSONModel, Filter, FilterOperator) {
+], function (ControllerExtension, JSONModel) {
     "use strict";
 
     console.log("[ProjectObjectPageExt] *** MODULE LOADED ***");
@@ -141,7 +141,7 @@ sap.ui.define([
                         this._loadCandidates(oData.ID);
                         this._loadProjectFinance(oData.ID);
                     }
-                }.bind(this)).catch(function (err) {
+                }.bind(this)).catch(function () {
                     // Тихо игнорируем ошибку 404, которая возникает в долю секунды при удалении черновика
                     console.warn("[Custom Refresh] Context is transitioning, skipping custom fetch.");
                 });

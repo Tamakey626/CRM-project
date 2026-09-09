@@ -116,12 +116,12 @@ annotate service.Projects with @(
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.startProject',
-            Label : 'Start Project'
+            Label : 'Start Project',
         },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.finishProject',
-            Label : 'Finish Project'
+            Label : 'Finish Project',
         }
     ],
 
@@ -891,7 +891,7 @@ annotate service.Candidates with @(
         {
             $Type : 'UI.DataFieldWithUrl',
             Value : 'Open in HRM System',
-            Url   : employee.profileLink,
+            Url   :  employee.profileLink,
             Label : 'HRM Link'
         }
     ]}

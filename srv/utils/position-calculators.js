@@ -9,7 +9,7 @@ async function computePositionsRuntimeExtensions(data, req) {
 
     if (!req.target || !req.target.name || !req.target.name.includes('Positions')) return;
 
-    const { PositionMonthlyFinance, Candidates, Positions } = cds.entities;
+    const { PositionMonthlyFinance, Candidates, Positions } = cds.entities("HRService");
     const isRMOnly = checkIsRMOnly(req);
 
     const positions = Array.isArray(data) ? data : [data];
@@ -250,7 +250,7 @@ async function processPositionRequest(req) {
  * along with 12 structured monthly finance slots for the current calendar year.
  */
 async function proposeNewPosition(req) {
-  const { Projects, Positions } = cds.entities('my.hrms');
+  const { Positions } = cds.entities('my.hrms');
   const tx = cds.tx(req);
   
   const proj = await tx.run(SELECT.one.from(req.subject));

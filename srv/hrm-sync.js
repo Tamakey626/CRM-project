@@ -1,4 +1,3 @@
-const { entities } = require("@sap/cds");
 const cds = require("@sap/cds");
 const { getLogger } = require('./logger')
 
@@ -8,7 +7,6 @@ const LOG = getLogger('hrm-sync')
 const CLIENT_ID = "innowise-group";
 const USERNAME = process.env.HRM_USERNAME;
 const PASSWORD = process.env.HRM_PASSWORD;
-const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function getAccessToken() {
   LOG.info("Requesting token from KeyCloak");
@@ -88,6 +86,7 @@ async function getDictionariesMaps(token) {
     allDictionaries = JSON.parse(textData);
   } catch (e) {
     LOG.error("Server returned non-JSON response instead of dictionaries", {
+      error: e.message,
       payload: { body: textData.substring(0, 300) }
     });
     throw new Error("Invalid JSON response");
@@ -239,7 +238,8 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap) 
       cost: 0,
       isProjectManager: isPM,
       isResourceManager: isRM,
-      grade: gradeName
+      grade: gradeName,
+      profileLink: hrmProfileUrl
     };
   });
 

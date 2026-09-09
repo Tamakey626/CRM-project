@@ -17,6 +17,7 @@ async function _fetchRawGoogleData(googleSheetLink) {
   try {
     parsedUrl = new URL(googleSheetLink);
   } catch (e) {
+    console.error(`[Sync] Invalid Google Sheet URL: ${googleSheetLink}`, e.message);
     throw new Error("Invalid URL format. Please check the Google Sheet URL field.");
   }
 
@@ -43,6 +44,7 @@ async function _fetchRawGoogleData(googleSheetLink) {
       scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
     });
   } catch (err) {
+    console.error(`[Sync] Failed to parse GOOGLE_CREDENTIALS: ${err.message}`);
     throw new Error("Failed to parse GOOGLE_CREDENTIALS. Ensure the variable contains valid JSON.");
   }
 
@@ -59,7 +61,7 @@ async function _fetchRawGoogleData(googleSheetLink) {
         sheetTitle = targetSheet.properties.title;
       }
     } catch (metaErr) {
-      console.warn(`[Sync] Could not fetch sheet metadata for gid ${targetGid}, using default '${sheetTitle}'`);
+      console.warn(`[Sync] Could not fetch sheet metadata for gid ${targetGid}: ${metaErr.message}, using default '${sheetTitle}'`);
     }
   }
 
@@ -75,6 +77,7 @@ async function _fetchRawGoogleData(googleSheetLink) {
       rawFormulas: formulasResp.data.values || []
     };
   } catch (apiError) {
+    console.error(`[Sync] Google Sheets API error: ${apiError.message}`);
     if (apiError.code === 403) throw new Error("No access to the spreadsheet. Check service account permissions.");
     if (apiError.code === 404) throw new Error(`Spreadsheet or sheet '${sheetTitle}' not found.`);
     throw new Error(`Google Sheets API error: ${apiError.message}`);
@@ -180,7 +183,7 @@ async function executeGoogleSync(projectId, req = null) {
 /**
  * 2. Helper Function for Reading and Parsing Google Sheets with Caching
  */
-async function fetchGoogleSheetData(project, tx) {
+async function fetchGoogleSheetData(project) {
   if (!project || !project.googleSheetLink) return null;
 
   const cacheKey = `pnl_${project.googleSheetLink}`;

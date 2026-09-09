@@ -5,9 +5,7 @@ const { verifyKeycloakToken } = require('./srv/auth')
 const googleOAuth = require('./srv/google-oauth')
 
 const { getLogger } = require('./srv/logger')
-const LOG_UI = getLogger('ui')
 const LOG_AUTH = getLogger('auth')
-const LOG_DB = getLogger('db')
 const { AsyncLocalStorage } = require('async_hooks')
 const requestContext = new AsyncLocalStorage()
 
@@ -60,6 +58,7 @@ cds.on('bootstrap', app => {
             );
             res.json({ connected: !!(emp && emp.googleId) });
         } catch (e) {
+            console.error('[Google OAuth status error]', e.message);
             res.status(401).json({ error: 'Invalid token' });
         }
     });
@@ -74,6 +73,7 @@ cds.on('bootstrap', app => {
             const email = await verifyKeycloakToken(authHeader.split(' ')[1]);
             res.json({ url: googleOAuth.buildAuthUrl(email) });
         } catch (e) {
+            console.error('[Google OAuth connect error]', e.message);
             res.status(401).json({ error: 'Invalid token' });
         }
     });
@@ -325,7 +325,7 @@ cds.on('listening', ({ server }) => {
         cors: { origin: "*" }
     });
 
-    global.io.on('connection', (socket) => {
+    global.io.on('connection', () => {
         console.log("[Socket.IO] Fiori client connected to sockets!");
     });
 });

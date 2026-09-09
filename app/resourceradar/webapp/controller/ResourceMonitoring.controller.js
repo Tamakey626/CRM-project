@@ -367,7 +367,7 @@ sap.ui.define(
 
           try {
             ele.setPointerCapture(e.pointerId);
-          } catch (err) {}
+          } catch (err) { console.warn("Pointer capture failed:", err); };
 
           const onPointerMove = (evt) => {
             const deltaX = evt.clientX - startX;
@@ -384,7 +384,7 @@ sap.ui.define(
             ele.removeEventListener("pointercancel", onPointerUp);
             try {
               ele.releasePointerCapture(evt.pointerId);
-            } catch (err) {}
+            } catch (err) { console.warn("Pointer capture failed:", err); }
 
             if (!this._isDraggingTimeline) {
               const actualTarget = document.elementFromPoint(
