@@ -79,7 +79,7 @@ async function approveCandidate(req) {
  * Decoupled Action: Processes original candidate rejection constraint layout.
  */
 async function rejectCandidate(req) {
-  const { Candidates, Positions, Projects, Employees } = cds.entities('my.hrms');
+  const {Positions, Projects, Employees } = cds.entities('my.hrms');
   const candidateId = req.params[req.params.length - 1].ID;
   const { reason } = req.data;
 
