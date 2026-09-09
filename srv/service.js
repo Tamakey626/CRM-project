@@ -551,7 +551,10 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       return req.error(400, "This position is already filled with 2 candidates.");
     }
 
-    await tx.run(UPDATE(req.target).set({ status: "Approved" }).where({ ID: candidateId }));
+    await tx.run(UPDATE(req.target).set({
+      status: "Approved",
+      rejectReason: null
+    }).where({ ID: candidateId }));
 
     await UPDATE(Positions)
       .set({ status: "Filled" })
