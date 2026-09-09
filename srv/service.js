@@ -4,14 +4,9 @@ const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/acces
 const { getLogger } = require('./logger');
 
 const {
-    sendCandidateApprovedNotification,
-    sendCandidateRejectedNotification
-} = require('./notifications');
-const {
   neutralizeFilter,
   calculateDurationInMonths,
   checkIsRMOnly,
-  checkAndRevertPositionStatus,
   checkAndWithdrawCandidateFromOtherProjects
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
