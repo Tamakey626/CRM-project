@@ -203,8 +203,9 @@ service HRService {
             else 0
         end as criticality : Integer,
         cast(case when position.status != 'Filled' then true else false end as Boolean) as isActionEnabled : Boolean,
-        cast(case when status != 'Approved' and position.status != 'Filled' then true else false end as Boolean) as isApproveEnabled : Boolean,
-        cast(case when status != 'Rejected' and position.status != 'Filled' then true else false end as Boolean) as isRejectEnabled : Boolean,
+        cast(case when status != 'Approved' then true else false end as Boolean) as isApproveEnabled : Boolean,
+        cast(case when status != 'Rejected' then true else false end as Boolean) as isRejectEnabled : Boolean,
+        cast(case when status != 'Approved' then true else false end as Boolean) as isEditEnabled : Boolean,
         virtual null as isRM : Boolean,
         position.project.ID as projectId : UUID,
         (employee.lastName || ' ' || employee.firstName) as employeeName : String(200),
