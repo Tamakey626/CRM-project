@@ -10,7 +10,7 @@ const {
   checkAndWithdrawCandidateFromOtherProjects
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
-const { computeProjectAnalytics, autoUpdateProjectStatus, rollupProjectDates, processProjectSaveValidation } = require('./utils/project-calculators');
+const { computeProjectAnalytics, autoUpdateProjectStatus, processProjectSaveValidation } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
 const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition  } = require('./utils/position-calculators');

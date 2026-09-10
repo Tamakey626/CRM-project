@@ -163,7 +163,7 @@ function rollupProjectDates(positions, reqData) {
  * and restricts Resource Manager access control boundaries during Fiori elements SAVE phase.
  */
 async function processProjectSaveValidation(req) {
-    const { Positions, Candidates } = cds.entities('my.hrms');
+    const { Positions } = cds.entities('my.hrms');
     const { positions, ID: projectId } = req.data;
 
     // Roll up dates bounds using original sequential calculators logic
