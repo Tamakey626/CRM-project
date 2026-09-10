@@ -29,11 +29,13 @@ jobs:
         run: |
           cd /home/adm650/Outsource-calc
           docker compose up -d --build app-dev
-          docker compose restart nginx
+          docker compose up -d --no-deps grafana
+          docker compose up -d --no-deps nginx
 
       - name: 🚀 Build and Deploy PROD
         if: ${{ github.event.inputs.target_env == 'prod' }}
         run: |
           cd /home/adm650/Outsource-calc
           docker compose up -d --build app-prod
-          docker compose restart nginx
+          docker compose up -d --no-deps grafana
+          docker compose up -d --no-deps nginx

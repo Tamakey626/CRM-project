@@ -203,6 +203,8 @@ service HRService {
             else 0
         end as criticality : Integer,
         cast(case when position.status != 'Filled' then true else false end as Boolean) as isActionEnabled : Boolean,
+        cast(case when status != 'Approved' and position.status != 'Filled' then true else false end as Boolean) as isApproveEnabled : Boolean,
+        cast(case when status != 'Rejected' and position.status != 'Filled' then true else false end as Boolean) as isRejectEnabled : Boolean,
         virtual null as isRM : Boolean,
         position.project.ID as projectId : UUID,
         (employee.lastName || ' ' || employee.firstName) as employeeName : String(200),
@@ -212,28 +214,66 @@ service HRService {
     } actions {
         @cds.odata.bindingparameter.name: 'in'
         action openHrmProfile();
+        
         @cds.odata.bindingparameter.name: 'in'
-        @Core.OperationAvailable: in.isActionEnabled
+        @Core.OperationAvailable: in.isApproveEnabled
         @Common.SideEffects: {
-            TargetEntities: ['in/position', 'in/position/project'],
-            TargetProperties: ['in/status', 'in/criticality', 'in/isActionEnabled']
+            TargetEntities: [
+                '',
+                'in/position',
+                'in/position/project'
+            ],
+            TargetProperties: [
+                'in/status',
+                'in/criticality',
+                'in/rejectReason',
+                'in/isActionEnabled',
+                'in/isApproveEnabled',
+                'in/isRejectEnabled'
+            ]
         }
         action approve() returns Candidates;
 
         @cds.odata.bindingparameter.name: 'in'
-        @Core.OperationAvailable: in.isActionEnabled
+        @Core.OperationAvailable: in.isRejectEnabled
         @Common.SideEffects: {
-            TargetEntities: ['in/position', 'in/position/project'],
-            TargetProperties: ['in/status', 'in/criticality', 'in/rejectReason', 'in/isActionEnabled']
+            TargetEntities: [
+                '',
+                'in/position',
+                'in/position/project'
+            ],
+            TargetProperties: [
+                'in/status',
+                'in/criticality',
+                'in/rejectReason',
+                'in/isActionEnabled',
+                'in/isApproveEnabled',
+                'in/isRejectEnabled'
+            ]
         }
         action rejectCandidate(reason: String(1000) @mandatory) returns Candidates;
         
         @Core.OperationAvailable: true
         @cds.odata.bindingparameter.name: 'in'
+        @Common.SideEffects: {
+            TargetProperties: [
+                'in/cost',
+                'in/startDate',
+                'in/endDate',
+                'in/position/project/usedBudget'
+            ]
+        }
         action quickEditCandidate(cost: Decimal(15, 2), startDate: Date, endDate: Date) returns Candidates;
 
         @Core.OperationAvailable: true
         @cds.odata.bindingparameter.name: 'in'
+        @Common.SideEffects: {
+            TargetEntities: [
+                'in/position/candidates',
+                'in/position/project',
+                'in/position'
+            ]
+        }
         action removeCandidate();
     };
 

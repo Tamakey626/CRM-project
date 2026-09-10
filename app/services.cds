@@ -668,54 +668,6 @@ annotate service.Positions with @(
     ]}
 );
 
-annotate service.Candidates with actions {
-    approve         @(Common.SideEffects: {
-        TargetEntities  : [
-            'in/position',                           // Обновляет Позицию
-            'in/position/project',                   // Обновляет Проект
-            'in/position/project/candidatesList'  // Обновляет таблицу "All Candidates"
-        ],
-        // Добавляем обновление самого кандидата!
-        TargetProperties: [
-            'in/status',
-            'in/criticality',
-            'in/isActionEnabled'
-        ]
-    });
-
-    rejectCandidate @(Common.SideEffects: {
-        TargetEntities  : [
-            'in/position',
-            'in/position/project',
-            'in/position/project/candidatesList'
-        ],
-        // Добавляем обновление самого кандидата!
-        TargetProperties: [
-            'in/status',
-            'in/criticality',
-            'in/rejectReason',
-            'in/isActionEnabled'
-        ]
-    });
-
-    quickEditCandidate @Common.SideEffects: {
-        TargetProperties: [
-            'in/cost',
-            'in/startDate',
-            'in/endDate',
-            'in/position/project/usedBudget'
-        ]
-    };
-
-    removeCandidate @Common.SideEffects: {
-        TargetEntities: [
-            'in/position/candidates',
-            'in/position/project',
-            'in/position'
-        ]
-    };
-};
-
 annotate service.Positions with @(Common.SideEffects #RefreshCandidatesList: {
     SourceEntities: [candidates],
     TargetEntities: [
