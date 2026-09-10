@@ -403,6 +403,22 @@ describe('HRService Integration & RBAC Tests', () => {
       expect([200, 201, 204]).toContain(response.status)
     })
 
+    test('9.4. Should deny project SAVE for Resource Manager if nested positions are deleted', async () => {
+      const projectId = '22222222-2222-2222-2222-222222222222'
+
+      const invalidPayload = {
+        ID: projectId,
+        positions: []
+      }
+
+      try {
+        await POST(`${BASE_URL}/Projects`, invalidPayload, headers.rm)
+        throw new Error('Vulnerability: Security block allowed RM to delete project positions!')
+      } catch (error) {
+        expect([403]).toContain(error.response.status)
+      }
+    })
+
   })
 
     /**
