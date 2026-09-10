@@ -40,10 +40,6 @@ async function proposeNewCandidate(req) {
   const { employee_ID, cost, startDate, endDate } = req.data;
   if (!employee_ID) return req.error(400, "Employee ID is required to propose a candidate.");
 
-  if (!startDate || !endDate) {
-    return req.error(400, "Mandatory fields missing: Proposing a candidate requires both a Start Date and an End Date.");
-  }
-
   const candId = cds.utils.uuid();
   const isActive = dbPos.IsActiveEntity ?? true;
 
@@ -55,8 +51,8 @@ async function proposeNewCandidate(req) {
     employee_ID: employee_ID,
     status: "Proposed",
     cost: parseFloat(cost) || 0,
-    startDate: startDate,
-    endDate: endDate
+    startDate: startDate || null,
+    endDate: endDate || null
   }));
 
   await tx.run(UPDATE(Positions).set({ status: "In review" }).where({ ID: posId }));
