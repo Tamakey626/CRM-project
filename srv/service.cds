@@ -156,8 +156,16 @@ service HRService {
         @cds.odata.bindingparameter.name: 'in'
         @Core.OperationAvailable: isActionEnabled
         @Common.SideEffects: {
-            TargetEntities: ['in', 'in/project', 'in/project/projectCandidates'],
-            TargetProperties: ['in/status', 'in/criticality', 'in/isActionEnabled']
+            TargetEntities: [
+                'in/candidates',
+                'in/project',
+                'in/project/candidatesList'
+            ],
+            TargetProperties: [
+                'in/positionStatus',
+                'in/criticality',
+                'in/isActionEnabled'
+            ]
         }
         action addCandidate(
             employee_ID: Integer @mandatory,

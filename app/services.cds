@@ -936,24 +936,6 @@ annotate service.Positions with @(
     }
 );
 
-// 2. Блок самого экшена (строго в таком синтаксисе!)
-annotate service.Positions with actions {
-    addCandidate @(
-        Common.SideEffects: {
-            TargetEntities: [
-                'in/candidates',                // обновляет кандидатов на Позиции
-                'in/project',                   // обновляет шапку Проекта
-                'in/project/candidatesList'    // обновляет таблицу кандидатов на Проекте
-            ],
-            TargetProperties: [
-                'in/status',
-                'in/criticality',
-                'in/isActionEnabled'
-            ]
-        }
-    );
-};
-
 annotate service.Positions with {
     responsible @(Common.ValueList: {
         Label         : 'Select Resource Manager',
