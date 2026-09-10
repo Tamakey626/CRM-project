@@ -205,6 +205,7 @@ service HRService {
         cast(case when position.status != 'Filled' then true else false end as Boolean) as isActionEnabled : Boolean,
         cast(case when status != 'Approved' and position.status != 'Filled' then true else false end as Boolean) as isApproveEnabled : Boolean,
         cast(case when status != 'Rejected' and position.status != 'Filled' then true else false end as Boolean) as isRejectEnabled : Boolean,
+        cast(case when status != 'Approved' then true else false end as Boolean) as isEditEnabled : Boolean,
         virtual null as isRM : Boolean,
         position.project.ID as projectId : UUID,
         (employee.lastName || ' ' || employee.firstName) as employeeName : String(200),
@@ -229,7 +230,8 @@ service HRService {
                 'in/rejectReason',
                 'in/isActionEnabled',
                 'in/isApproveEnabled',
-                'in/isRejectEnabled'
+                'in/isRejectEnabled',
+                'in/isEditEnabled'
             ]
         }
         action approve() returns Candidates;
@@ -248,12 +250,13 @@ service HRService {
                 'in/rejectReason',
                 'in/isActionEnabled',
                 'in/isApproveEnabled',
-                'in/isRejectEnabled'
+                'in/isRejectEnabled',
+                'in/isEditEnabled'
             ]
         }
         action rejectCandidate(reason: String(1000) @mandatory) returns Candidates;
         
-        @Core.OperationAvailable: true
+        @Core.OperationAvailable: in.isEditEnabled
         @cds.odata.bindingparameter.name: 'in'
         @Common.SideEffects: {
             TargetProperties: [
