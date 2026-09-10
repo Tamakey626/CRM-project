@@ -10,7 +10,7 @@ const {
   checkAndWithdrawCandidateFromOtherProjects
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
-const { computeProjectAnalytics, autoUpdateProjectStatus, rollupProjectDates } = require('./utils/project-calculators');
+const { computeProjectAnalytics, autoUpdateProjectStatus, rollupProjectDates, processProjectSaveValidation } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
 const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition  } = require('./utils/position-calculators');
@@ -192,50 +192,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
   // --- ПРОВЕРКА ПРАВ: ЗАПРЕТ УДАЛЕНИЯ ПОЗИЦИЙ ДЛЯ RM ---
   srv.before("SAVE", "Projects", async (req) => {
-    const { positions, ID: projectId } = req.data;
-
-    rollupProjectDates(positions, req.data);
-
-    // Защита: RM не может удалять позиции из проекта (Админ и PM - могут)
-    if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      const dbPositions = await SELECT.from(Positions).where({
-        project_ID: projectId,
-      });
-      if (positions && dbPositions.length > positions.length) {
-        return req.error(
-          403,
-          "You do not have permission to delete positions from the project. Contact the Project Manager."
-        );
-      }
-    }
-
-    if (!positions || positions.length === 0) return;
-
-    const candidateEmployeeIds = [];
-    const activeCandidates = [];
-
-    positions.forEach((pos) => {
-      if (pos.candidates && pos.candidates.length > 0) {
-        pos.candidates.forEach((candidate) => {
-          if (candidate.employee_ID && candidate.status !== "Rejected") {
-            candidateEmployeeIds.push(candidate.employee_ID);
-            activeCandidates.push(candidate);
-          }
-        });
-      }
-    });
-
-    if (candidateEmployeeIds.length === 0) return;
-
-    // Проверка №3: Обязательный Cost
-    for (const candidate of activeCandidates) {
-      if (!candidate.cost || candidate.cost <= 0) {
-        return req.error(
-          400,
-          "Please specify the Cost for the selected candidate."
-        );
-      }
-    }
+    await processProjectSaveValidation(req);
   });
 
   // ==========================================
@@ -590,16 +547,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     if (!proj)
       proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
     if (!proj) return;
-
-    const currentCost = cost !== undefined ? cost : cand.cost;
-    if (currentCost > 0) {
-      if (proj.budget && Number(currentCost) > proj.budget - proj.usedBudget) {
-        req.warn({
-          message: `Candidate cost (${currentCost}) exceeds the project's total budget (${proj.budget})`,
-          target: "cost",
-        });
-      }
-    }
 
     const currentEmpId =
       employee_ID !== undefined ? employee_ID : cand.employee_ID;

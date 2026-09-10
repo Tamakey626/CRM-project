@@ -158,8 +158,61 @@ function rollupProjectDates(positions, reqData) {
     }
 }
 
+/**
+ * Validates project schema parameters, structural candidates footprint consistency,
+ * and restricts Resource Manager access control boundaries during Fiori elements SAVE phase.
+ */
+async function processProjectSaveValidation(req) {
+    const { Positions, Candidates } = cds.entities('my.hrms');
+    const { positions, ID: projectId } = req.data;
+
+    // Roll up dates bounds using original sequential calculators logic
+    rollupProjectDates(positions, req.data);
+
+    if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+        const dbPositions = await SELECT.from(Positions).where({
+            project_ID: projectId,
+        });
+        if (positions && dbPositions.length > positions.length) {
+            return req.error(
+                403,
+                "You do not have permission to delete positions from the project. Contact the Project Manager."
+            );
+        }
+    }
+
+    if (!positions || positions.length === 0) return;
+
+    const candidateEmployeeIds = [];
+    const activeCandidates = [];
+
+    positions.forEach((pos) => {
+        if (pos.candidates && pos.candidates.length > 0) {
+            pos.candidates.forEach((candidate) => {
+                if (candidate.employee_ID && candidate.status !== "Rejected") {
+                    candidateEmployeeIds.push(candidate.employee_ID);
+                    activeCandidates.push(candidate);
+                }
+            });
+        }
+    });
+
+    if (candidateEmployeeIds.length === 0) return;
+
+    for (const candidate of activeCandidates) {
+        if (!candidate.cost || candidate.cost <= 0) {
+            return req.error(
+                400,
+                "Please specify the Cost for the selected candidate."
+            );
+        }
+    }
+}
+
+
 module.exports = {
     computeProjectAnalytics,
     autoUpdateProjectStatus,
-    rollupProjectDates
+    rollupProjectDates,
+    processProjectSaveValidation
 };
