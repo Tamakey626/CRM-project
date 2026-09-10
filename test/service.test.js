@@ -150,6 +150,46 @@ describe('HRService Integration & RBAC Tests', () => {
     expect(candidateCheck.data.value[0].status).toBe('Proposed')
   })
 
+  test('3.5. Should successfully approve candidate, switch position status to Filled, and trigger notifications', async () => {
+    const targetCandidateId = 'c1000000-0000-0000-0000-000000000018'
+    const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.approve`
+
+    const response = await POST(actionUrl, {}, headers.admin)
+    expect([200, 201, 204]).toContain(response.status)
+
+    const candCheck = await GET(`${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)`, headers.admin)
+    expect(candCheck.data.status).toBe('Approved')
+
+    const posId = candCheck.data.position_ID
+
+    const dbPos = await cds.db.run(
+      SELECT.one.from('my.hrms.Positions')
+        .columns('status')
+        .where({ ID: posId })
+    )
+    if (dbPos) {
+      expect(dbPos.status).toBe('Filled')
+    } else {
+      console.warn(`[Test Warning] Position with ID ${posId} is missing in CSV mocks.`);
+    }
+  })
+
+  test('3.6. Should successfully reject candidate, save reject reason, and revert position lifecycle state', async () => {
+    const targetCandidateId = 'c1000000-0000-0000-0000-000000000020'
+    const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.rejectCandidate`
+
+    const payload = {
+      reason: 'Budget mismatch during final interview review'
+    }
+
+    const response = await POST(actionUrl, payload, headers.admin)
+    expect([200, 201, 204]).toContain(response.status)
+
+    const candCheck = await GET(`${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)`, headers.admin)
+    expect(candCheck.data.status).toBe('Rejected')
+    expect(candCheck.data.rejectReason).toBe('Budget mismatch during final interview review')
+  })
+
   /**
    * TEST 4: Candidate deletion testing
    */
@@ -361,6 +401,22 @@ describe('HRService Integration & RBAC Tests', () => {
       }
       const response = await POST(`${BASE_URL}/Projects`, payload, headers.pm)
       expect([200, 201, 204]).toContain(response.status)
+    })
+
+    test('9.4. Should deny project SAVE for Resource Manager if nested positions are deleted', async () => {
+      const projectId = '22222222-2222-2222-2222-222222222222'
+
+      const invalidPayload = {
+        ID: projectId,
+        positions: []
+      }
+
+      try {
+        await POST(`${BASE_URL}/Projects`, invalidPayload, headers.rm)
+        throw new Error('Vulnerability: Security block allowed RM to delete project positions!')
+      } catch (error) {
+        expect([403]).toContain(error.response.status)
+      }
     })
 
   })

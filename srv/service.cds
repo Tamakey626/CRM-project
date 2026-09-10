@@ -230,7 +230,8 @@ service HRService {
                 'in/rejectReason',
                 'in/isActionEnabled',
                 'in/isApproveEnabled',
-                'in/isRejectEnabled'
+                'in/isRejectEnabled',
+                'in/isEditEnabled'
             ]
         }
         action approve() returns Candidates;
@@ -249,12 +250,13 @@ service HRService {
                 'in/rejectReason',
                 'in/isActionEnabled',
                 'in/isApproveEnabled',
-                'in/isRejectEnabled'
+                'in/isRejectEnabled',
+                'in/isEditEnabled'
             ]
         }
         action rejectCandidate(reason: String(1000) @mandatory) returns Candidates;
         
-        @Core.OperationAvailable: true
+        @Core.OperationAvailable: in.isEditEnabled
         @cds.odata.bindingparameter.name: 'in'
         @Common.SideEffects: {
             TargetProperties: [

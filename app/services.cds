@@ -679,6 +679,7 @@ annotate service.Positions with @(Common.SideEffects #RefreshCandidatesList: {
 
 annotate service.Candidates with @(
     UI.CreateHidden              : true,
+    Capabilities.UpdateRestrictions: { Updatable: isEditEnabled },
     UI.LineItem                  : [
         {
             Value: employee.fullName,
