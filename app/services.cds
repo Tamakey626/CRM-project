@@ -707,54 +707,6 @@ annotate service.Positions with @(
     ]}
 );
 
-annotate service.Candidates with actions {
-    approve         @(Common.SideEffects: {
-        TargetEntities  : [
-            'in/position',                           // Обновляет Позицию
-            'in/position/project',                   // Обновляет Проект
-            'in/position/project/candidatesList'  // Обновляет таблицу "All Candidates"
-        ],
-        // Добавляем обновление самого кандидата!
-        TargetProperties: [
-            'in/status',
-            'in/criticality',
-            'in/isActionEnabled'
-        ]
-    });
-
-    rejectCandidate @(Common.SideEffects: {
-        TargetEntities  : [
-            'in/position',
-            'in/position/project',
-            'in/position/project/candidatesList'
-        ],
-        // Добавляем обновление самого кандидата!
-        TargetProperties: [
-            'in/status',
-            'in/criticality',
-            'in/rejectReason',
-            'in/isActionEnabled'
-        ]
-    });
-
-    quickEditCandidate @Common.SideEffects: {
-        TargetProperties: [
-            'in/cost',
-            'in/startDate',
-            'in/endDate',
-            'in/position/project/usedBudget'
-        ]
-    };
-
-    removeCandidate @Common.SideEffects: {
-        TargetEntities: [
-            'in/position/candidates',
-            'in/position/project',
-            'in/position'
-        ]
-    };
-};
-
 annotate service.Positions with @(Common.SideEffects #RefreshCandidatesList: {
     SourceEntities: [candidates],
     TargetEntities: [
@@ -768,6 +720,7 @@ annotate service.Candidates with @(
     UI.CreateHidden              : true,
     UI.DeleteHidden              : { $edmJson: { $Eq: [ { $Path: 'isDM' }, true ] } },
     UI.UpdateHidden              : { $edmJson: { $Eq: [ { $Path: 'isDM' }, true ] } },
+    Capabilities.UpdateRestrictions: { Updatable: isEditEnabled },
     UI.LineItem                  : [
         {
             Value: employee.fullName,
@@ -1032,24 +985,6 @@ annotate service.Positions with @(
         TargetEntities: [ project, project.candidatesList, project.positions ]
     }
 );
-
-// 2. Блок самого экшена (строго в таком синтаксисе!)
-annotate service.Positions with actions {
-    addCandidate @(
-        Common.SideEffects: {
-            TargetEntities: [
-                'in/candidates',                // обновляет кандидатов на Позиции
-                'in/project',                   // обновляет шапку Проекта
-                'in/project/candidatesList'    // обновляет таблицу кандидатов на Проекте
-            ],
-            TargetProperties: [
-                'in/status',
-                'in/criticality',
-                'in/isActionEnabled'
-            ]
-        }
-    );
-};
 
 annotate service.Positions with {
     responsible @(Common.ValueList: {

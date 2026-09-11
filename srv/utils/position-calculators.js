@@ -313,11 +313,57 @@ async function proposeNewPosition(req) {
   req.info("Position successfully added with monthly finance schedule!");
 }
 
+async function processPositionUpdateValidation(req) {
+    const srv = req.sharedContext?.service || await cds.connect.to('HRService');
+    const { Positions } = srv.entities;
+
+    // Админы и PM могут менять всё, пропускаем их
+    if (req.user.is("Admin") || req.user.is("ProjectManager")) return;
+
+    if (req.user.is("ResourceManager")) {
+        const posId = req.data.ID;
+        if (!posId) return;
+
+        const dbPos = await SELECT.one.from(Positions).where({ ID: posId });
+        if (!dbPos) return;
+
+        // 1. Проверяем, является ли он прямым ответственным
+        let hasAccess = (dbPos.responsible === req.user.id);
+
+        // 2. Если нет, проверяем, не дали ли ему делегированный доступ
+        if (!hasAccess) {
+            const { PositionAccesses, Employees } = srv.entities;
+            const emp = await SELECT.one.from(Employees).where({ email: req.user.id });
+            if (emp) {
+                const accessRecord = await SELECT.one.from(PositionAccesses).where({ position_ID: posId, employee_ID: emp.ID });
+                if (accessRecord) hasAccess = true;
+            }
+        }
+
+        if (!hasAccess) {
+            return req.error(
+                403,
+                "You cannot edit this position because you are not its responsible manager and you have not been granted access."
+            );
+        }
+
+        const forbiddenFields = ["title", "tasks", "requirements", "notes", "responsible"];
+        for (let field of forbiddenFields) {
+            if (field in req.data && req.data[field] !== dbPos[field]) {
+                return req.error(
+                    403,
+                    "You do not have permission to change the title, description, or responsible manager of this position."
+                );
+            }
+        }
+    }
+}
 
 module.exports = {
     computePositionsRuntimeExtensions,
     processPositionCancellation,
     processPositionRequest,
-    proposeNewPosition
+    proposeNewPosition,
+    processPositionUpdateValidation
 };
 

@@ -35,7 +35,7 @@
   },
   "scripts": {
     "start": "cds deploy --profile production && cds-serve --profile production",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings=0",
     "test": "jest",
     "test:ci": "jest --ci --passWithNoTests --forceExit"
   },
