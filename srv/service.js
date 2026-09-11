@@ -12,7 +12,8 @@ const {
   calculateDurationInMonths,
   checkIsRMOnly,
   checkAndRevertPositionStatus,
-  checkAndWithdrawCandidateFromOtherProjects
+  checkAndWithdrawCandidateFromOtherProjects,
+  checkIsDMOnly
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const { computeProjectAnalytics, autoUpdateProjectStatus, rollupProjectDates } = require('./utils/project-calculators');
@@ -326,7 +327,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.after("READ", ["Positions", "Positions.drafts"], async (data, req) => {
-    const isDM = req.user.is("DeliveryManager");
+    const isDM = checkIsDMOnly(req);
     const positions = Array.isArray(data) ? data : [data];
     positions.forEach(pos => {
         pos.isDM = isDM;
@@ -351,12 +352,12 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   srv.on("getUserInfo", async (req) => {
     const isRM = checkIsRMOnly(req);
     const isAdmin = req.user.is("Admin");
-    const isDM = req.user.is("DeliveryManager");
+    const isDM = checkIsDMOnly(req);
     return { 
         isRM: isRM, 
         canCreate: !isRM && !isDM, 
         isAdmin: isAdmin,
-        isDM: req.user.is("DeliveryManager")
+        isDM: isDM
     };
   });
 
@@ -403,7 +404,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         });
     }
 
-    const isDM = req.user.is("DeliveryManager");
+    const isDM = checkIsDMOnly(req);
     projects.forEach(p => {
         p.isDM = isDM;
         if (isDM) {
@@ -426,17 +427,15 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.after("READ", ["Candidates", "Candidates.drafts"], async (data, req) => {
-    const isDM = req.user.is("DeliveryManager");
-    const candidates = Array.isArray(data) ? data : [data];
-    candidates.forEach(c => {
-        c.isDM = isDM;
-        if (isDM) c.cost = null; 
-    });
-
+    const isDM = checkIsDMOnly(req);
     const isRMOnly = checkIsRMOnly(req);
-    for (const c of candidates) {
+    const cands = Array.isArray(data) ? data : [data];
+
+    for (const c of cands) {
       c.isRM = isRMOnly; 
+      c.isDM = isDM;
     }
+
   });
 
   // ==========================================

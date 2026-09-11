@@ -32,6 +32,11 @@ const checkIsRMOnly = (req) => {
   return req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin");
 };
 
+const checkIsDMOnly = (req) => {
+  if (!req || !req.user) return false;
+  return req.user.is("DeliveryManager") && !req.user.is("ProjectManager") && !req.user.is("Admin");
+};
+
 async function checkAndRevertPositionStatus(positionId, tx) {
   const { Candidates, Positions } = cds.entities('my.hrms');
   const cands = await tx.run(SELECT.from(Candidates).where({ position_ID: positionId }));
@@ -81,6 +86,7 @@ module.exports = {
   neutralizeFilter,
   calculateDurationInMonths,
   checkIsRMOnly,
+  checkIsDMOnly,
   checkAndRevertPositionStatus,
   checkAndWithdrawCandidateFromOtherProjects
 };

@@ -187,6 +187,7 @@ annotate service.Projects with @(
             Target    : '@UI.DataPoint#Profitability',
             @UI.Hidden: {$edmJson: {$Or: [
                 {$Eq: [{$Path: 'isRM'}, true]},
+                {$Eq: [{$Path: 'isDM'}, true]},
                 {$And: [
                     {$Eq: [{$Path: 'IsActiveEntity'}, false]},
                     {$Eq: [{$Path: 'HasActiveEntity'}, false]}
@@ -269,7 +270,7 @@ annotate service.Projects with @(
         {
             Value: googleChatWebhook,
             Label: 'Google Chat Webhook URL',
-            @UI.Hidden : isRM
+            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] } ] } }
         }
     ]},
 
@@ -454,28 +455,40 @@ annotate service.Positions with @(
             Action: 'HRService.sendRequest',
             Label : 'Send Request',
             InvocationGrouping: #ChangeSet,
-            @UI.Hidden: project.isRM
+            @UI.Hidden: {$edmJson: {$Or: [
+            {$Eq: [{$Path: 'project/isRM'}, true]}, 
+            {$Eq: [{$Path: 'project/isDM'}, true]}
+        ]}}
         },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.cancelRequest',
             Label : 'Cancel Request',
             InvocationGrouping: #ChangeSet,
-            @UI.Hidden: project.isRM
+            @UI.Hidden: {$edmJson: {$Or: [
+                {$Eq: [{$Path: 'project/isRM'}, true]}, 
+                {$Eq: [{$Path: 'project/isDM'}, true]}
+            ]}}
         },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.cancelPosition',
             Label : 'Cancel Position',
             InvocationGrouping: #ChangeSet,
-            @UI.Hidden: project.isRM
+            @UI.Hidden: {$edmJson: {$Or: [
+                {$Eq: [{$Path: 'project/isRM'}, true]}, 
+                {$Eq: [{$Path: 'project/isDM'}, true]}
+            ]}}
         },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.cancelPosition',
             Label : 'Cancel Position',
             InvocationGrouping: #ChangeSet,
-            @UI.Hidden: project.isRM
+            @UI.Hidden: {$edmJson: {$Or: [
+                {$Eq: [{$Path: 'project/isRM'}, true]}, 
+                {$Eq: [{$Path: 'project/isDM'}, true]}
+            ]}}
         }
     ],
     UI.LineItem                    : [
@@ -543,14 +556,20 @@ annotate service.Positions with @(
             Action: 'HRService.sendRequest',
             Label : 'Send Request',
             InvocationGrouping: #ChangeSet,
-            @UI.Hidden: project.isRM
+            @UI.Hidden: {$edmJson: {$Or: [
+            {$Eq: [{$Path: 'project/isRM'}, true]}, 
+            {$Eq: [{$Path: 'project/isDM'}, true]}
+        ]}}
         },
         {
             $Type : 'UI.DataFieldForAction',
             Action: 'HRService.cancelRequest',
             Label : 'Cancel Request',
             InvocationGrouping: #ChangeSet,
-            @UI.Hidden: project.isRM
+            @UI.Hidden: {$edmJson: {$Or: [
+                {$Eq: [{$Path: 'project/isRM'}, true]}, 
+                {$Eq: [{$Path: 'project/isDM'}, true]}
+            ]}}
         }
     ],
     UI.HeaderInfo                  : {
@@ -982,7 +1001,10 @@ annotate service.PositionMonthlyFinance with @(UI.LineItem: [
         Action: 'HRService.quickEditFinance',
         Label : 'Quick Edit',
         Inline: true,
-        @UI.Hidden: position.isRM,
+        @UI.Hidden: {$edmJson: {$Or: [
+            {$Eq: [{$Path: 'position/isRM'}, true]}, 
+            {$Eq: [{$Path: 'position/isDM'}, true]}
+        ]}},
         @HTML5.CssDefaults : {width : '8%'}
     }
 ],

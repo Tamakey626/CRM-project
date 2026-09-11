@@ -27,7 +27,7 @@ service HRService {
         },
         { 
             grant: 'READ', 
-            to: ['ProjectManager', 'ResourceManager', 'Observer'] 
+            to: ['ProjectManager', 'ResourceManager', 'DeliveryManager', 'Observer'] 
         }
     ]
     entity PositionDepartments as projection on my.PositionDepartments;
@@ -40,7 +40,7 @@ service HRService {
         },
         { 
             grant: 'READ', 
-            to: ['ProjectManager', 'ResourceManager', 'Observer'] 
+            to: ['ProjectManager', 'ResourceManager', 'DeliveryManager', 'Observer'] 
         }
     ]
     entity DepartmentStakeholders as projection on my.DepartmentStakeholders;

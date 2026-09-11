@@ -82,7 +82,7 @@ module.exports = (req, res, next) => {
             } else if (decoded.role === 'RM' && decoded.email === process.env.TECH_RM_USER) {
                 roles = ['ResourceManager', 'authenticated-user'];
             } else if (decoded.role === 'Admin' && decoded.email === process.env.TECH_ADMIN_USER) {
-                roles = ['Admin', 'ProjectManager', 'ResourceManager', 'authenticated-user'];
+                roles = ['Admin', 'ProjectManager', 'ResourceManager', 'DeliveryManager', 'authenticated-user'];
             } else if (decoded.role === 'DM' && decoded.email === process.env.TECH_DM_USER) {
                 roles = ['DeliveryManager', 'authenticated-user'];
             } else {
@@ -90,7 +90,7 @@ module.exports = (req, res, next) => {
                 roles = decoded.role === 'PM'
                     ? ['ProjectManager']
                     : decoded.role === 'Admin'
-                        ? ['Admin', 'ProjectManager', 'ResourceManager']
+                        ? ['Admin', 'ProjectManager', 'ResourceManager', 'DeliveryManager']
                         : ['ResourceManager'];
             }
 

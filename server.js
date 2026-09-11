@@ -104,7 +104,7 @@ cds.on('bootstrap', app => {
     });
 
     const MANIFEST = {
-        "_version": "1.8.0",
+        "_version": "1.9.0",
         "sap.app": {
             "id": "preview",
             "type": "application",
@@ -218,7 +218,7 @@ cds.on('bootstrap', app => {
                                             "ProjectFinanceChart": {
                                                 "template": "projectmanager.ext.fragment.ProjectFinanceChart",
                                                 "title": "Finance Chart",
-                                                "visible": "{= (${IsActiveEntity} === true || ${HasActiveEntity} === true) && ${isDM} !== true }"
+                                                "visible": "{= (${IsActiveEntity} === true || ${HasActiveEntity} === true) && ${isRM} !== true && ${isDM} !== true }"
                                             }
                                         }
                                     }
@@ -245,7 +245,7 @@ cds.on('bootstrap', app => {
                                             "FinanceChart": {
                                                 "template": "projectmanager.ext.fragment.FinanceChart",
                                                 "title": "Finance Chart",
-                                                "visible": "{= ${isDM} !== true }"
+                                                "visible": "{= ${isRM} !== true && ${isDM} !== true }"
                                             }
                                         }
                                     }
@@ -285,7 +285,7 @@ cds.on('bootstrap', app => {
 // Register local app namespace so UI5 loads fragments/controllers from CAP server, not CDN
 sap.ui.loader.config({ paths: { "projectmanager": "/projectmanager/webapp" } });
 jQuery.sap.registerPreloadedModules({
-"version":"2.0",
+"version":"3.0",
 "modules":{
   "preview/Component.js": function(){${componentJs}
 },
