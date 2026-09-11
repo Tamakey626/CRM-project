@@ -11,7 +11,6 @@ const {
   neutralizeFilter,
   calculateDurationInMonths,
   checkIsRMOnly,
-  checkAndRevertPositionStatus,
   checkAndWithdrawCandidateFromOtherProjects,
   checkIsDMOnly
 } = require('./utils/cds-helpers');
@@ -669,7 +668,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     );
 
     if (candidate && candidate.position_ID) {
-      await checkAndRevertPositionStatus(candidate.position_ID, tx);
+      //await checkAndRevertPositionStatus(candidate.position_ID, tx);
 
       const pos = await tx.run(SELECT.one.from(Positions).where({ ID: candidate.position_ID }));
       const proj = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
