@@ -159,8 +159,16 @@ service HRService {
         @cds.odata.bindingparameter.name: 'in'
         @Core.OperationAvailable: isActionEnabled
         @Common.SideEffects: {
-            TargetEntities: ['in', 'in/project', 'in/project/projectCandidates'],
-            TargetProperties: ['in/status', 'in/criticality', 'in/isActionEnabled']
+            TargetEntities: [
+                'in/candidates',
+                'in/project',
+                'in/project/candidatesList'
+            ],
+            TargetProperties: [
+                'in/positionStatus',
+                'in/criticality',
+                'in/isActionEnabled'
+            ]
         }
         action addCandidate(
             employee_ID: Integer @mandatory,
@@ -208,6 +216,9 @@ service HRService {
             else 0
         end as criticality : Integer,
         cast(case when position.status != 'Filled' then true else false end as Boolean) as isActionEnabled : Boolean,
+        cast(case when status != 'Approved' then true else false end as Boolean) as isApproveEnabled : Boolean,
+        cast(case when status != 'Rejected' then true else false end as Boolean) as isRejectEnabled : Boolean,
+        cast(case when status != 'Approved' then true else false end as Boolean) as isEditEnabled : Boolean,
         virtual null as isRM : Boolean,
         virtual null as isDM : Boolean,
         position.project.ID as projectId : UUID,
@@ -218,28 +229,68 @@ service HRService {
     } actions {
         @cds.odata.bindingparameter.name: 'in'
         action openHrmProfile();
+        
         @cds.odata.bindingparameter.name: 'in'
-        @Core.OperationAvailable: in.isActionEnabled
+        @Core.OperationAvailable: in.isApproveEnabled
         @Common.SideEffects: {
-            TargetEntities: ['in/position', 'in/position/project'],
-            TargetProperties: ['in/status', 'in/criticality', 'in/isActionEnabled']
+            TargetEntities: [
+                '',
+                'in/position',
+                'in/position/project'
+            ],
+            TargetProperties: [
+                'in/status',
+                'in/criticality',
+                'in/rejectReason',
+                'in/isActionEnabled',
+                'in/isApproveEnabled',
+                'in/isRejectEnabled',
+                'in/isEditEnabled'
+            ]
         }
         action approve() returns Candidates;
 
         @cds.odata.bindingparameter.name: 'in'
-        @Core.OperationAvailable: in.isActionEnabled
+        @Core.OperationAvailable: in.isRejectEnabled
         @Common.SideEffects: {
-            TargetEntities: ['in/position', 'in/position/project'],
-            TargetProperties: ['in/status', 'in/criticality', 'in/rejectReason', 'in/isActionEnabled']
+            TargetEntities: [
+                '',
+                'in/position',
+                'in/position/project'
+            ],
+            TargetProperties: [
+                'in/status',
+                'in/criticality',
+                'in/rejectReason',
+                'in/isActionEnabled',
+                'in/isApproveEnabled',
+                'in/isRejectEnabled',
+                'in/isEditEnabled'
+            ]
         }
         action rejectCandidate(reason: String(1000) @mandatory) returns Candidates;
         
-        @Core.OperationAvailable: true
+        @Core.OperationAvailable: in.isEditEnabled
         @cds.odata.bindingparameter.name: 'in'
+        @Common.SideEffects: {
+            TargetProperties: [
+                'in/cost',
+                'in/startDate',
+                'in/endDate',
+                'in/position/project/usedBudget'
+            ]
+        }
         action quickEditCandidate(cost: Decimal(15, 2), startDate: Date, endDate: Date) returns Candidates;
 
         @Core.OperationAvailable: true
         @cds.odata.bindingparameter.name: 'in'
+        @Common.SideEffects: {
+            TargetEntities: [
+                'in/position/candidates',
+                'in/position/project',
+                'in/position'
+            ]
+        }
         action removeCandidate();
     };
 
