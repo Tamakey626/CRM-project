@@ -74,6 +74,7 @@ sap.ui.define([
             AppComponent.prototype.init.apply(this, arguments);
             var oUserModel = new JSONModel({
                 isRM:true,
+                isDM:false,
                 canCreate: true,
                 isLoaded: false
             });
@@ -101,9 +102,9 @@ sap.ui.define([
             fetch("/odata/v4/hr/getUserInfo()")
                 .then(response => response.json())
                 .then(data => {
-                    console.log("getUserInfo data:", data);
                     oUserModel.setProperty("/canCreate", !!data.canCreate);
                     oUserModel.setProperty("/isRM",data.isRM)
+                    oUserModel.setProperty("/isDM", !!data.isDM);
                     oUserModel.setProperty("/isLoaded", true);
                 })
                 .catch(err => {

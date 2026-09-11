@@ -12,7 +12,6 @@ const requestContext = new AsyncLocalStorage()
 // Extend the $fiori-preview for Projects to support 3-level navigation:
 // Projects -> Positions -> Candidates
 cds.on('bootstrap', app => {
-    console.log('DEBUG cds.env.log:', JSON.stringify(cds.env.log))
     app.use(express.json());
 
     app.use((req, res, next) => {
@@ -218,7 +217,7 @@ cds.on('bootstrap', app => {
                                             "ProjectFinanceChart": {
                                                 "template": "projectmanager.ext.fragment.ProjectFinanceChart",
                                                 "title": "Finance Chart",
-                                                "visible": "{= (${IsActiveEntity} === true || ${HasActiveEntity} === true) && ${isRM} !== true && ${isDM} !== true }"
+                                                "visible": "{= (${IsActiveEntity} === true || ${HasActiveEntity} === true) && ${isRM} !== true && ${userInfo>/isDM} !== true }"
                                             }
                                         }
                                     }
@@ -245,7 +244,7 @@ cds.on('bootstrap', app => {
                                             "FinanceChart": {
                                                 "template": "projectmanager.ext.fragment.FinanceChart",
                                                 "title": "Finance Chart",
-                                                "visible": "{= ${isRM} !== true && ${isDM} !== true }"
+                                                "visible": "{= ${userInfo>/isDM} !== true }"
                                             }
                                         }
                                     }
@@ -276,9 +275,29 @@ cds.on('bootstrap', app => {
         "sap.fiori": { "registrationIds": [], "archeType": "transactional" }
     }
 
-    const componentJs = `sap.ui.define(["sap/fe/core/AppComponent"], function(AppComponent) {
+    const componentJs = `sap.ui.define(["sap/fe/core/AppComponent", "sap/ui/model/json/JSONModel"], function(AppComponent, JSONModel) {
         "use strict";
-        return AppComponent.extend("preview.Component", { metadata: { manifest: "json" } });
+        return AppComponent.extend("preview.Component", {
+            metadata: { manifest: "json" },
+            init: function() {
+                AppComponent.prototype.init.apply(this, arguments);
+                var oUserModel = new JSONModel({ isDM: false });
+                this.setModel(oUserModel, "userInfo");
+                fetch("/odata/v4/hr/getUserInfo()")
+                    .then(function(response) {
+                        if (!response.ok) {
+                            throw new Error("Failed to load user permissions");
+                        }
+                        return response.json();
+                    })
+                    .then(function(data) {
+                        oUserModel.setProperty("/isDM", !!data.isDM);
+                    })
+                    .catch(function(error) {
+                        console.error("Failed to load user permissions:", error);
+                    });
+            }
+        });
     });`
 
     const preloadContent = `//@ui5-bundle preview/Component-preload.js
@@ -334,6 +353,5 @@ cds.on('listening', ({ server }) => {
     });
 
     global.io.on('connection', () => {
-        console.log("[Socket.IO] Fiori client connected to sockets!");
     });
 });

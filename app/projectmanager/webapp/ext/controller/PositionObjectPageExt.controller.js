@@ -16,10 +16,15 @@ sap.ui.define([
                     new JSONModel({ busy: false, months: [] }),
                     "financeModel"
                 );
+                this._bindFinanceChartVisibility();
+            },
+            onAfterRendering: function () {
+                this._hideFinanceChartSection();
             },
             
             routing: {
                 onAfterBinding: function (oBindingContext) {
+                    this._hideFinanceChartSection();
                     if (!oBindingContext) return;
 
                     oBindingContext.requestObject().then(function (oData) {
@@ -51,6 +56,29 @@ sap.ui.define([
                     this._oFinanceWatchBinding.setContext(oBindingContext);
                 }
             }
+        },
+
+        _bindFinanceChartVisibility: function () {
+            var oUserModel = this.base.getView().getModel("userInfo");
+            if (oUserModel) {
+                oUserModel.attachPropertyChange(this._hideFinanceChartSection, this);
+            }
+            this._hideFinanceChartSection();
+        },
+
+        _hideFinanceChartSection: function () {
+            var oUserModel = this.base.getView().getModel("userInfo");
+            if (!oUserModel || oUserModel.getProperty("/isDM") !== true) return;
+
+            var aFinanceSections = this.base.getView().findAggregatedObjects(true, function (oControl) {
+                return oControl && typeof oControl.getTitle === "function" &&
+                    oControl.getTitle() === "Finance Chart";
+            });
+            aFinanceSections.forEach(function (oSection) {
+                if (typeof oSection.setVisible === "function") {
+                    oSection.setVisible(false);
+                }
+            });
         },
 
         _loadFinanceData: function (sPositionId) {
