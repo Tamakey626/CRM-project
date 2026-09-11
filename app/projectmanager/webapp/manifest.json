@@ -191,7 +191,8 @@
                   "sections": {
                     "FinanceChart": {
                       "template": "projectmanager.ext.fragment.FinanceChart",
-                      "title": "Finance Chart"
+                      "title": "Finance Chart",
+                      "visible": "{= ${userInfo>/isDM} !== true }"
                     }
                   }
                 }
@@ -242,7 +243,7 @@
                     "ProjectFinanceChart": {
                       "template": "projectmanager.ext.fragment.ProjectFinanceChart",
                       "title": "Finance Chart",
-                      "visible": "{= (${IsActiveEntity} === true || ${HasActiveEntity} === true) && ${isRM} !== true }"
+                      "visible": "{= (${IsActiveEntity} === true || ${HasActiveEntity} === true) && ${isRM} !== true && ${userInfo>/isDM} !== true }"
                     }
                   }
                 }
@@ -269,7 +270,8 @@
                   "sections": {
                     "FinanceChart": {
                       "template": "projectmanager.ext.fragment.FinanceChart",
-                      "title": "Finance Chart"
+                      "title": "Finance Chart",
+                      "visible": "{= ${userInfo>/isDM} !== true }"
                     }
                   }
                 }

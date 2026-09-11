@@ -50,3 +50,4 @@ ID;firstName;lastName;email;lifecycleStatus;location;cost;isProjectManager;isRes
 49;Leonid;Ilin;leonid.ilin@innowise.com;ACTUAL;PL;2815.00;false;false
 50;Sofia;Dmitrieva;sofia.dmitrieva@innowise.com;ACTUAL;5;2850.00;false;false
 100;Tech;User;tech_rm@innowise.com;ACTUAL;PL;2000;false;true
+101;DM;Tech;tech_dm@innowise.com;ACTUAL;BY;300;false;true

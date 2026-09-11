@@ -12,7 +12,6 @@ const requestContext = new AsyncLocalStorage()
 // Extend the $fiori-preview for Projects to support 3-level navigation:
 // Projects -> Positions -> Candidates
 cds.on('bootstrap', app => {
-    console.log('DEBUG cds.env.log:', JSON.stringify(cds.env.log))
     app.use(express.json());
 
     app.use((req, res, next) => {
@@ -26,6 +25,13 @@ cds.on('bootstrap', app => {
         if (username === process.env.TECH_PM_USER && password === process.env.TECH_PM_PASS) {
             const token = jwt.sign({ email: username, role: 'PM' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
             LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'PM' } })
+            return res.json({ token });
+        }
+
+        // Проверяем Delivery Manager
+        if (username === process.env.TECH_DM_USER && password === process.env.TECH_DM_PASS) {
+            const token = jwt.sign({ email: username, role: 'DM' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'DM' } })
             return res.json({ token });
         }
         
@@ -97,7 +103,7 @@ cds.on('bootstrap', app => {
     });
 
     const MANIFEST = {
-        "_version": "1.8.0",
+        "_version": "1.9.0",
         "sap.app": {
             "id": "preview",
             "type": "application",
@@ -211,7 +217,7 @@ cds.on('bootstrap', app => {
                                             "ProjectFinanceChart": {
                                                 "template": "projectmanager.ext.fragment.ProjectFinanceChart",
                                                 "title": "Finance Chart",
-                                                "visible": "{= ${IsActiveEntity} === true || ${HasActiveEntity} === true }"
+                                                "visible": "{= (${IsActiveEntity} === true || ${HasActiveEntity} === true) && ${isRM} !== true && ${userInfo>/isDM} !== true }"
                                             }
                                         }
                                     }
@@ -237,7 +243,8 @@ cds.on('bootstrap', app => {
                                         "sections": {
                                             "FinanceChart": {
                                                 "template": "projectmanager.ext.fragment.FinanceChart",
-                                                "title": "Finance Chart"
+                                                "title": "Finance Chart",
+                                                "visible": "{= ${userInfo>/isDM} !== true }"
                                             }
                                         }
                                     }
@@ -268,16 +275,36 @@ cds.on('bootstrap', app => {
         "sap.fiori": { "registrationIds": [], "archeType": "transactional" }
     }
 
-    const componentJs = `sap.ui.define(["sap/fe/core/AppComponent"], function(AppComponent) {
+    const componentJs = `sap.ui.define(["sap/fe/core/AppComponent", "sap/ui/model/json/JSONModel"], function(AppComponent, JSONModel) {
         "use strict";
-        return AppComponent.extend("preview.Component", { metadata: { manifest: "json" } });
+        return AppComponent.extend("preview.Component", {
+            metadata: { manifest: "json" },
+            init: function() {
+                AppComponent.prototype.init.apply(this, arguments);
+                var oUserModel = new JSONModel({ isDM: false });
+                this.setModel(oUserModel, "userInfo");
+                fetch("/odata/v4/hr/getUserInfo()")
+                    .then(function(response) {
+                        if (!response.ok) {
+                            throw new Error("Failed to load user permissions");
+                        }
+                        return response.json();
+                    })
+                    .then(function(data) {
+                        oUserModel.setProperty("/isDM", !!data.isDM);
+                    })
+                    .catch(function(error) {
+                        console.error("Failed to load user permissions:", error);
+                    });
+            }
+        });
     });`
 
     const preloadContent = `//@ui5-bundle preview/Component-preload.js
 // Register local app namespace so UI5 loads fragments/controllers from CAP server, not CDN
 sap.ui.loader.config({ paths: { "projectmanager": "/projectmanager/webapp" } });
 jQuery.sap.registerPreloadedModules({
-"version":"2.0",
+"version":"3.0",
 "modules":{
   "preview/Component.js": function(){${componentJs}
 },
@@ -326,6 +353,5 @@ cds.on('listening', ({ server }) => {
     });
 
     global.io.on('connection', () => {
-        console.log("[Socket.IO] Fiori client connected to sockets!");
     });
 });

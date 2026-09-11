@@ -7,7 +7,8 @@ const {
   neutralizeFilter,
   calculateDurationInMonths,
   checkIsRMOnly,
-  checkAndWithdrawCandidateFromOtherProjects
+  checkAndWithdrawCandidateFromOtherProjects,
+  checkIsDMOnly
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const { computeProjectAnalytics, autoUpdateProjectStatus, processProjectSaveValidation } = require('./utils/project-calculators');
@@ -121,6 +122,9 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   srv.before("UPDATE", "Projects", async (req) => {
     // Админы и PM могут менять всё, пропускаем их
     if (req.user.is("Admin") || req.user.is("ProjectManager")) return;
+    if (req.user.is("DeliveryManager")) {
+      return req.error(403, "Delivery Managers cannot edit project details.");
+    }
 
     // Ограничения исключительно для Resource Manager
     if (req.user.is("ResourceManager")) {
@@ -151,6 +155,12 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   // POSITION SECURITY FIELD-LEVEL ACCESS CONTROL
   // ==========================================
   srv.before("UPDATE", "Positions", async (req) => {
+// 1. Сначала отсекаем Delivery Manager (твой код)
+    if (req.user.is("DeliveryManager")) {
+      return req.error(403, "Delivery Managers are not allowed to edit positions.");
+    }
+
+    // 2. Затем передаем управление логике из dev-ветки (для RM, PM и Admin)
     await processPositionUpdateValidation(req);
   });
 
@@ -236,16 +246,37 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.after("READ", ["Positions", "Positions.drafts"], async (data, req) => {
+    const isDM = checkIsDMOnly(req);
+    const positions = Array.isArray(data) ? data : [data];
+    positions.forEach(pos => {
+        pos.isDM = isDM;
+        if (isDM) {
+            pos.plannedCost = null;
+            pos.totalPaid = null;
+            pos.totalWorked = null;
+            pos.totalNetProfit = null;
+
+            if (pos.candidates) {
+                pos.candidates.forEach(c => {
+                    c.isDM = true;
+                    c.cost = null;
+                });
+            }
+        }
+    });
+
     await computePositionsRuntimeExtensions(data, req);
   });
 
   srv.on("getUserInfo", async (req) => {
     const isRM = checkIsRMOnly(req);
     const isAdmin = req.user.is("Admin");
+    const isDM = checkIsDMOnly(req);
     return { 
         isRM: isRM, 
-        canCreate: !isRM, 
-        isAdmin: isAdmin
+        canCreate: !isRM && !isDM, 
+        isAdmin: isAdmin,
+        isDM: isDM
     };
   });
 
@@ -291,15 +322,39 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
             p.isFinishProjectEnabled = false;
         });
     }
+
+    const isDM = checkIsDMOnly(req);
+    projects.forEach(p => {
+        p.isDM = isDM;
+        if (isDM) {
+            p.budget = null;
+            p.usedBudget = null;
+            p.totalPaid = null;
+            p.totalWorked = null;
+            p.totalNetProfit = null;
+            p.isSyncEnabled = false;
+            p.isGiveAccessEnabled = false;
+
+            if (p.candidatesList) {
+                p.candidatesList.forEach(c => {
+                    c.isDM = true;
+                    c.cost = null;
+                });
+            }
+        }
+    });
   });
 
   srv.after("READ", ["Candidates", "Candidates.drafts"], async (data, req) => {
+    const isDM = checkIsDMOnly(req);
     const isRMOnly = checkIsRMOnly(req);
     const cands = Array.isArray(data) ? data : [data];
 
     for (const c of cands) {
-      c.isRM = isRMOnly; // Заполняем флаг
+      c.isRM = isRMOnly; 
+      c.isDM = isDM;
     }
+
   });
 
   // ==========================================

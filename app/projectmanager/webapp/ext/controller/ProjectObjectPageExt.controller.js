@@ -6,7 +6,6 @@ sap.ui.define([
 ], function (ControllerExtension, JSONModel) {
     "use strict";
 
-    console.log("[ProjectObjectPageExt] *** MODULE LOADED ***");
 
     var CHART_JS_URL = sap.ui.require.toUrl("projectmanager/libs/chart.umd.min.js");
     var PROJECT_CANVAS_ID_1 = "projectFinanceChartCanvas";
@@ -27,6 +26,7 @@ sap.ui.define([
                     new JSONModel({ busy: false }),
                     "projectFinanceModel"
                 );
+                this._bindFinanceChartVisibility();
 
                 // Подключение WebSocket
                 this._initSocket();
@@ -37,10 +37,13 @@ sap.ui.define([
                     oRouting.attachRouteMatched(this._refreshAllCustomData, this);
                 }
             },
+            onAfterRendering: function () {
+                this._hideFinanceChartSection();
+            },
 
             routing: {
                 onAfterBinding: function (oContext) {
-                    console.log("[ProjectPage] onAfterBinding fired, context:", oContext);
+                    this._hideFinanceChartSection();
                     var oView = this.base.getView();
                     var aActionButtons = oView.findAggregatedObjects(true, function (oControl) {
                         var sId = oControl.getId ? oControl.getId() : "";
@@ -54,7 +57,6 @@ sap.ui.define([
                             oBtn._bClearSelectionAttached = true;
 
                             oBtn.attachPress(function () {
-                                console.log("[ProjectPage] Action button clicked! Waiting for backend to finish...");
 
                                 // Wait 1.5 seconds
                                 setTimeout(function () {
@@ -64,7 +66,6 @@ sap.ui.define([
 
                                     if (aTables.length > 0) {
                                         aTables[0].clearSelection();//unchecking checkboxes
-                                        console.log("Checkboxes successfully cleared!");
                                     }
                                 }, 2000);
                             });
@@ -89,7 +90,6 @@ sap.ui.define([
 
                     if (!oContext) return;
                     oContext.requestObject().then(function (oData) {
-                        console.log("[ProjectPage] requestObject resolved:", oData);
                         const sProjectId = oData && oData.ID;
                         if (sProjectId) {
                             this._loadCandidates(sProjectId);
@@ -116,7 +116,6 @@ sap.ui.define([
 
                             const sCurrentId = oCtx.getProperty("ID");
                             if (sCurrentId) {
-                                console.log("[ProjectPage] Totals updated, redrawing chart...");
                                 this._loadProjectFinance(sCurrentId);
                             }
                         }.bind(this));
@@ -127,6 +126,29 @@ sap.ui.define([
                     }
                 }
             }
+        },
+
+        _bindFinanceChartVisibility: function () {
+            var oUserModel = this.base.getView().getModel("userInfo");
+            if (oUserModel) {
+                oUserModel.attachPropertyChange(this._hideFinanceChartSection, this);
+            }
+            this._hideFinanceChartSection();
+        },
+
+        _hideFinanceChartSection: function () {
+            var oUserModel = this.base.getView().getModel("userInfo");
+            if (!oUserModel || oUserModel.getProperty("/isDM") !== true) return;
+
+            var aFinanceSections = this.base.getView().findAggregatedObjects(true, function (oControl) {
+                return oControl && typeof oControl.getTitle === "function" &&
+                    oControl.getTitle() === "Finance Chart";
+            });
+            aFinanceSections.forEach(function (oSection) {
+                if (typeof oSection.setVisible === "function") {
+                    oSection.setVisible(false);
+                }
+            });
         },
 
         // Централизованный метод синхронизации UI
@@ -391,7 +413,6 @@ sap.ui.define([
                 this._socket = window.io();
 
                 this._socket.on("connect", function () {
-                    console.log("[Socket.IO Frontend] Connected to backend!");
                 });
 
                 this._socket.on("connect_error", function (err) {
@@ -399,12 +420,10 @@ sap.ui.define([
                 });
 
                 this._socket.on("data_updated", function () {
-                    console.log("[Socket] Data updated!");
 
                     var oCtx = this.base.getView().getBindingContext();
 
                     if (oCtx && oCtx.getProperty("IsActiveEntity") === false) {
-                        console.log("[Socket] Update skipped: project is in draft status.");
                         return;
                     }
 
