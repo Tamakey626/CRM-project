@@ -22,7 +22,7 @@ cds.env.requires.auth = {
   }
 }
 
-const { GET, POST, DELETE } = cds.test(__dirname + '/..', '--in-memory')
+const { GET, POST, DELETE, PATCH } = cds.test(__dirname + '/..', '--in-memory')
 
 describe('HRService Integration & RBAC Tests', () => {
   const BASE_URL = '/odata/v4/hr'
@@ -188,6 +188,22 @@ describe('HRService Integration & RBAC Tests', () => {
     const candCheck = await GET(`${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)`, headers.admin)
     expect(candCheck.data.status).toBe('Rejected')
     expect(candCheck.data.rejectReason).toBe('Budget mismatch during final interview review')
+  })
+
+  test('3.7. Should deny position UPDATE for Resource Manager if modifying forbidden title fields', async () => {
+    const activePositionId = '22222222-2222-2222-2222-222222222222'
+    const positionUrl = `${BASE_URL}/Positions(ID=${activePositionId},IsActiveEntity=false)`
+
+    const forbiddenPayload = {
+      title: 'Malicious Overridden Title State'
+    }
+
+    try {
+      await PATCH(positionUrl, forbiddenPayload, headers.rm)
+      throw new Error('Vulnerability: Security block allowed RM to modify position title!')
+    } catch (error) {
+      expect([403, 404]).toContain(error.response.status)
+    }
   })
 
   /**
@@ -449,13 +465,15 @@ describe('HRService Integration & RBAC Tests', () => {
       const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.addCandidate`
 
       const invalidPayload = {
-        employee_ID: "202608280000001",
-        cost: 0
+        cost: 2500.00,
+        startDate: '2026-04-01',
+        endDate: '2026-07-30'
       }
 
       await expect(POST(actionUrl, invalidPayload, headers.admin))
         .rejects.toMatchObject({ response: { status: 400 } })
     })
+
   })
 
     /**
