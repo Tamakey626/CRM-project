@@ -13,7 +13,7 @@ const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = requ
 const { computeProjectAnalytics, autoUpdateProjectStatus, processProjectSaveValidation } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
-const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition  } = require('./utils/position-calculators');
+const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition, processPositionUpdateValidation } = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
 
 const hrServiceHandler = (srv) => {
@@ -147,49 +147,13 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
   });
 
-  // --- ПРОВЕРКА ПРАВ: ПОЗИЦИИ ---
+  // ==========================================
+  // POSITION SECURITY FIELD-LEVEL ACCESS CONTROL
+  // ==========================================
   srv.before("UPDATE", "Positions", async (req) => {
-    // Админы и PM могут менять всё
-    if (req.user.is("Admin") || req.user.is("ProjectManager")) return;
-
-    if (req.user.is("ResourceManager")) {
-      const posId = req.data.ID;
-      if (!posId) return;
-
-      const dbPos = await SELECT.one.from(Positions).where({ ID: posId });
-      if (!dbPos) return;
-
-      // 1. Проверяем, является ли он прямым ответственным
-      let hasAccess = (dbPos.responsible === req.user.id);
-
-      // 2. Если нет, проверяем, не дали ли ему делегированный доступ
-      if (!hasAccess) {
-        const { PositionAccesses, Employees } = srv.entities;
-        const emp = await SELECT.one.from(Employees).where({ email: req.user.id });
-        if (emp) {
-            const accessRecord = await SELECT.one.from(PositionAccesses).where({ position_ID: posId, employee_ID: emp.ID });
-            if (accessRecord) hasAccess = true;
-        }
-      }
-
-      if (!hasAccess) {
-        return req.error(
-          403,
-          "You cannot edit this position because you are not its responsible manager and you have not been granted access."
-        );
-      }
-
-      const forbiddenFields = ["title", "tasks", "requirements", "notes", "responsible"];
-      for (let field of forbiddenFields) {
-        if (field in req.data && req.data[field] !== dbPos[field]) {
-          return req.error(
-            403,
-            "You do not have permission to change the title, description, or responsible manager of this position."
-          );
-        }
-      }
-    }
+    await processPositionUpdateValidation(req);
   });
+
   // --- ПРОВЕРКА ПРАВ: ЗАПРЕТ УДАЛЕНИЯ ПОЗИЦИЙ ДЛЯ RM ---
   srv.before("SAVE", "Projects", async (req) => {
     await processProjectSaveValidation(req);
