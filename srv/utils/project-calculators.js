@@ -208,11 +208,37 @@ async function processProjectSaveValidation(req) {
         }
     }
 }
+/**
+ * Validates project start/end dates and Google Chat Webhook URL patterns,
+ * then injects runtime calculated monthly duration rollup context.
+ */
+async function validateProjectDatesAndWebhooks(req) {
+  const { startDate, endDate, googleChatWebhook } = req.data;
 
+  if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+    return req.error(
+      400,
+      "Project start date cannot be later than its end date."
+    );
+  }
+
+  if (googleChatWebhook && !googleChatWebhook.startsWith('https://chat.googleapis.com/v1/spaces/')) {
+    return req.error(
+      400,
+      "Please provide a valid Google Chat Webhook URL (must start with https://chat.googleapis.com/v1/spaces/...).",
+      "googleChatWebhook"
+    );
+  }
+
+  if (startDate && endDate) {
+    req.data.duration = calculateDurationInMonths(startDate, endDate);
+  }
+}
 
 module.exports = {
     computeProjectAnalytics,
     autoUpdateProjectStatus,
     rollupProjectDates,
-    processProjectSaveValidation
+    processProjectSaveValidation,
+    validateProjectDatesAndWebhooks
 };
