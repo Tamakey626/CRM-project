@@ -5,7 +5,6 @@ const { getLogger } = require('./logger');
 
 const {
   neutralizeFilter,
-  calculateDurationInMonths,
   checkIsRMOnly,
   checkAndWithdrawCandidateFromOtherProjects,
   checkIsDMOnly
