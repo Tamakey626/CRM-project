@@ -1,4 +1,5 @@
 sap.ui.define([], function () {
+    /* global XMLHttpRequest */
     "use strict";
     let currentPage = "unknown";
     let patched = false;
@@ -19,7 +20,7 @@ sap.ui.define([], function () {
             try {
                 // Заголовок устанавливается строго ПОСЛЕ open(), но ПЕРЕД send()
                 this.setRequestHeader("X-UI-Page", currentPage);
-            } catch (e) {
+            } catch {
                 // Игнорируем ошибки, если запрос уже отправлен или не поддерживает заголовки
             }
             return origSend.apply(this, args);
