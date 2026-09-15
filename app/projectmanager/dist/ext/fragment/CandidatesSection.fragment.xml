@@ -1,0 +1,40 @@
+<core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core">
+    <Table
+        id="projectAllCandidatesTable"
+        items="{
+            path: 'candidatesModel>/candidates'
+        }"
+        busy="{candidatesModel>/busy}"
+        noDataText="No candidates for this project" 
+        growing="true" 
+        growingThreshold="20">
+        <columns>
+            <Column><Text text="Name" /></Column>
+            <Column><Text text="Position" /></Column>
+            <Column><Text text="Grade" /></Column>
+            <Column><Text text="Department" /></Column>
+            <Column><Text text="Location" /></Column>
+            <Column><Text text="Cost" /></Column>
+            <Column><Text text="Start Date" /></Column>
+            <Column><Text text="End Date" /></Column>
+            <Column><Text text="Status" /></Column>
+        </columns>
+        <items>
+            <ColumnListItem type="Navigation" press=".extension.projectmanager.ext.controller.ProjectObjectPageExt.onCandidatePress">
+                <cells>
+                    <Text text="{candidatesModel>employeeName}" /> 
+                    <Text text="{candidatesModel>positionTitle}" /> 
+                    <Text text="{candidatesModel>grade}" />
+                    <Text text="{candidatesModel>department}" />
+                    <Text text="{candidatesModel>location}" />
+                    <Text text="{candidatesModel>cost}" />
+                    <Text text="{candidatesModel>startDate}" />
+                    <Text text="{candidatesModel>endDate}" />
+                    <ObjectStatus 
+                        text="{candidatesModel>status}" 
+                        state="{= ${candidatesModel>status} === 'Approved' ? 'Success' : ${candidatesModel>status} === 'Rejected' ? 'Error' : 'Warning'}" />
+                </cells>
+            </ColumnListItem>
+        </items>
+    </Table>
+</core:FragmentDefinition>

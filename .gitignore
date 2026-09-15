@@ -17,6 +17,7 @@ node_modules/
 target/
 secrets/
 certbot/
+sapui5/
 *-google-credentials.json
 docker-compose.override.yml
 
