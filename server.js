@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken')
 const { verifyKeycloakToken } = require('./srv/auth')
 const googleOAuth = require('./srv/google-oauth')
 
-const { getLogger } = require('./srv/logger')
+const { getLogger } = require('./srv/utils/logger-service')
 const LOG_AUTH = getLogger('auth')
 const { AsyncLocalStorage } = require('async_hooks')
 const requestContext = new AsyncLocalStorage()
