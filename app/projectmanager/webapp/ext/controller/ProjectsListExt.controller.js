@@ -14,7 +14,7 @@ sap.ui.define([
                 });
 
                 aActionButtons.forEach(function (oBtn) {
-                    if (!oBtn._bClearSelectionAttached) {
+                    if (oBtn && typeof oBtn.attachPress === "function" && !oBtn._bClearSelectionAttached) {
                         oBtn._bClearSelectionAttached = true;
                         
                         oBtn.attachPress(function () {
