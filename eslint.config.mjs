@@ -5,8 +5,11 @@ export default [
   {
     ignores: [
       "**/gen/**",
-      "**/node_modules/**",
-      "**/app/projectmanager/webapp/libs/**"
+      "**/dist/**",
+      "**/libs/**",
+      "**/gen/**",
+      "**/.cds/**",
+      "**/node_modules/**"
     ]
   },
   {

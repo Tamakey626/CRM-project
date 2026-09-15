@@ -1,0 +1,2 @@
+sap.ui.define(["sap/ui/core/mvc/ControllerExtension"],function(e){"use strict";return e.extend("projectmanager.ext.controller.OpenPositionsListExt",{onBackToProjects:function(){var e=sap.ui.core.UIComponent.getRouterFor(this.base.getView());e.navTo("ProjectsList")}})});
+//# sourceMappingURL=OpenPositionsListExt.js.map

@@ -1,0 +1,10 @@
+<core:FragmentDefinition
+    xmlns="sap.m"
+    xmlns:core="sap.ui.core">
+
+    <VBox class="sapUiSmallMarginBeginEnd sapUiSmallMarginTopBottom">
+        <!-- Добавлен один общий корневой div (<div> ... </div>) вокруг ваших двух блоков -->
+        <core:HTML content="&lt;div style='width:100%;'&gt;&lt;div style='height:320px; width:100%; position:relative; margin-bottom: 2rem;'&gt;&lt;canvas id='projectFinanceChartCanvas'&gt;&lt;/canvas&gt;&lt;/div&gt;&lt;div style='height:320px; width:100%; position:relative;'&gt;&lt;canvas id='projectFinanceNetChartCanvas'&gt;&lt;/canvas&gt;&lt;/div&gt;&lt;/div&gt;" />
+    </VBox>
+
+</core:FragmentDefinition>
