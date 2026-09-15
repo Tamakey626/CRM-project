@@ -1,5 +1,5 @@
 const nodemailer = require('nodemailer');
-const { getLogger } = require('./logger')
+const { getLogger } = require('./utils/logger-service');
 
 const LOG = getLogger('notifications')
 
