@@ -1,6 +1,6 @@
 jest.mock('../server.js', () => ({}));
 
-jest.mock('../srv//utils/logger-service', () => ({
+jest.mock('../srv/utils/logger-service', () => ({
   getLogger: () => ({
     info: jest.fn(),
     warn: jest.fn(),
