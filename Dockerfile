@@ -7,9 +7,10 @@ USER node
 
 COPY --chown=node:node package*.json ./
 RUN npm ci --omit=dev --legacy-peer-deps
-RUN npm run build:ui
 
 COPY --chown=node:node . .
+
+RUN npm run build:ui
 
 EXPOSE 4004
 
