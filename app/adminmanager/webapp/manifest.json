@@ -86,6 +86,9 @@
         "uri": "i18n/i18n.properties"
       }
     },
+    "resourceRoots": {
+      "com.company.common": "/common"
+    },
     "resources": {
       "css": []
     },

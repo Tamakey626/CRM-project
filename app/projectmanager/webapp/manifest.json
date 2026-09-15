@@ -45,6 +45,9 @@
         "optional": true
       }
     },
+    "resourceRoots": {
+      "com.company.common": "/common"
+    },
     "extends": {
       "extensions": {
         "sap.ui.controllerExtensions": {

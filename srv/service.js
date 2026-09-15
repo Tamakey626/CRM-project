@@ -15,6 +15,8 @@ const { performQuickFinanceRecalculation } = require('./utils/finance-recalculat
 const { proposeNewCandidate } = require('./utils/candidate-service');
 const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition, processPositionUpdateValidation } = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
+const { deriveUiPage } = require('./utils/get-ui-context');
+const { requestContext } = require('./utils/get-request-context');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
@@ -23,8 +25,11 @@ const hrServiceHandler = (srv) => {
   // ловит ошибки ЛЮБОГО CRUD во всех entity этого сервиса автоматически
   const LOG_DB = getLogger('db')
   srv.on('error', (err, req) => {
+    const ctx = requestContext.getStore()
+    const uiPage = ctx?.uiPage || deriveUiPage(req)
     LOG_DB.error(err.message, {
       entity: req.target?.name,
+      uiPage: uiPage,
       operation: req.event,
       payload: req.data,
       reason: err.message,
