@@ -1,5 +1,5 @@
 const cds = require("@sap/cds");
-const { getLogger } = require('./logger')
+const { getLogger } = require('./utils/logger-service');
 
 const KEYCLOAK_HOST = "https://keycloak.innowise.com";
 const HRM_HOST = "https://hrm.innowise.com";

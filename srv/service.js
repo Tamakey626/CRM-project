@@ -1,7 +1,7 @@
 const cds = require("@sap/cds");
 const { syncEmployees } = require("./hrm-sync");
 const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
-const { getLogger } = require('./logger');
+const { getLogger } = require('./utils/logger-service');
 
 const {
   neutralizeFilter,

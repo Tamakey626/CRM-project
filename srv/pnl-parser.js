@@ -1,6 +1,6 @@
 const cds = require('@sap/cds');
 const { DIRECTORY, LAYOUT } = require('./utils/constants');
-const { getLogger } = require('./logger');
+const { getLogger } = require('./utils/logger-service');
 
 const LOG = getLogger('pnl-parser');
 

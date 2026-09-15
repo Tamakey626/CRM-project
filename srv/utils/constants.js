@@ -79,10 +79,21 @@ const RADAR_MOCK_PROJECTS = [
     { name: "Mottour", ownerEmail: "anna.s@test.com", status: "Active", googleChatWebhook: "test", IsActiveEntity: true }
 ];
 
+/**
+ * LOGGER_CONFIG - Infrastructure settings for background asynchronous log aggregation
+ * Manages buffering thresholds and database write sync intervals.
+ */
+const LOGGER_CONFIG = {
+    FLUSH_INTERVAL: 2000,
+    BATCH_SIZE: 50
+};
+
+
 
 module.exports = {
     DIRECTORY,
     LAYOUT,
     RADAR_MOCK_EMPLOYEES,
-    RADAR_MOCK_PROJECTS
+    RADAR_MOCK_PROJECTS,
+    LOGGER_CONFIG
 };

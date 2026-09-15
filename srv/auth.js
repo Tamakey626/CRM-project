@@ -1,7 +1,7 @@
 const cds = require('@sap/cds');
 const jwt = require("jsonwebtoken");
 const jwksClient = require("jwks-rsa");
-const { getLogger } = require('./logger')
+const { getLogger } = require('./utils/logger-service');
 const LOG = getLogger('auth')
 const NodeCache = require("node-cache");
 
