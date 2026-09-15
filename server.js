@@ -5,9 +5,9 @@ const jwt = require('jsonwebtoken')
 const { verifyKeycloakToken } = require('./srv/auth')
 const googleOAuth = require('./srv/google-oauth')
 
-const { getLogger } = require('./srv/logger')
+const { getLogger } = require('./srv/utils/logger-service')
 const LOG_AUTH = getLogger('auth')
-const { requestContext } = require('./srv/utils/context');
+const { requestContext } = require('./srv/utils/get-request-context');
 
 // Extend the $fiori-preview for Projects to support 3-level navigation:
 // Projects -> Positions -> Candidates
@@ -16,7 +16,7 @@ cds.on('bootstrap', app => {
 
     app.use('/common', express.static(path.join(__dirname, '../app/common')));
 
-    // Middleware для сохранения x-ui-page в ALS (AsyncLocalStorage)
+    // Middleware for saving x-ui-page into ALS (AsyncLocalStorage)
     app.use((req, res, next) => {
         const uiPage = req.headers['x-ui-page'] || null;
         requestContext.run({ uiPage }, next);

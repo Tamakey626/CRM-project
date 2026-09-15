@@ -1,23 +1,22 @@
 const cds = require("@sap/cds");
 const { syncEmployees } = require("./hrm-sync");
 const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
-const { getLogger } = require('./logger');
+const { getLogger } = require('./utils/logger-service');
 
 const {
   neutralizeFilter,
-  calculateDurationInMonths,
   checkIsRMOnly,
   checkAndWithdrawCandidateFromOtherProjects,
   checkIsDMOnly
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
-const { computeProjectAnalytics, autoUpdateProjectStatus, processProjectSaveValidation } = require('./utils/project-calculators');
+const { computeProjectAnalytics, autoUpdateProjectStatus, processProjectSaveValidation, validateProjectDatesAndWebhooks } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
 const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition, processPositionUpdateValidation } = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
-const { deriveUiPage } = require('./utils/ui-context');
-const { requestContext } = require('./utils/context');
+const { deriveUiPage } = require('./utils/get-ui-context');
+const { requestContext } = require('./utils/get-request-context');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
@@ -222,26 +221,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   // ==========================================
 
   srv.before(["CREATE", "UPDATE"], "Projects", async (req) => {
-    const { startDate, endDate, googleChatWebhook } = req.data;
-
-    if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
-      return req.error(
-        400,
-        "Project start date cannot be later than its end date."
-      );
-    }
-
-    if (googleChatWebhook && !googleChatWebhook.startsWith('https://chat.googleapis.com/v1/spaces/')) {
-      return req.error(
-        400,
-        "Please provide a valid Google Chat Webhook URL (must start with https://chat.googleapis.com/v1/spaces/...).",
-        "googleChatWebhook"
-      );
-    }
-
-    if (startDate && endDate) {
-      req.data.duration = calculateDurationInMonths(startDate, endDate);
-    }
+    await validateProjectDatesAndWebhooks(req);
   });
 
   srv.before("CREATE", "Projects", async (req) => {

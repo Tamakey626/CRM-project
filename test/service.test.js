@@ -1,6 +1,6 @@
 jest.mock('../server.js', () => ({}));
 
-jest.mock('../srv/logger', () => ({
+jest.mock('../srv/utils/logger-service', () => ({
   getLogger: () => ({
     info: jest.fn(),
     warn: jest.fn(),
@@ -558,6 +558,61 @@ describe('HRService Integration & RBAC Tests', () => {
       expect(accessCheck.data.value.length).toBeGreaterThanOrEqual(1)
     })
 
+  })
+
+  /**
+   * TEST 14: Project Data Validation (Dates & Webhooks)
+   */
+  describe('Project Data Validation Rules', () => {
+    const projectsUrl = `${BASE_URL}/Projects`
+
+    const p1 = '44444444-4444-4444-4444-444444444401'
+    const p2 = '44444444-4444-4444-4444-444444444402'
+    const p3 = '44444444-4444-4444-4444-444444444403'
+
+    test('14.1. Should block project creation if start date is after end date (400)', async () => {
+      await POST(projectsUrl, {
+        ID: p1,
+        name: 'Validation Project 1',
+        status: 'Active'
+      }, headers.admin)
+
+      const activateUrl = `${projectsUrl}(ID=${p1},IsActiveEntity=false)/HRService.draftActivate`
+      await expect(POST(activateUrl, { startDate: '2026-12-31', endDate: '2026-01-01' }, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } })
+    })
+
+    test('14.2. Should block project creation if Google Chat Webhook URL is invalid (400)', async () => {
+      await POST(projectsUrl, {
+        ID: p2,
+        name: 'Validation Project 2',
+        status: 'Active'
+      }, headers.admin)
+
+      const activateUrl = `${projectsUrl}(ID=${p2},IsActiveEntity=false)/HRService.draftActivate`
+      await expect(POST(activateUrl, { googleChatWebhook: 'https://malicious-domain.com' }, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } })
+    })
+
+     test('14.3. Should successfully create project and automatically calculate duration if dates are valid', async () => {
+      await POST(projectsUrl, {
+        ID: p3,
+        name: 'Validation Project 3',
+        status: 'Active',
+        startDate: '2026-01-01',
+        endDate: '2026-07-01',
+        googleSheetLink: 'https://docs.google.com/spreadsheets/d/1Fp1gTuq-9JGOx5BSXM4_xRk5LipXJEAuXTn9wTmsJh4/edit?pli=1&gid=1556678959#gid=1556678959', // Добавили обязательное поле!
+        googleChatWebhook: 'https://chat.googleapis.com/v1/spaces/AAQArUhsi5M/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=wPV2dui5oj7BZC2oTtwcZW87kSrY4nYEQnb2lltklsc'
+      }, headers.admin)
+
+      const activateUrl = `${projectsUrl}(ID=${p3},IsActiveEntity=false)/HRService.draftActivate`
+      const response = await POST(activateUrl, {}, headers.admin)
+      expect([200, 201, 204]).toContain(response.status)
+
+      const checkResponse = await GET(`${projectsUrl}(ID=${p3},IsActiveEntity=true)`, headers.admin)
+      expect(checkResponse.status).toBe(200)
+      expect(checkResponse.data.duration).toBe(7)
+    })
   })
 
   // Close connections to DB and services
