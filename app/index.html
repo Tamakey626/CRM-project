@@ -45,12 +45,12 @@
 
     <script>
         var isLocal = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-        var baseUrl = isLocal ? "https://sapui5.hana.ondemand.com/1.151.0" : "";
+        var coreUrl = isLocal ? "https://sapui5.hana.ondemand.com/1.151.0/resources/sap-ui-core.js" : "/resources/sap-ui-core.js";
         
-        document.write('<script src="' + baseUrl + '/test-resources/sap/ushell/bootstrap/sandbox.js" id="sap-ushell-bootstrap" async><\/script>');
+        document.write('<script src="https://sapui5.hana.ondemand.com/1.151.0/test-resources/sap/ushell/bootstrap/sandbox.js" id="sap-ushell-bootstrap"><\/script>');
         
         document.write('<script id="sap-ui-bootstrap" ' +
-            'src="' + baseUrl + '/resources/sap-ui-core.js" ' +
+            'src="' + coreUrl + '" ' +
             'data-sap-ui-theme="sap_horizon" ' +
             'data-sap-ui-compatVersion="edge" ' +
             'data-sap-ui-async="true" ' +
