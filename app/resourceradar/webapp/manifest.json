@@ -73,6 +73,9 @@
         }
       }
     },
+    "resourceRoots": {
+      "com.company.common": "/common"
+    },
     "resources": {
       "css": [
         {
