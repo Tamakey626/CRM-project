@@ -1,3 +1,5 @@
+const { requestContext } = require('./get-request-context');
+
 function deriveUiPage(req) {
     // 1. Приоритет: заголовок X-UI-Page из AsyncLocalStorage или напрямую из HTTP-запроса
     const httpReq = req.http?.req || req._?.req;
