@@ -10,6 +10,8 @@ RUN npm ci --omit=dev --legacy-peer-deps
 
 COPY --chown=node:node . .
 
+RUN npm run build:ui
+
 EXPOSE 4004
 
 CMD [ "npm", "run", "start" ]

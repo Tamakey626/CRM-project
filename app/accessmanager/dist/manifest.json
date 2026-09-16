@@ -1,0 +1,130 @@
+{
+	"_version": "1.32.0",
+	"sap.app": {
+		"id": "accessmanager",
+		"type": "application",
+		"title": "Access Management",
+		"description": "Manage Positions & Stakeholders",
+		"dataSources": {
+			"mainService": {
+				"uri": "/odata/v4/hr/",
+				"type": "OData",
+				"settings": {
+					"odataVersion": "4.0"
+				}
+			}
+		}
+	},
+	"sap.ui": {
+		"technology": "UI5",
+		"deviceTypes": {
+			"desktop": true,
+			"tablet": true,
+			"phone": true
+		}
+	},
+	"sap.ui5": {
+		"flexEnabled": true,
+		"dependencies": {
+			"minUI5Version": "1.108.0",
+			"libs": {
+				"sap.fe.templates": {}
+			}
+		},
+		"models": {
+			"": {
+				"dataSource": "mainService",
+				"settings": {
+					"synchronizationMode": "None",
+					"operationMode": "Server",
+					"autoExpandSelect": true,
+					"earlyRequests": true
+				}
+			}
+		},
+		"routing": {
+			"config": {
+				"controlAggregation": "pages",
+				"controlId": "appContent",
+				"async": true
+			},
+			"routes": [
+				{
+					"pattern": ":?query:",
+					"name": "MainList",
+					"target": "MainList"
+				},
+				{
+					"pattern": "PositionDepartments({PositionDepartmentsKey}):?query:",
+					"name": "PositionDepartmentsObjectPage",
+					"target": "PositionDepartmentsObjectPage"
+				},
+				{
+					"pattern": "DepartmentStakeholders({DepartmentStakeholdersKey}):?query:",
+					"name": "DepartmentStakeholdersObjectPage",
+					"target": "DepartmentStakeholdersObjectPage"
+				}
+			],
+			"targets": {
+				"MainList": {
+					"type": "Component",
+					"id": "MainList",
+					"name": "sap.fe.templates.ListReport",
+					"options": {
+						"settings": {
+							"contextPath": "/PositionDepartments",
+							"initialLoad": true,
+							"navigation": {
+								"PositionDepartments": {
+									"detail": {
+										"route": "PositionDepartmentsObjectPage"
+									}
+								},
+								"DepartmentStakeholders": {
+									"detail": {
+										"route": "DepartmentStakeholdersObjectPage"
+									}
+								}
+							},
+							"views": {
+								"paths": [
+									{
+										"key": "PosDeptTab",
+										"entitySet": "PositionDepartments",
+										"annotationPath": "com.sap.vocabularies.UI.v1.SelectionVariant#AllPositions"
+									},
+									{
+										"key": "DeptStakeTab",
+										"entitySet": "DepartmentStakeholders",
+										"annotationPath": "com.sap.vocabularies.UI.v1.SelectionVariant#AllDepartments"
+									}
+								]
+							}
+						}
+					}
+				},
+				"PositionDepartmentsObjectPage": {
+					"type": "Component",
+					"id": "PositionDepartmentsObjectPage",
+					"name": "sap.fe.templates.ObjectPage",
+					"options": {
+						"settings": {
+							"contextPath": "/PositionDepartments"
+						}
+					}
+				},
+				"DepartmentStakeholdersObjectPage": {
+					"type": "Component",
+					"id": "DepartmentStakeholdersObjectPage",
+					"name": "sap.fe.templates.ObjectPage",
+					"options": {
+						"settings": {
+							"contextPath": "/DepartmentStakeholders"
+						}
+					}
+				}
+			}
+		},
+		"flexBundle": false
+	}
+}

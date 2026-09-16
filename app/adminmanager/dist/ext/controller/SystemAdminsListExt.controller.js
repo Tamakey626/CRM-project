@@ -1,0 +1,2 @@
+sap.ui.define(["sap/ui/core/mvc/ControllerExtension"],function(n){"use strict";return n.extend("adminmanager.ext.controller.SystemAdminsListExt",{override:{onInit:function(){}}})});
+//# sourceMappingURL=SystemAdminsListExt.controller.js.map

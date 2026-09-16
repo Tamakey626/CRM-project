@@ -1,16 +1,3 @@
-/**
- * Standalone-mode fix for SAP Fiori Elements 1.120.
- *
- * FE's AppComponent requests ShellUIService and UserInfo via SAPUI5's
- * ServiceFactoryRegistry (NOT via sap.ushell.Container). In standalone mode
- * those factories don't exist → FE returns a stub that lacks
- * storeInnerAppStateAsync → crash.
- *
- * We register lightweight mock factories here BEFORE the component is
- * instantiated so FE finds them and builds proper service instances.
- * The guard (ServiceFactoryRegistry.get) means the mock is skipped when a
- * real Fiori Launchpad is present (e.g. $fiori-preview).
- */
 sap.ui.define([
     "sap/fe/core/AppComponent",
     "sap/ui/core/service/ServiceFactoryRegistry",
@@ -19,9 +6,15 @@ sap.ui.define([
 ], function (AppComponent, ServiceFactoryRegistry, ServiceFactory, JSONModel) {
     "use strict";
 
+    sap.ui.loader.config({
+        paths: {
+            "com/company/common": "/common"
+        }
+    });
+
     function registerMock(sName, oMethods) {
         if (ServiceFactoryRegistry.get(sName)) {
-            return; // real factory already present — leave it alone
+            return;
         }
         var oInstance = Object.assign({
             getInterface : function () { return this; },
@@ -56,28 +49,30 @@ sap.ui.define([
         }
     });
 
-    // ЗДЕСЬ МЕНЯЕМ ИМЯ КОМПОНЕНТА НА accessmanager.Component
     return AppComponent.extend("accessmanager.Component", {
         metadata : { manifest : "json" },
 
         init: function () {
-
             AppComponent.prototype.init.apply(this, arguments);
+
+            sap.ui.require(["com/company/common/uiPageTracker"], function (uiPageTracker) {
+                uiPageTracker.init(this.getRouter(), "accessmanager");
+            }.bind(this), function (err) {
+                console.error("uiPageTracker failed to load in accessmanager:", err);
+            });
+
             var oUserModel = new JSONModel({
-                isRM:true,
+                isRM: true,
                 canCreate: true,
                 isLoaded: false
             });
-
-            // 2. Set model on the component level (accessible app-wide)
             this.setModel(oUserModel, "userInfo");
 
             fetch("/odata/v4/hr/getUserInfo()")
                 .then(response => response.json())
                 .then(data => {
-                    console.log("getUserInfo data:", data);
                     oUserModel.setProperty("/canCreate", !!data.canCreate);
-                    oUserModel.setProperty("/isRM",data.isRM)
+                    oUserModel.setProperty("/isRM", data.isRM);
                     oUserModel.setProperty("/isLoaded", true);
                 })
                 .catch(err => {

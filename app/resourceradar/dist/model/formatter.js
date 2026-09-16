@@ -1,0 +1,2 @@
+sap.ui.define([],function(){"use strict";return{fteState:function(t){if(!t){return"None"}return t>1?"Error":"Success"},fteIcon:function(t){return t>1?"sap-icon://alert":""},dateStatusState:function(t){return t?"Warning":"Information"}}});
+//# sourceMappingURL=formatter.js.map

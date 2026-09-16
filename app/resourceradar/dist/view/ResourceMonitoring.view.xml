@@ -1,0 +1,193 @@
+<mvc:View
+    controllerName="my.hrms.resourceradar.controller.ResourceMonitoring"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    xmlns:f="sap.f"
+    xmlns:core="sap.ui.core"
+    xmlns:l="sap.ui.layout">
+
+    <!-- Dynamic page layout wrapping the entire resource radar view -->
+    <f:DynamicPage id="pageRadar" headerExpanded="true" showFooter="false">
+        
+        <!-- Header title section for page heading -->
+        <f:title>
+            <f:DynamicPageTitle id="pageTitle">
+                <f:heading>
+                    <Title id="mainTitle" text="Resource Radar &amp; FTE Analytics" level="H2"/>
+                </f:heading>
+            </f:DynamicPageTitle>
+        </f:title>
+
+        <!-- Collapsible header section containing notification, KPI grid, and filter controls -->
+        <f:header>
+            <f:DynamicPageHeader id="pageHeader">
+                <VBox id="headerVBox">
+                    <!-- Notification banner regarding default production-calendar FTE calculations -->
+                    <MessageStrip text="No production-calendar norm is set for future months. FTE figures are calculated against default 168h." type="Warning" showIcon="true" class="sapUiTinyMarginBottom" />
+                    
+                    <!-- Responsive KPI grid layout displaying overview metrics -->
+                    <l:Grid defaultSpan="XL3 L3 M6 S12" hSpacing="1" vSpacing="1" class="sapUiSmallMarginTopBottom">
+                        
+                        <!-- Metric card displaying total count of employees with booked hours -->
+                        <f:Card width="100%" height="180px">
+                            <f:content>
+                                <VBox class="sapUiSmallMargin" alignItems="Start">
+                                    <Label text="PEOPLE WITH HOURS BOOKED" design="Bold" class="sapUiTinyMarginBottom" />
+                                    <NumericContent id="kpiPeopleCount" value="0" valueColor="Good" withMargin="false" class="sapUiSmallMarginBottom" />
+                                    <Text text="45 assignments across 43 plans, all updated recently" wrapping="true" />
+                                </VBox>
+                            </f:content>
+                        </f:Card>
+
+                        <!-- Metric card displaying total count of employees booked over 1.0 FTE -->
+                        <f:Card width="100%" height="180px">
+                            <f:content>
+                                <VBox class="sapUiSmallMargin" alignItems="Start">
+                                    <Label text="BOOKED OVER 1.0 FTE" design="Bold" class="sapUiTinyMarginBottom" />
+                                    <NumericContent id="kpiOverFteCount" value="0" valueColor="Error" withMargin="false" class="sapUiSmallMarginBottom" />
+                                    <Text text="Across projects" wrapping="true" />
+                                </VBox>
+                            </f:content>
+                        </f:Card>
+
+                        <!-- Metric card displaying total count of employees coming free soon -->
+                        <f:Card width="100%" height="180px">
+                            <f:content>
+                                <VBox class="sapUiSmallMargin" alignItems="Start">
+                                    <Label text="COMING FREE" design="Bold" class="sapUiTinyMarginBottom" />
+                                    <NumericContent id="kpiComingFreeCount" value="0" valueColor="Critical" withMargin="false" class="sapUiSmallMarginBottom" />
+                                    <Text text="Within 60 days, plus anything that has only just gone by" wrapping="true" />
+                                </VBox>
+                            </f:content>
+                        </f:Card>
+
+                        <!-- Metric card displaying total count of schedule conflicts or dates requiring fix -->
+                        <f:Card width="100%" height="180px">
+                            <f:content>
+                                <VBox class="sapUiSmallMargin" alignItems="Start">
+                                    <Label text="DATES TO FIX" design="Bold" class="sapUiTinyMarginBottom" />
+                                    <NumericContent id="kpiDatesToFixCount" value="0" valueColor="Critical" withMargin="false" class="sapUiSmallMarginBottom" />
+                                    <Text text="Assignments where the booked hours contradict the end date" wrapping="true" />
+                                </VBox>
+                            </f:content>
+                        </f:Card>
+
+                    </l:Grid>
+
+                    <!-- Filter toolbar positioned below KPI cards for department selection and search -->
+                    <HBox justifyContent="SpaceBetween" alignItems="Center" width="100%" class="sapUiSmallMarginTop">
+                        <ComboBox id="deptFilter" placeholder="Select Department" width="250px" />
+                        <SearchField id="searchField" placeholder="Find a person or project" width="300px" />
+                    </HBox>
+
+                </VBox>
+            </f:DynamicPageHeader>
+        </f:header>
+
+        <!-- Main content area containing tab navigation -->
+        <f:content>
+            <!-- Tab container for switching between matrix overview and upcoming roll-offs -->
+            <IconTabBar id="radarTabBar" expandable="false">
+                <items>
+                    <!-- First tab displaying the monthly FTE allocation matrix per employee -->
+                    <IconTabFilter id="tabMyPeople" key="myPeople" text="{radarModel>/myPeopleTabTitle}">
+                        <!-- Main employee allocation matrix table -->
+                        <Table id="myPeopleTable" items="{radarModel>/peopleMatrix}" mode="SingleSelectMaster" itemPress=".onEmployeeSelect">
+                            <columns>
+                                <Column width="220px"><Text text="PERSON" /></Column>
+                                <Column width="60px" hAlign="Center"><Text text="PROJ" /></Column>
+                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/0}" /></Column>
+                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/1}" /></Column>
+                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/2}" /></Column>
+                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/3}" /></Column>
+                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/4}" /></Column>
+                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/5}" /></Column>
+                                <Column width="140px" hAlign="Center"><Text text="OVER 1.0 IN" /></Column>
+                                <Column width="130px" hAlign="Right"><Text text="SOONEST END" /></Column>
+                            </columns>
+                            <items>
+                                <!-- Employee row template with monthly FTE values and status highlights -->
+                                <ColumnListItem type="Navigation">
+                                    <cells>
+                                        <VBox>
+                                            <Label text="{radarModel>name}" design="Bold" />
+                                            <Text text="{radarModel>role}" class="sapUiTinyMarginTop" />
+                                        </VBox>
+                                        <Text text="{radarModel>projCount}" />
+
+                                        <HBox alignItems="Center" justifyContent="Center">
+                                            <ObjectStatus text="{radarModel>m_0/fte}" state="{= ${radarModel>m_0/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_0/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
+                                            <Text text="{radarModel>m_0/hoursText}" />
+                                        </HBox>
+                                        <HBox alignItems="Center" justifyContent="Center">
+                                            <ObjectStatus text="{radarModel>m_1/fte}" state="{= ${radarModel>m_1/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_1/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
+                                            <Text text="{radarModel>m_1/hoursText}" />
+                                        </HBox>
+                                        <HBox alignItems="Center" justifyContent="Center">
+                                            <ObjectStatus text="{radarModel>m_2/fte}" state="{= ${radarModel>m_2/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_2/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
+                                            <Text text="{radarModel>m_2/hoursText}" />
+                                        </HBox>
+                                        <HBox alignItems="Center" justifyContent="Center">
+                                            <ObjectStatus text="{radarModel>m_3/fte}" state="{= ${radarModel>m_3/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_3/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
+                                            <Text text="{radarModel>m_3/hoursText}" />
+                                        </HBox>
+                                        <HBox alignItems="Center" justifyContent="Center">
+                                            <ObjectStatus text="{radarModel>m_4/fte}" state="{= ${radarModel>m_4/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_4/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
+                                            <Text text="{radarModel>m_4/hoursText}" />
+                                        </HBox>
+                                        <HBox alignItems="Center" justifyContent="Center">
+                                            <ObjectStatus text="{radarModel>m_5/fte}" state="{= ${radarModel>m_5/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_5/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
+                                            <Text text="{radarModel>m_5/hoursText}" />
+                                        </HBox>
+
+                                        <ObjectStatus text="{radarModel>overMonthsText}" state="{= ${radarModel>hasOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>hasOver} ? true : false}" />
+                                        <Text text="{radarModel>soonestEndFormatted}" />
+                                    </cells>
+                                </ColumnListItem>
+                            </items>
+                        </Table>
+                    </IconTabFilter>
+
+                    <!-- Second tab displaying upcoming project completion dates and interactive timeline -->
+                    <IconTabFilter id="tabComingFree" key="comingFree" text="{radarModel>/comingFreeTabTitle}">
+                        <VBox class="sapUiSmallMargin">
+                            <!-- Information banner explaining project end date calculation rules -->
+                            <MessageStrip class="sapUiSmallMarginBottom" showIcon="true" text="People with hours booked now whose work on a project ends soon, soonest first. The window is bounded at both ends. A date that has only just gone by with hours still booked belongs here, because somebody needs to look at it. A date from last year does not, and leaving that end open is what once produced a list of 107." type="Information"/>                            
+                            
+                            <!-- HTML container rendering dynamic interactive SVG timeline -->
+                            <core:HTML id="timelineHtmlControl" content="{radarModel>/timelineSvgHtml}" class="sapUiMediumMarginBottom" />
+
+                            <!-- Table listing detailed information on employees coming free soon -->
+                            <Table id="comingFreeTable" items="{radarModel>/comingFreeList}">
+                                <columns>
+                                    <Column width="220px"><Text text="PERSON" /></Column>
+                                    <Column><Text text="PROJECT" /></Column>
+                                    <Column><Text text="PM" /></Column>
+                                    <Column width="130px"><Text text="UNTIL" /></Column>
+                                    <Column width="180px"><Text text="HOW WE KNOW" /></Column>
+                                    <Column width="110px" hAlign="Right"><Text text="LAST MONTH" /></Column>
+                                </columns>
+                                <items>
+                                    <!-- Row template for coming free assignments -->
+                                    <ColumnListItem>
+                                        <cells>
+                                            <VBox>
+                                                <Label text="{radarModel>personName}" design="Bold" />
+                                                <Text text="{radarModel>personRole}" />
+                                            </VBox>
+                                            <Text text="{radarModel>projectName}" />
+                                            <Text text="{radarModel>pmName}" />
+                                            <Label text="{radarModel>untilFormatted}" design="Bold" />
+                                            <ObjectStatus text="{radarModel>howWeKnow}" state="{radarModel>howWeKnowState}" inverted="true" />
+                                            <Text text="{radarModel>lastMonth}" />
+                                        </cells>
+                                    </ColumnListItem>
+                                </items>
+                            </Table>
+                        </VBox>
+                    </IconTabFilter>
+                </items>
+            </IconTabBar>
+        </f:content>
+    </f:DynamicPage>
+</mvc:View>

@@ -1,16 +1,3 @@
-/**
- * Standalone-mode fix for SAP Fiori Elements 1.120.
- *
- * FE's AppComponent requests ShellUIService and UserInfo via SAPUI5's
- * ServiceFactoryRegistry (NOT via sap.ushell.Container). In standalone mode
- * those factories don't exist → FE returns a stub that lacks
- * storeInnerAppStateAsync → crash.
- *
- * We register lightweight mock factories here BEFORE the component is
- * instantiated so FE finds them and builds proper service instances.
- * The guard (ServiceFactoryRegistry.get) means the mock is skipped when a
- * real Fiori Launchpad is present (e.g. $fiori-preview).
- */
 sap.ui.define([
     "sap/fe/core/AppComponent",
     "sap/ui/core/service/ServiceFactoryRegistry",
@@ -18,6 +5,12 @@ sap.ui.define([
     "sap/ui/model/json/JSONModel"
 ], function (AppComponent, ServiceFactoryRegistry, ServiceFactory, JSONModel) {
     "use strict";
+
+    sap.ui.loader.config({
+        paths: {
+            "com/company/common": "/common"
+        }
+    });
 
     const _originalFetch = window.fetch;
     window.fetch = function (input, init = {}) {
@@ -31,7 +24,7 @@ sap.ui.define([
 
     function registerMock(sName, oMethods) {
         if (ServiceFactoryRegistry.get(sName)) {
-            return; // real factory already present — leave it alone
+            return;
         }
         var oInstance = Object.assign({
             getInterface : function () { return this; },
@@ -70,16 +63,21 @@ sap.ui.define([
         metadata : { manifest : "json" },
 
         init: function () {
-
             AppComponent.prototype.init.apply(this, arguments);
+
+            sap.ui.require(["com/company/common/uiPageTracker"], function (uiPageTracker) {
+                uiPageTracker.init(this.getRouter(), "projectmanager");
+            }.bind(this), function (err) {
+                console.error("uiPageTracker failed to load in projectmanager:", err);
+            });
+
             var oUserModel = new JSONModel({
-                isRM:true,
-                isDM:false,
+                isRM: true,
+                isDM: false,
                 canCreate: true,
                 isLoaded: false
             });
 
-            // 2. Set model on the component level (accessible app-wide)
             this.setModel(oUserModel, "userInfo");
 
             var iSelectionTimer = setInterval(function () {
@@ -103,7 +101,7 @@ sap.ui.define([
                 .then(response => response.json())
                 .then(data => {
                     oUserModel.setProperty("/canCreate", !!data.canCreate);
-                    oUserModel.setProperty("/isRM",data.isRM)
+                    oUserModel.setProperty("/isRM", data.isRM);
                     oUserModel.setProperty("/isDM", !!data.isDM);
                     oUserModel.setProperty("/isLoaded", true);
                 })
@@ -117,11 +115,10 @@ sap.ui.define([
     });
 });
 
-// хелпер для отправки клиентских логов на сервер
 function logToBackend(level, tag, message, details) {
     fetch('/api/client-log', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ level, tag, message, ...details })
-    }).catch(() => {}); // намеренно глушим ошибку — не хотим зациклить логирование логов
+    }).catch(() => {});
 }

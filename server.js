@@ -1,23 +1,27 @@
 const cds = require('@sap/cds')
 const express = require('express')
+const path = require('path')
 const jwt = require('jsonwebtoken')
 const { verifyKeycloakToken } = require('./srv/auth')
 const googleOAuth = require('./srv/google-oauth')
 
 const { getLogger } = require('./srv/utils/logger-service')
 const LOG_AUTH = getLogger('auth')
-const { AsyncLocalStorage } = require('async_hooks')
-const requestContext = new AsyncLocalStorage()
+const { requestContext } = require('./srv/utils/get-request-context');
 
 // Extend the $fiori-preview for Projects to support 3-level navigation:
 // Projects -> Positions -> Candidates
 cds.on('bootstrap', app => {
     app.use(express.json());
 
+    app.use('/common', express.static(path.join(__dirname, '../app/common')));
+
+    // Middleware for saving x-ui-page into ALS (AsyncLocalStorage)
     app.use((req, res, next) => {
-        requestContext.run({ uiPage: req.headers['x-ui-page'] || null }, next)
-    })
-    
+        const uiPage = req.headers['x-ui-page'] || null;
+        requestContext.run({ uiPage }, next);
+    });
+
     app.post('/api/tech-login', (req, res) => {
         const { username, password } = req.body;
 
