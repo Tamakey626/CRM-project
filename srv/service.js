@@ -7,7 +7,8 @@ const {
   neutralizeFilter,
   checkIsRMOnly,
   checkAndWithdrawCandidateFromOtherProjects,
-  checkIsDMOnly
+  checkIsDMOnly,
+  validateSystemAdminAssignment
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const { computeProjectAnalytics, autoUpdateProjectStatus, processProjectSaveValidation, validateProjectDatesAndWebhooks } = require('./utils/project-calculators');
@@ -203,14 +204,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
 });
 
-  // Создание позиции
-  srv.before("addPosition", "Projects", async (req) => {
-    if (!req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      return req.error(403, "Only Project Manager or Admin can add new positions.");
-    }
-  });
-
-
   // ==========================================
   // БИЗНЕС-ЛОГИКА ПРОЕКТОВ И РАСЧЕТЫ
   // ==========================================
@@ -338,37 +331,10 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   // ==========================================
-  // ВАЛИДАЦИЯ АДМИНИСТРАТОРОВ (ЗАЩИТА ОТ ДУБЛИКАТОВ)
+  // V_SYSTEM_ADMINS VALIDATION (DUPLICATE PROTECTION)
   // ==========================================
   srv.before("SAVE", "SystemAdmins", async (req) => {
-    const { employee_ID, ID } = req.data;
-    if (!employee_ID) return;
-
-    const { SystemAdmins: SystemAdminsDB, Employees } = cds.entities('my.hrms');
-
-    // 1. Проверяем, не является ли он уже администратором в самой таблице Employees
-    const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
-    if (emp && emp.isAdmin) {
-      return req.error(
-        400,
-        "Этот сотрудник уже обладает правами администратора по умолчанию (из HRM).",
-        "in/employee_ID"
-      );
-    }
-
-    // 2. Проверяем дубликаты в реестре SystemAdmins
-    const existing = await SELECT.one.from(SystemAdminsDB).where({
-      employee_ID: employee_ID,
-      ID: { '!=': ID }
-    });
-
-    if (existing) {
-      return req.error(
-        400,
-        "Этот сотрудник уже добавлен в список администраторов.",
-        "in/employee_ID"
-      );
-    }
+    await validateSystemAdminAssignment(req);
   });
 
 

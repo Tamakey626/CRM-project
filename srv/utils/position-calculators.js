@@ -246,13 +246,17 @@ async function processPositionRequest(req) {
 }
 
 /**
- * Core Export: Processes bound action to programmatically append a new position blueprint 
+ * Core Export: Processes bound action to programmatically append a new position blueprint
  * along with 12 structured monthly finance slots for the current calendar year.
+ * @param {Object} req - SAP CAP native request context matrix
  */
 async function proposeNewPosition(req) {
+    if (!req.user.is("ProjectManager") && !req.user.is("Admin")) {
+    return req.error(403, "Only Project Manager or Admin can add new positions.");
+  }
   const { Positions } = cds.entities('my.hrms');
   const tx = cds.tx(req);
-  
+
   const proj = await tx.run(SELECT.one.from(req.subject));
   if (!proj) return req.error(404, "Project not found");
 

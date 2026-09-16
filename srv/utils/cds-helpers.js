@@ -40,7 +40,7 @@ const checkIsDMOnly = (req) => {
 async function checkAndRevertPositionStatus(positionId, tx) {
   const { Candidates, Positions } = cds.entities('my.hrms');
   const cands = await tx.run(SELECT.from(Candidates).where({ position_ID: positionId }));
-  
+
   const hasApproved = cands.some(c => c.status === "Approved");
   const hasProposed = cands.some(c => c.status === "Proposed");
 
@@ -49,7 +49,7 @@ async function checkAndRevertPositionStatus(positionId, tx) {
   else if (hasProposed) targetStatus = "In review";
 
   const pos = await tx.run(SELECT.one.from(Positions).columns('status').where({ ID: positionId }));
-  
+
   if (pos && pos.status !== 'Draft' && pos.status !== targetStatus) {
     await tx.run(UPDATE(Positions).set({ status: targetStatus }).where({ ID: positionId }));
   }
@@ -82,11 +82,45 @@ async function checkAndWithdrawCandidateFromOtherProjects(candId, req) {
   }
 }
 
+/**
+ * Validates system administrator assignments to prevent duplication and role overlaps.
+ * @param {Object} req - SAP CAP request context matrix
+ */
+async function validateSystemAdminAssignment(req) {
+  const { employee_ID, ID } = req.data;
+  if (!employee_ID) return;
+
+  const { SystemAdmins, Employees } = cds.entities('my.hrms');
+
+  const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
+  if (emp && emp.isAdmin) {
+    return req.error(
+      400,
+      "This employee already possesses default administrator privileges from HRM.",
+      "in/employee_ID"
+    );
+  }
+
+  const existing = await SELECT.one.from(SystemAdmins).where({
+    employee_ID: employee_ID,
+    ID: { '!=': ID }
+  });
+
+  if (existing) {
+    return req.error(
+      400,
+      "This employee has already been added to the system administrators registry.",
+      "in/employee_ID"
+    );
+  }
+}
+
 module.exports = {
   neutralizeFilter,
   calculateDurationInMonths,
   checkIsRMOnly,
   checkIsDMOnly,
   checkAndRevertPositionStatus,
-  checkAndWithdrawCandidateFromOtherProjects
+  checkAndWithdrawCandidateFromOtherProjects,
+  validateSystemAdminAssignment
 };
