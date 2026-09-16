@@ -601,7 +601,7 @@ describe('HRService Integration & RBAC Tests', () => {
         status: 'Active',
         startDate: '2026-01-01',
         endDate: '2026-07-01',
-        googleSheetLink: 'https://docs.google.com/spreadsheets/d/1Fp1gTuq-9JGOx5BSXM4_xRk5LipXJEAuXTn9wTmsJh4/edit?pli=1&gid=1556678959#gid=1556678959', // Добавили обязательное поле!
+        googleSheetLink: 'https://docs.google.com/spreadsheets/d/1Fp1gTuq-9JGOx5BSXM4_xRk5LipXJEAuXTn9wTmsJh4/edit?pli=1&gid=1556678959#gid=1556678959',
         googleChatWebhook: 'https://chat.googleapis.com/v1/spaces/AAQArUhsi5M/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=wPV2dui5oj7BZC2oTtwcZW87kSrY4nYEQnb2lltklsc'
       }, headers.admin)
 
@@ -612,6 +612,52 @@ describe('HRService Integration & RBAC Tests', () => {
       const checkResponse = await GET(`${projectsUrl}(ID=${p3},IsActiveEntity=true)`, headers.admin)
       expect(checkResponse.status).toBe(200)
       expect(checkResponse.data.duration).toBe(7)
+    })
+  })
+
+  /**
+   * TEST 15: System Administrators Integrity Constraints
+   */
+  describe('SystemAdmins Validation Rules', () => {
+    const systemAdminsUrl = `${BASE_URL}/SystemAdmins`
+    const targetEmployeeId = 9909
+
+    test('15.1. Should block adding duplicate system administrator entry during SAVE (400)', async () => {
+      const draft1 = await POST(systemAdminsUrl, {
+        ID: '88888888-8888-8888-8888-888888888501',
+        employee_ID: targetEmployeeId
+      }, headers.admin)
+
+      const activateUrl1 = `${systemAdminsUrl}(ID=${draft1.data.ID},IsActiveEntity=false)/HRService.draftActivate`
+      await POST(activateUrl1, {}, headers.admin)
+
+      const draft2 = await POST(systemAdminsUrl, {
+        ID: '88888888-8888-8888-8888-888888888502',
+        employee_ID: targetEmployeeId
+      }, headers.admin)
+
+      const activateUrl2 = `${systemAdminsUrl}(ID=${draft2.data.ID},IsActiveEntity=false)/HRService.draftActivate`
+
+      await expect(POST(activateUrl2, {}, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } })
+    })
+  })
+
+  /**
+   * TEST 16: Custom Business Actions Authorization (addPosition)
+   */
+  describe('Action addPosition Security Matrix', () => {
+    const targetProjectId = '22222222-2222-2222-2222-222222222222'
+    const actionUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)/HRService.addPosition`
+
+    test('16.1. Should deny addPosition invocation for Resource Manager (403)', async () => {
+      const payload = {
+        title: 'Security Test Dev',
+        grade: 'Senior'
+      }
+
+      await expect(POST(actionUrl, payload, headers.rm))
+        .rejects.toMatchObject({ response: { status: 403 } })
     })
   })
 
