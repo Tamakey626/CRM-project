@@ -20,7 +20,8 @@ const {
   processPositionCancellation,
   processPositionRequest,
   proposeNewPosition,
-  processPositionUpdateValidation
+  processPositionUpdateValidation,
+  processPositionRequestCancellation
 } = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
 const { deriveUiPage } = require('./utils/get-ui-context');
@@ -332,27 +333,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   // ==========================================
 
   srv.on("cancelRequest", [Positions, Positions.drafts], async (req) => {
-    const { Candidates, Positions } = cds.entities('my.hrms');
-    const posId = req.params[req.params.length - 1].ID;
-
-    const pos = await SELECT.one.from(Positions).where({ ID: posId });
-    if (!pos) return req.error(404, "Position not found.");
-
-    // Наша защита из предыдущего шага
-    const approvedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" });
-    if (approvedCands.length > 0) {
-      return req.error(400, "Cannot revert position to Draft because it already has an approved candidate.");
-    }
-
-    // 1. Меняем статус позиции на Draft
-    await UPDATE(Positions).set({ status: "Draft" }).where({ ID: posId });
-
-    // 2. ЗАПУСКАЕМ АВТООБНОВЛЕНИЕ СТАТУСА ПРОЕКТА
-    if (pos.project_ID) {
-      await autoUpdateProjectStatus(pos.project_ID, req);
-    }
-
-    req.info("Request canceled. Position status changed to Draft.");
+    return await processPositionRequestCancellation(req);
   });
 
   srv.on("sendRequest", [Positions, Positions.drafts], async (req) => {

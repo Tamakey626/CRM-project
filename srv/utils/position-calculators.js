@@ -366,11 +366,42 @@ async function processPositionUpdateValidation(req) {
     }
 }
 
+/**
+ * Processes the formal cancellation of a resource request, rolls back the position 
+ * status to Draft if safe, and triggers project lifecycle state updates.
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+async function processPositionRequestCancellation(req) {
+  const { Candidates, Positions } = cds.entities('my.hrms');
+  const posId = req.params[req.params.length - 1].ID;
+
+  const pos = await SELECT.one.from(Positions).where({ ID: posId });
+  if (!pos) return req.error(404, "Position not found.");
+
+  // Validation: block rollback if an approved candidate exists
+  const approvedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" });
+  if (approvedCands.length > 0) {
+    return req.error(400, "Cannot revert position to Draft because it already has an approved candidate.");
+  }
+
+  // 1. Roll back position status to Draft
+  await UPDATE(Positions).set({ status: "Draft" }).where({ ID: posId });
+
+  // 2. Cascade trigger project status recalculation
+  if (pos.project_ID) {
+    const { autoUpdateProjectStatus } = require('./project-calculators');
+    await autoUpdateProjectStatus(pos.project_ID, req);
+  }
+
+  req.info("Request canceled. Position status changed to Draft.");
+}
+
 module.exports = {
     computePositionsRuntimeExtensions,
     processPositionCancellation,
     processPositionRequest,
     proposeNewPosition,
     processPositionUpdateValidation,
+    processPositionRequestCancellation
 };
 
