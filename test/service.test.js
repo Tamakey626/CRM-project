@@ -1,3 +1,24 @@
+const fs = require('fs');
+const path = require('path');
+
+const mockDir = path.join(__dirname, '../db/mock_data');
+const dataDir = path.join(__dirname, '../db/data');
+const copiedFiles = [];
+
+if (fs.existsSync(mockDir)) {
+  if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+  fs.readdirSync(mockDir).forEach(file => {
+    if (file.endsWith('.csv')) {
+      const dest = path.join(dataDir, file);
+      // Копируем, только если файла там еще нет
+      if (!fs.existsSync(dest)) {
+        fs.copyFileSync(path.join(mockDir, file), dest);
+        copiedFiles.push(dest);
+      }
+    }
+  });
+}
+
 jest.mock('../server.js', () => ({}));
 
 jest.mock('../srv/utils/logger-service', () => ({
@@ -746,5 +767,9 @@ describe('HRService Integration & RBAC Tests', () => {
   // Close connections to DB and services
   afterAll(async () => {
     await cds.disconnect();
+
+    copiedFiles.forEach(file => {
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+    });
   });
 })

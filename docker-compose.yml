@@ -43,7 +43,8 @@ services:
       - CDS_REQUIRES_DB_CREDENTIALS_PORT=5432
       - CDS_REQUIRES_DB_POOL_MAX=100
     command: >
-      sh -c "export CDS_REQUIRES_DB_CREDENTIALS_DATABASE=$$POSTGRES_DB &&
+      sh -c "cp db/mock_data/*.csv db/data/ 2>/dev/null || true &&
+      export CDS_REQUIRES_DB_CREDENTIALS_DATABASE=$$POSTGRES_DB &&
       export CDS_REQUIRES_DB_CREDENTIALS_USER=$$POSTGRES_USER &&
       export CDS_REQUIRES_DB_CREDENTIALS_PASSWORD=$$POSTGRES_PASSWORD &&
       npm run start"
