@@ -533,6 +533,14 @@ describe('HRService Integration & RBAC Tests', () => {
 
       expect(posCheck.data.positionStatus || posCheck.data.status).toBeDefined()
     })
+
+  test('12.2. Should deny cancelPosition invocation for Resource Manager without project ownership (403)', async () => {
+      const targetPositionId = '33333333-3333-3333-3333-333333333333'
+      const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.cancelPosition`
+
+      await expect(POST(actionUrl, {}, headers.rm))
+        .rejects.toMatchObject({ response: { status: 403 } })
+    })
   })
 
   /**
@@ -658,6 +666,80 @@ describe('HRService Integration & RBAC Tests', () => {
 
       await expect(POST(actionUrl, payload, headers.rm))
         .rejects.toMatchObject({ response: { status: 403 } })
+    })
+  })
+
+    /**
+   * TEST 17: Department Selector Resolution Actions (getAvailableDepartments)
+   */
+  describe('Action getAvailableDepartments Business Logic', () => {
+
+    test('17.1. Administrator should successfully resolve all distinct corporate departments via service layer', async () => {
+      const srv = await cds.connect.to('HRService')
+
+      const req = new cds.Request({
+        event: 'getAvailableDepartments',
+        user: new cds.User({ id: 'adminUser', roles: ['Admin'] })
+      })
+
+      const originalRun = cds.db.run
+      cds.db.run = jest.fn().mockResolvedValue([{ department: 'Java' }, { department: '.NET' }])
+
+      const result = await srv.dispatch(req)
+
+      expect(Array.isArray(result)).toBe(true)
+      expect(result).toContain('Java')
+      expect(result).toContain('.NET')
+
+      cds.db.run = originalRun
+    })
+
+    test('17.2. Project Manager should receive an empty array due to organizational boundaries', async () => {
+      const srv = await cds.connect.to('HRService')
+
+      const req = new cds.Request({
+        event: 'getAvailableDepartments',
+        user: new cds.User({ id: 'pmUser', roles: ['ProjectManager'] })
+      })
+
+      const result = await srv.dispatch(req)
+
+      expect(Array.isArray(result)).toBe(true)
+      expect(result.length).toBe(0)
+    })
+  })
+
+  /**
+   * TEST 18: Bound Actions - cancelRequest Lifecycle Control
+   */
+  describe('Custom Business Actions: cancelRequest Matrix', () => {
+    const targetPositionId = '22222222-2222-2222-2222-222222222222'
+    const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.cancelRequest`
+
+    test('18.1. Should block cancelRequest invocation if position contains an Approved candidate (400)', async () => {
+      const dbTx = cds.db.tx()
+      await dbTx.run(
+        UPDATE('my.hrms.Candidates')
+          .set({ status: 'Approved', position_ID: targetPositionId })
+          .where({ ID: 'c1000000-0000-0000-0000-000000000001' })
+      )
+      await dbTx.commit()
+
+      await expect(POST(actionUrl, {}, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } })
+    })
+
+    test('18.2. Should successfully execute cancelRequest if position is safe', async () => {
+      const dbTx = cds.db.tx()
+      await dbTx.run(
+        UPDATE('my.hrms.Candidates')
+          .set({ status: 'Proposed', position_ID: targetPositionId })
+          .where({ ID: 'c1000000-0000-0000-0000-000000000001' })
+      )
+      await dbTx.commit()
+
+      const response = await POST(actionUrl, {}, headers.admin)
+      expect(response.status).toBe(204)
     })
   })
 
