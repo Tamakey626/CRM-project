@@ -126,13 +126,6 @@
     <!-- Контейнер для SAPUI5 -->
     <div id="content" style="height:100%;"></div>
 
-    <a id="connect-google-link" href="/connect-google.html" target="_blank"
-       style="position:fixed; bottom:16px; right:16px; z-index:1000000; background:#0070f2; color:white;
-              padding:8px 14px; border-radius:20px; font-family:Arial,sans-serif; font-size:13px;
-              text-decoration:none; box-shadow:0 2px 6px rgba(0,0,0,0.2); display:none;">
-        Connect Google Chat
-    </a>
-
     <script>
         // 1. ВОССТАНАВЛИВАЕМ СОСТОЯНИЕ ИЗ SESSION STORAGE
         let currentAuthType = sessionStorage.getItem('authType'); 
@@ -206,27 +199,24 @@
             origSend.apply(this, arguments);
         };
 
-        // Кнопка "Connect Google Chat" нужна только реальным Keycloak-пользователям,
-        // у которых ещё нет привязанного googleId.
-        function refreshConnectGoogleLink() {
-            var link = document.getElementById('connect-google-link');
-            if (currentAuthType !== 'KEYCLOAK') {
-                link.style.display = 'none';
-                return;
-            }
-            fetch('/auth/google/status').then(function (res) {
-                return res.ok ? res.json() : { connected: true };
-            }).then(function (data) {
-                link.style.display = data.connected ? 'none' : 'block';
-            }).catch(function () {
-                link.style.display = 'none';
-            });
-        }
-
         // 5. ЗАПУСК ИНТЕРФЕЙСА FIORI
         async function launchFiori(email) {
             document.getElementById('custom-login-overlay').style.display = 'none';
-            refreshConnectGoogleLink();
+
+            if (currentAuthType === 'KEYCLOAK') {
+                try {
+                    const statusRes = await window.fetch('/auth/google/status');
+                    if (statusRes.ok) {
+                        const statusData = await statusRes.json();
+                        if (statusData.connected === false) {
+                            window.location.href = '/connect-google.html';
+                            return; 
+                        }
+                    }
+                } catch (e) {
+                    console.warn("Could not verify Google connection status, proceeding...", e);
+                }
+            }
 
             let isAdmin = false;
 
@@ -287,6 +277,52 @@
                     };
 
                     sap.ushell.Container.createRenderer().placeAt("content");
+
+                    var oRenderer = sap.ushell.Container.getRenderer("fiori2");
+                    if (oRenderer) {
+                        if (currentAuthType === 'KEYCLOAK') {
+                            window.fetch('/auth/google/status')
+                                .then(res => res.ok ? res.json() : { connected: false })
+                                .then(data => {
+                                    const isConnected = data.connected;
+                                    
+                                    oRenderer.addActionButton("sap.ushell.ui.launchpad.ActionItem", {
+                                        id: "googleChatStatusBtn",
+                                        text: isConnected ? "Google Chat: Connected" : "Google Chat: Disconnected",
+                                        icon: isConnected ? "sap-icon://sys-enter-2" : "sap-icon://error",
+                                        press: function () {
+                                            if (!isConnected) {
+                                                window.open('/connect-google.html', '_blank');
+                                            }
+                                        }
+                                    }, true, false);
+
+                                    var colorStyle = document.createElement('style');
+                                    colorStyle.innerHTML = `
+                                        #googleChatStatusBtn .sapUiIcon {
+                                            color: ${isConnected ? '#2b7c2b' : '#bb0000'} !important;
+                                        }
+                                    `;
+                                    document.head.appendChild(colorStyle);
+                                })
+                                .catch(e => console.warn("Menu extension failed", e));
+                        }
+                        else {
+                            oRenderer.addActionButton("sap.ushell.ui.launchpad.ActionItem", {
+                                id: "googleChatStatusBtn",
+                                text: "Google Chat: Disabled (Tech User)",
+                                icon: "sap-icon://error"
+                            }, true, false);
+
+                            var colorStyle = document.createElement('style');
+                            colorStyle.innerHTML = `
+                                #googleChatStatusBtn .sapUiIcon {
+                                    color: #bb0000 !important;
+                                }
+                            `;
+                            document.head.appendChild(colorStyle);
+                        }
+                    }
                 });
             });
         }

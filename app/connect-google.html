@@ -45,6 +45,10 @@
             var banner = document.getElementById('status-banner');
             if (status === 'success') {
                 banner.innerHTML = '<div class="banner success">Your Google account is connected. Mentions will now work in Chat notifications.</div>';
+
+                setTimeout(function() {
+                    window.location.href = '/index.html';
+                }, 1500);
             } else if (status === 'error') {
                 var reason = params.get('reason') || 'Unknown error';
                 banner.innerHTML = '<div class="banner error">Could not connect: ' + reason.replace(/[<>&]/g, '') + '</div>';
