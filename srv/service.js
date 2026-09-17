@@ -12,7 +12,13 @@ const {
   resolveAvailableDepartments
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
-const { computeProjectAnalytics, autoUpdateProjectStatus, processProjectSaveValidation, validateProjectDatesAndWebhooks } = require('./utils/project-calculators');
+const {
+  computeProjectAnalytics,
+  autoUpdateProjectStatus,
+  processProjectSaveValidation,
+  validateProjectDatesAndWebhooks,
+  updateProjectStatusViaAction
+} = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
 const {
@@ -341,14 +347,11 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
-    // При старте ставим статус Active и запоминаем, что проект был начат
-    await UPDATE(req.subject).with({ status: "Active", isStarted: true });
-    req.info("Project started! Good luck, team.");
+    return await updateProjectStatusViaAction(req, "Active", "Project started! Good luck, team.");
   });
 
   srv.on("finishProject", [Projects, Projects.drafts], async (req) => {
-    await UPDATE(req.subject).with({ status: "Finished" });
-    req.info("Project marked as Finished!");
+    return await updateProjectStatusViaAction(req, "Finished", "Project marked as Finished!");
   });
 
   srv.on("cancelPosition", [Positions, Positions.drafts], async (req) => {
