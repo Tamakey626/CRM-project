@@ -178,15 +178,18 @@ module.exports = (req, res, next) => {
                         if (dbUser.isProjectManager) appRoles.add('ProjectManager');
                         if (dbUser.isResourceManager) appRoles.add('ResourceManager');
 
-                        // Проверяем динамические доступы RM
-                        if (!appRoles.has('ResourceManager')) {
-                            const delegatedAccess = await cds.db.run(
-                                SELECT.one.from('my.hrms.PositionAccesses').where({ employee_ID: dbUser.ID })
-                            );
+                        // Проверяем динамические доступы, выданные на уровне проекта или позиции.
+                        const delegatedAccesses = await cds.db.run(
+                            SELECT.from('my.hrms.PositionAccesses')
+                                .columns('role')
+                                .where({ employee_ID: dbUser.ID })
+                        );
 
-                            if (delegatedAccess) {
-                                appRoles.add('ResourceManager');
-                            }
+                        if (delegatedAccesses.some(access => access.role === 'RM' || !access.role)) {
+                            appRoles.add('ResourceManager');
+                        }
+                        if (delegatedAccesses.some(access => access.role === 'DM')) {
+                            appRoles.add('DeliveryManager');
                         }
                     }
                 }

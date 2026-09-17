@@ -57,7 +57,7 @@ service HRService {
         { grant: '*', to: 'Admin' },
         { grant: '*', to: 'ProjectManager', where: 'ownerEmail = $user' },
         { grant: [ 'READ', 'UPDATE' ], to: 'ResourceManager', where: '(exists positions[(responsible = $user or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and positionStatus <> ''Draft''] or exists accesses[employee.email = $user]) and status <> ''Draft''' },
-        { grant: ['READ', 'UPDATE'], to: 'DeliveryManager', where: 'ownerEmail = $user or exists positions[exists accesses[employee.email = $user]]' }    ]
+        { grant: ['READ', 'UPDATE'], to: 'DeliveryManager', where: 'ownerEmail = $user or deliveryManagerEmail = $user or exists positions[exists accesses[employee.email = $user]]' }    ]
     entity Projects as projection on my.Projects {
         *,
         virtual null as isDM : Boolean,
@@ -110,7 +110,7 @@ service HRService {
         action syncPnL(selectedCells: array of String(20));
 
         @cds.odata.bindingparameter.name: 'in'
-        action giveAccess(employee_ID: Integer, position_IDs: array of UUID);
+        action giveAccess(employee_ID: Integer, position_IDs: array of UUID, role: String(2));
 
         @cds.odata.bindingparameter.name: 'in'
         action revokeAccess(access_ID: UUID);
@@ -121,7 +121,7 @@ service HRService {
         { grant: '*', to: 'Admin' },
         { grant: '*', to: 'ProjectManager', where: 'project.ownerEmail = $user' },
         { grant: [ 'READ', 'UPDATE', 'addCandidate' ], to: 'ResourceManager', where: '(responsible = $user or exists accesses[employee.email = $user] or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and project.status <> ''Draft''' },
-        { grant: ['READ', 'UPDATE'], to: 'DeliveryManager', where: 'project.ownerEmail = $user or exists accesses[employee.email = $user]' }    ]
+        { grant: ['READ', 'UPDATE'], to: 'DeliveryManager', where: 'project.ownerEmail = $user or project.deliveryManagerEmail = $user or exists accesses[employee.email = $user]' }    ]
     entity Positions as projection on my.Positions {
         ID, title, tasks, requirements, notes, location, responsible, stack, startDate, endDate, grade, project, parserCell, plannedCost, candidates, monthlyFinance, totalPaid, totalWorked, totalNetProfit, accesses, departmentConfig,
         @readonly @Core.Computed @Common.FieldControl: #ReadOnly

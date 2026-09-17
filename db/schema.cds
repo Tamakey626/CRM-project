@@ -6,6 +6,7 @@ entity Projects : managed {
     name                  : String(255);
     description           : String(1000);
     ownerEmail            : String(255);
+    deliveryManagerEmail  : String(255);
     budget                : Decimal(15,2);
     duration              : Integer;
     startDate             : Date;
@@ -115,6 +116,7 @@ entity PositionAccesses : managed {
     project      : Association to Projects;
     position     : Association to Positions;
     employee     : Association to Employees;
+    role         : String(2) enum { RM; DM };
 }
 
 entity PositionDepartments : managed {

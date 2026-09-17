@@ -150,9 +150,10 @@ sap.ui.define([
                     oDialog.open();
 
                     var oTable = Fragment.byId("giveAccessFrag", "accessTable");
-                    oTable.getBinding("items").filter(
-                        new Filter("project_ID", FilterOperator.EQ, sProjectId)
-                    );
+                    oTable.getBinding("items").filter([
+                        new Filter("project_ID", FilterOperator.EQ, sProjectId),
+                        new Filter("role", FilterOperator.EQ, "RM")
+                    ]);
 
                     var oPosSelect = Fragment.byId("giveAccessFrag", "posSelect");
                     oPosSelect.getBinding("items").filter([
@@ -164,9 +165,10 @@ sap.ui.define([
                 oDialogController._oAccessDialog.setBindingContext(oContext);
                 
                 var oTable = Fragment.byId("giveAccessFrag", "accessTable");
-                oTable.getBinding("items").filter(
-                    new Filter("project_ID", FilterOperator.EQ, sProjectId)
-                );
+                oTable.getBinding("items").filter([
+                    new Filter("project_ID", FilterOperator.EQ, sProjectId),
+                    new Filter("role", FilterOperator.EQ, "RM")
+                ]);
 
                 var oPosSelect = Fragment.byId("giveAccessFrag", "posSelect");
                 oPosSelect.getBinding("items").filter([
