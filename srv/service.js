@@ -8,13 +8,20 @@ const {
   checkIsRMOnly,
   checkAndWithdrawCandidateFromOtherProjects,
   checkIsDMOnly,
-  validateSystemAdminAssignment
+  validateSystemAdminAssignment,
+  resolveAvailableDepartments
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const { computeProjectAnalytics, autoUpdateProjectStatus, processProjectSaveValidation, validateProjectDatesAndWebhooks } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate } = require('./utils/candidate-service');
-const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition, processPositionUpdateValidation } = require('./utils/position-calculators');
+const {
+  computePositionsRuntimeExtensions,
+  processPositionCancellation,
+  processPositionRequest,
+  proposeNewPosition,
+  processPositionUpdateValidation
+} = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
 const { deriveUiPage } = require('./utils/get-ui-context');
 const { requestContext } = require('./utils/get-request-context');
@@ -258,32 +265,9 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     };
   });
 
-  // === ПОЛУЧЕНИЕ ДОСТУПНЫХ ОТДЕЛОВ ДЛЯ СЕЛЕКТОРА ===
+  // === RESOLVE AVAILABLE DEPARTMENTS FOR SELECTOR ===
   srv.on("getAvailableDepartments", async (req) => {
-    const user = req.user;
-    const userEmail = user.id;
-
-    // 1. Для Admin возвращаем все уникальные отделы из таблицы Employees
-    if (user.is("Admin")) {
-      const allDepts = await cds.db.run(
-        SELECT.distinct.from("my.hrms.Employees").columns("department")
-      );
-      return allDepts.map(d => d.department).filter(Boolean);
-    }
-
-    // 2. Для RM ищем его отделы в DepartmentStakeholders по rmEmail
-    if (user.is("ResourceManager")) {
-      const rmDepts = await cds.db.run(
-        SELECT.from("my.hrms.DepartmentStakeholders")
-          .columns("department")
-          .where({ rmEmail: userEmail })
-      );
-
-      return rmDepts.map(d => d.department).filter(Boolean);
-    }
-
-    // 3. Для PM или остальных ролей возвращаем пустой список
-    return [];
+    return await resolveAvailableDepartments(req);
   });
 
   // ==========================================

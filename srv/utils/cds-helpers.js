@@ -115,6 +115,38 @@ async function validateSystemAdminAssignment(req) {
   }
 }
 
+/**
+ * Resolves available departments for the selector based on user roles and organizational boundaries.
+ * @param {Object} req - SAP CAP native request context matrix
+ * @returns {Promise<Array>} List of distinct department names
+ */
+async function resolveAvailableDepartments(req) {
+  const user = req.user;
+  const userEmail = user.id;
+
+  // 1. For Admin return all unique departments from Employees table
+  if (user.is("Admin")) {
+    const allDepts = await cds.db.run(
+      SELECT.distinct.from("my.hrms.Employees").columns("department")
+    );
+    return allDepts.map(d => d.department).filter(Boolean);
+  }
+
+  // 2. For RM look up assigned departments in DepartmentStakeholders by rmEmail
+  if (user.is("ResourceManager")) {
+    const rmDepts = await cds.db.run(
+      SELECT.from("my.hrms.DepartmentStakeholders")
+        .columns("department")
+        .where({ rmEmail: userEmail })
+    );
+
+    return rmDepts.map(d => d.department).filter(Boolean);
+  }
+
+  // 3. For PM or other roles return an empty array
+  return [];
+}
+
 module.exports = {
   neutralizeFilter,
   calculateDurationInMonths,
@@ -122,5 +154,6 @@ module.exports = {
   checkIsDMOnly,
   checkAndRevertPositionStatus,
   checkAndWithdrawCandidateFromOtherProjects,
-  validateSystemAdminAssignment
+  validateSystemAdminAssignment,
+  resolveAvailableDepartments
 };

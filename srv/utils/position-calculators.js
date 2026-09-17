@@ -94,6 +94,9 @@ async function computePositionsRuntimeExtensions(data, req) {
  * to proposed candidates, clamps active bounds, clears future financials, and triggers hooks.
  */
 async function processPositionCancellation(req) {
+  if (!req.user.is("ProjectManager") && !req.user.is("Admin")) {
+    return req.error(403, "Only Project Manager or Admin can cancel positions.");
+  }
     const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.ID;
     if (!posId) return req.error(400, "Position ID is missing");
 
@@ -368,6 +371,6 @@ module.exports = {
     processPositionCancellation,
     processPositionRequest,
     proposeNewPosition,
-    processPositionUpdateValidation
+    processPositionUpdateValidation,
 };
 
