@@ -299,7 +299,9 @@
 
                                     var colorStyle = document.createElement('style');
                                     colorStyle.innerHTML = `
-                                        #googleChatStatusBtn .sapUiIcon {
+                                        #googleChatStatusBtn-img,
+                                        [id*="googleChatStatusBtn"] .sapUiIcon,
+                                        [id*="googleChatStatusBtn"] .sapMLIBIcon {
                                             color: ${isConnected ? '#2b7c2b' : '#bb0000'} !important;
                                         }
                                     `;
@@ -316,7 +318,9 @@
 
                             var colorStyle = document.createElement('style');
                             colorStyle.innerHTML = `
-                                #googleChatStatusBtn .sapUiIcon {
+                                #googleChatStatusBtn-img,
+                                [id*="googleChatStatusBtn"] .sapUiIcon,
+                                [id*="googleChatStatusBtn"] .sapMLIBIcon {
                                     color: #bb0000 !important;
                                 }
                             `;

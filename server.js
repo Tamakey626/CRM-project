@@ -101,7 +101,7 @@ cds.on('bootstrap', app => {
         }
         try {
             const { googleId, email } = await googleOAuth.handleCallback(code, state);
-            await cds.db.run(
+            const updatedRows = await cds.db.run(
                 UPDATE('my.hrms.Employees').set({ googleId }).where({ email })
             );
 
