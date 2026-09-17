@@ -764,6 +764,31 @@ describe('HRService Integration & RBAC Tests', () => {
     })
   })
 
+    /**
+   * TEST 19: Bound Actions - Project Lifecycle Management (startProject & finishProject)
+   */
+  describe('Custom Business Actions: Project Lifecycle Matrix', () => {
+    const targetProjectId = '22222222-2222-2222-2222-222222222222'
+    const projectUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)`
+
+    test('19.1. Should successfully execute startProject action and set status to Active', async () => {
+      const response = await POST(`${projectUrl}/HRService.startProject`, {}, headers.admin)
+      expect([200, 204]).toContain(response.status)
+
+      const checkResponse = await GET(projectUrl, headers.admin)
+      expect(checkResponse.data.status).toBe('Active')
+    })
+
+    test('19.2. Should successfully execute finishProject action and set status to Finished', async () => {
+      const response = await POST(`${projectUrl}/HRService.finishProject`, {}, headers.admin)
+      expect([200, 204]).toContain(response.status)
+
+      const checkResponse = await GET(projectUrl, headers.admin)
+      expect(checkResponse.data.status).toBe('Finished')
+    })
+  })
+
+
   // Close connections to DB and services
   afterAll(async () => {
     await cds.disconnect();
