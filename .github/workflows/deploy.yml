@@ -32,10 +32,18 @@ jobs:
           docker compose up -d --no-deps grafana
           docker compose up -d --no-deps nginx
 
-      - name: 🚀 Build and Deploy PROD
+      - name: 🚀 Backup DB, Build and Deploy PROD
         if: ${{ github.event.inputs.target_env == 'prod' }}
         run: |
           cd /home/adm650/Outsource-calc
+          mkdir -p backups
+          
+          BACKUP_FILE="backups/prod_db_$(date +%Y%m%d_%H%M%S).dump"
+          echo "Backing up production database to $BACKUP_FILE ..."
+          docker exec outsource-staff-manager-prod-db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -F c' > "$BACKUP_FILE"
+          
+          find backups -name "prod_db_*.dump" -type f -mtime +7 -delete
+          
           docker compose up -d --build app-prod
           docker compose up -d --no-deps grafana
           docker compose up -d --no-deps nginx
