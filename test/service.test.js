@@ -150,6 +150,30 @@ describe('HRService Integration & RBAC Tests', () => {
     expect(candidateCheck.data.value[0].status).toBe('Proposed')
   })
 
+  test('3.5. Should expose candidates and project finance through OData after candidate creation', async () => {
+    const projectId = '11111111-1111-1111-1111-111111111111'
+
+    const candidatesResponse = await GET(
+      `${BASE_URL}/ProjectCandidates?$filter=projectId eq '${projectId}'`,
+      headers.admin
+    )
+    expect(candidatesResponse.status).toBe(200)
+    expect(candidatesResponse.data.value.length).toBeGreaterThan(0)
+    expect(candidatesResponse.data.value[0]).toEqual(
+      expect.objectContaining({
+        projectId,
+        positionId: expect.any(String)
+      })
+    )
+
+    const projectResponse = await GET(
+      `${BASE_URL}/Projects(ID=${projectId},IsActiveEntity=true)?$expand=candidatesList`,
+      headers.admin
+    )
+    expect(projectResponse.status).toBe(200)
+    expect(projectResponse.data.candidatesList.length).toBeGreaterThan(0)
+  })
+
   test('3.5. Should successfully approve candidate, switch position status to Filled, and trigger notifications', async () => {
     const targetCandidateId = 'c1000000-0000-0000-0000-000000000018'
     const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.approve`

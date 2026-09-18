@@ -75,7 +75,7 @@ service HRService {
         (status = 'Active') as isFinishProjectEnabled : Boolean,
         cast(case when googleSheetLink is not null and googleSheetLink != '' then true else false end as Boolean) as isSyncEnabled : Boolean,
         (status <> 'Draft') as isGiveAccessEnabled : Boolean,
-        candidatesList : Association to many Candidates on candidatesList.projectId = $self.ID,
+        candidatesList : Association to many ProjectCandidates on candidatesList.projectId = $self.ID,
         projectFinance : Association to many ProjectMonthlyFinance on projectFinance.project_ID = $self.ID,
         virtual null as isRM : Boolean,
         virtual 1 as editControl : Integer,
@@ -325,6 +325,7 @@ service HRService {
             else 2
         end as criticality : Integer,
         position.ID as positionId : UUID,
+        position.title as positionTitle : String(255),
         position.project.ID as projectId : UUID,
         (employee.lastName || ' ' || employee.firstName) as employeeName : String(200),
         employee.grade as grade : String(50),

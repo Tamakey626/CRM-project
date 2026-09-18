@@ -22,6 +22,12 @@ async function proposeNewCandidate(req) {
 
   if (!dbPos) return req.error(404, "Target position not found");
 
+  console.debug("[CandidateFlow] target position", {
+    posId,
+    isDraft,
+    position: dbPos
+  });
+
   if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
     const currentUserId = (req.user.id || '').toLowerCase();
     const positionOwnerId = (dbPos.responsible || '').toLowerCase();
@@ -55,12 +61,32 @@ async function proposeNewCandidate(req) {
     endDate: endDate || null
   }));
 
+  const insertedCandidate = await tx.run(
+    SELECT.one.from(Candidates).where({ ID: candId })
+  );
+  console.debug("[CandidateFlow] candidate inserted", {
+    candidateId: candId,
+    positionId: posId,
+    employeeId: employee_ID,
+    status: insertedCandidate?.status,
+    isActive: insertedCandidate?.IsActiveEntity
+  });
+
   await tx.run(UPDATE(Positions).set({ status: "In review" }).where({ ID: posId }));
 
   const { autoUpdateProjectStatus } = require('./project-calculators');
   if (dbPos.project_ID) {
     await autoUpdateProjectStatus(dbPos.project_ID, req);
   }
+
+  req.on("succeeded", () => {
+    console.debug("[CandidateFlow] candidate committed", {
+      candidateId: candId,
+      projectId: dbPos.project_ID,
+      emittedDataUpdated: Boolean(global.io)
+    });
+    if (global.io) global.io.emit("data_updated");
+  });
 
   req.info("Candidate successfully proposed and set to In review status!");
   return await tx.run(SELECT.one.from(Candidates).where({ ID: candId }));

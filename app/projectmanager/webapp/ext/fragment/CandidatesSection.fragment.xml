@@ -1,10 +1,7 @@
 <core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core">
     <Table
         id="projectAllCandidatesTable"
-        items="{
-            path: 'candidatesModel>/candidates'
-        }"
-        busy="{candidatesModel>/busy}"
+        items="{path: 'candidatesList'}"
         noDataText="No candidates for this project" 
         growing="true" 
         growingThreshold="20">
@@ -22,17 +19,17 @@
         <items>
             <ColumnListItem type="Navigation" press=".extension.projectmanager.ext.controller.ProjectObjectPageExt.onCandidatePress">
                 <cells>
-                    <Text text="{candidatesModel>employeeName}" /> 
-                    <Text text="{candidatesModel>positionTitle}" /> 
-                    <Text text="{candidatesModel>grade}" />
-                    <Text text="{candidatesModel>department}" />
-                    <Text text="{candidatesModel>location}" />
-                    <Text text="{candidatesModel>cost}" />
-                    <Text text="{candidatesModel>startDate}" />
-                    <Text text="{candidatesModel>endDate}" />
+                    <Text text="{employeeName}" />
+                    <Text text="{positionTitle}" />
+                    <Text text="{grade}" />
+                    <Text text="{department}" />
+                    <Text text="{location}" />
+                    <Text text="{cost}" />
+                    <Text text="{startDate}" />
+                    <Text text="{endDate}" />
                     <ObjectStatus 
-                        text="{candidatesModel>status}" 
-                        state="{= ${candidatesModel>status} === 'Approved' ? 'Success' : ${candidatesModel>status} === 'Rejected' ? 'Error' : 'Warning'}" />
+                        text="{status}"
+                        state="{= ${status} === 'Approved' ? 'Success' : ${status} === 'Rejected' ? 'Error' : 'Warning'}" />
                 </cells>
             </ColumnListItem>
         </items>
