@@ -56,65 +56,65 @@ cds.on('bootstrap', app => {
     });
 
     // Есть ли у текущего сотрудника уже привязанный googleId (для скрытия кнопки Connect).
-    app.get('/auth/google/status', async (req, res) => {
-        const authHeader = req.headers.authorization;
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
-            return res.status(401).json({ error: 'Missing Bearer token' });
-        }
-        try {
-            const email = await verifyKeycloakToken(authHeader.split(' ')[1]);
-            const emp = await cds.db.run(
-                SELECT.one.from('my.hrms.Employees').where({ email })
-            );
+    // app.get('/auth/google/status', async (req, res) => {
+    //     const authHeader = req.headers.authorization;
+    //     if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    //         return res.status(401).json({ error: 'Missing Bearer token' });
+    //     }
+    //     try {
+    //         const email = await verifyKeycloakToken(authHeader.split(' ')[1]);
+    //         const emp = await cds.db.run(
+    //             SELECT.one.from('my.hrms.Employees').where({ email })
+    //         );
 
-            if (!emp) {
-                return res.json({ connected: true });
-            }
+    //         if (!emp) {
+    //             return res.json({ connected: true });
+    //         }
 
-            res.json({ connected: !!(emp && emp.googleId) });
-        } catch (e) {
-            console.error('[Google OAuth status error]', e.message);
-            res.status(401).json({ error: 'Invalid token' });
-        }
-    });
+    //         res.json({ connected: !!(emp && emp.googleId) });
+    //     } catch (e) {
+    //         console.error('[Google OAuth status error]', e.message);
+    //         res.status(401).json({ error: 'Invalid token' });
+    //     }
+    // });
 
-    // Шаг 1: аутентифицированный сотрудник просит ссылку на Google-консент.
-    app.get('/auth/google/connect', async (req, res) => {
-        const authHeader = req.headers.authorization;
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
-            return res.status(401).json({ error: 'Missing Bearer token' });
-        }
-        try {
-            const email = await verifyKeycloakToken(authHeader.split(' ')[1]);
-            res.json({ url: googleOAuth.buildAuthUrl(email) });
-        } catch (e) {
-            console.error('[Google OAuth connect error]', e.message);
-            res.status(401).json({ error: 'Invalid token' });
-        }
-    });
+    // // Шаг 1: аутентифицированный сотрудник просит ссылку на Google-консент.
+    // app.get('/auth/google/connect', async (req, res) => {
+    //     const authHeader = req.headers.authorization;
+    //     if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    //         return res.status(401).json({ error: 'Missing Bearer token' });
+    //     }
+    //     try {
+    //         const email = await verifyKeycloakToken(authHeader.split(' ')[1]);
+    //         res.json({ url: googleOAuth.buildAuthUrl(email) });
+    //     } catch (e) {
+    //         console.error('[Google OAuth connect error]', e.message);
+    //         res.status(401).json({ error: 'Invalid token' });
+    //     }
+    // });
 
-    // Шаг 2: Google возвращает браузер сюда после согласия пользователя.
-    app.get('/oauth2callback', async (req, res) => {
-        const { code, state, error } = req.query;
-        if (error) {
-            return res.redirect(`/connect-google.html?status=error&reason=${encodeURIComponent(error)}`);
-        }
-        try {
-            const { googleId, email } = await googleOAuth.handleCallback(code, state);
-            const updatedRows = await cds.db.run(
-                UPDATE('my.hrms.Employees').set({ googleId }).where({ email })
-            );
+    // // Шаг 2: Google возвращает браузер сюда после согласия пользователя.
+    // app.get('/oauth2callback', async (req, res) => {
+    //     const { code, state, error } = req.query;
+    //     if (error) {
+    //         return res.redirect(`/connect-google.html?status=error&reason=${encodeURIComponent(error)}`);
+    //     }
+    //     try {
+    //         const { googleId, email } = await googleOAuth.handleCallback(code, state);
+    //         const updatedRows = await cds.db.run(
+    //             UPDATE('my.hrms.Employees').set({ googleId }).where({ email })
+    //         );
 
-            if (updatedRows === 0) {
-                return res.redirect(`/connect-google.html?status=error&reason=${encodeURIComponent('Сотрудник не найден в базе данных. Сначала добавьте его в систему.')}`);
-            }
+    //         if (updatedRows === 0) {
+    //             return res.redirect(`/connect-google.html?status=error&reason=${encodeURIComponent('Сотрудник не найден в базе данных. Сначала добавьте его в систему.')}`);
+    //         }
 
-            res.redirect('/connect-google.html?status=success');
-        } catch (e) {
-            console.error('[Google OAuth callback error]', e.message);
-            res.redirect(`/connect-google.html?status=error&reason=${encodeURIComponent(e.message)}`);
-        }
-    });
+    //         res.redirect('/connect-google.html?status=success');
+    //     } catch (e) {
+    //         console.error('[Google OAuth callback error]', e.message);
+    //         res.redirect(`/connect-google.html?status=error&reason=${encodeURIComponent(e.message)}`);
+    //     }
+    // });
 
     const MANIFEST = {
         "_version": "1.9.0",
