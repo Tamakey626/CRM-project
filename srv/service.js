@@ -577,6 +577,12 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("addCandidate", async (req) => {
+    console.debug("[CandidateFlow] addCandidate request", {
+      params: req.params,
+      data: req.data,
+      target: req.target?.name,
+      user: req.user?.id
+    });
     return await proposeNewCandidate(req);
   });
 

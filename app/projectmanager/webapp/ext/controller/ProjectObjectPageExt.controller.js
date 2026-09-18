@@ -15,14 +15,7 @@ sap.ui.define([
 
         override: {
             onInit: function () {
-                var oView = this.base.getView();
-
-                // Инициализация моделей
-                oView.setModel(
-                    new JSONModel({ candidates: [], busy: false }),
-                    "candidatesModel"
-                );
-                oView.setModel(
+                this.base.getView().setModel(
                     new JSONModel({ busy: false }),
                     "projectFinanceModel"
                 );
@@ -92,7 +85,6 @@ sap.ui.define([
                     oContext.requestObject().then(function (oData) {
                         const sProjectId = oData && oData.ID;
                         if (sProjectId) {
-                            this._loadCandidates(sProjectId);
                             this._loadProjectFinance(sProjectId);
                         }
                     }.bind(this)).catch(function (err) {
@@ -156,11 +148,10 @@ sap.ui.define([
             var oView = this.base.getView();
             var oCtx = oView.getBindingContext();
 
-            // Обновляем только наши кастомные таблицы кандидатов и графики
             if (oCtx) {
+                oCtx.refresh();
                 oCtx.requestObject().then(function (oData) {
                     if (oData && oData.ID) {
-                        this._loadCandidates(oData.ID);
                         this._loadProjectFinance(oData.ID);
                     }
                 }.bind(this)).catch(function () {
@@ -170,67 +161,45 @@ sap.ui.define([
             }
         },
 
-        // ─── All-candidates table ─────────────────────────────────────────────
-        _loadCandidates: function (sProjectId) {
-            const oCandidatesModel = this.base.getView().getModel("candidatesModel");
-            oCandidatesModel.setProperty("/busy", true);
-
-            const sUrl = "/odata/v4/hr/Positions"
-                + "?$filter=project_ID eq '" + sProjectId + "'"
-                + "&$expand=candidates($expand=employee,position)";
-
-            fetch(sUrl)
-                .then(function (r) {
-                    if (!r.ok) throw new Error("HTTP " + r.status);
-                    return r.json();
-                })
-                .then(function (json) {
-                    const aCandidates = [];
-                    (json.value || []).forEach(function (oPos) {
-                        (oPos.candidates || []).forEach(function (oObj) {
-                            const oEmp = oObj.employee || {};
-
-                            aCandidates.push({
-                                ID: oObj.ID,
-                                positionId: oPos.ID,
-                                positionTitle: oPos.title,
-                                projectId: sProjectId,
-                                employeeName: oEmp.fullName || ((oEmp.lastName || "") + " " + (oEmp.firstName || "")).trim(),
-                                grade: oEmp.grade || "",
-                                department: oEmp.department || "",
-                                location: oEmp.location || "",
-                                status: oObj.status,
-                                criticality: oObj.criticality,
-                                cost: oObj.cost,
-                                startDate: oObj.startDate,
-                                endDate: oObj.endDate
-                            });
-                        });
-                    });
-                    oCandidatesModel.setProperty("/candidates", aCandidates);
-                    oCandidatesModel.setProperty("/busy", false);
-                })
-                .catch(function (err) {
-                    console.error("[AllCandidates] fetch error:", err);
-                    oCandidatesModel.setProperty("/busy", false);
-                });
-        },
-
         onCandidatePress: function (oEvent) {
-            const oContext = oEvent.getSource().getBindingContext("candidatesModel");
+            const oContext = oEvent.getSource().getBindingContext();
             if (!oContext) return;
 
-            const oData = oContext.getObject();
-            const oRouting = this.base.getExtensionAPI().getRouting();
+            oContext.requestObject().then(function (oData) {
+                const sCandidateId = oData && oData.ID;
 
-            const sProjectKey = "ID=" + oData.projectId + ",IsActiveEntity=true";
-            const sPositionKey = "ID=" + oData.positionId + ",IsActiveEntity=true";
-            const sCandidateKey = "ID=" + oData.ID + ",IsActiveEntity=true";
+                if (!sCandidateId) {
+                    console.error("[AllCandidates] Cannot navigate: incomplete candidate keys", {
+                        candidateId: sCandidateId,
+                        path: oContext.getPath()
+                    });
+                    return;
+                }
 
-            oRouting.navigateToRoute("CandidatesObjectPage", {
-                key: sProjectKey,
-                key2: sPositionKey,
-                key3: sCandidateKey
+                const oModel = this.base.getView().getModel();
+                const oCandidateContext = oModel.bindContext(
+                    "/Candidates(ID=" + sCandidateId + ",IsActiveEntity=true)"
+                );
+
+                oCandidateContext.requestObject().then(function (oCandidate) {
+                    const sPositionId = oCandidate && oCandidate.position_ID;
+                    if (!sPositionId) {
+                        console.error("[AllCandidates] Candidate has no position", {
+                            candidateId: sCandidateId,
+                            candidate: oCandidate
+                        });
+                        return;
+                    }
+
+                    this.base.getExtensionAPI().getRouting().navigateToRoute("CandidateDetailFromPosition", {
+                        key: "ID=" + sPositionId + ",IsActiveEntity=true",
+                        key2: "ID=" + sCandidateId + ",IsActiveEntity=true"
+                    });
+                }.bind(this)).catch(function (err) {
+                    console.error("[AllCandidates] Cannot read candidate entity:", err);
+                });
+            }.bind(this)).catch(function (err) {
+                console.error("[AllCandidates] Cannot read candidate context:", err);
             });
         },
 
@@ -420,6 +389,7 @@ sap.ui.define([
                 });
 
                 this._socket.on("data_updated", function () {
+                    console.debug("[AllCandidates] data_updated received");
 
                     var oCtx = this.base.getView().getBindingContext();
 
