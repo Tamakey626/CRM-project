@@ -557,6 +557,14 @@ describe('HRService Integration & RBAC Tests', () => {
 
       expect(posCheck.data.positionStatus || posCheck.data.status).toBeDefined()
     })
+
+  test('12.2. Should deny cancelPosition invocation for Resource Manager without project ownership (403)', async () => {
+      const targetPositionId = '33333333-3333-3333-3333-333333333333'
+      const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.cancelPosition`
+
+      await expect(POST(actionUrl, {}, headers.rm))
+        .rejects.toMatchObject({ response: { status: 403 } })
+    })
   })
 
   /**
@@ -625,7 +633,7 @@ describe('HRService Integration & RBAC Tests', () => {
         status: 'Active',
         startDate: '2026-01-01',
         endDate: '2026-07-01',
-        googleSheetLink: 'https://docs.google.com/spreadsheets/d/1Fp1gTuq-9JGOx5BSXM4_xRk5LipXJEAuXTn9wTmsJh4/edit?pli=1&gid=1556678959#gid=1556678959', // Добавили обязательное поле!
+        googleSheetLink: 'https://docs.google.com/spreadsheets/d/1Fp1gTuq-9JGOx5BSXM4_xRk5LipXJEAuXTn9wTmsJh4/edit?pli=1&gid=1556678959#gid=1556678959',
         googleChatWebhook: 'https://chat.googleapis.com/v1/spaces/AAQArUhsi5M/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=wPV2dui5oj7BZC2oTtwcZW87kSrY4nYEQnb2lltklsc'
       }, headers.admin)
 
@@ -638,6 +646,164 @@ describe('HRService Integration & RBAC Tests', () => {
       expect(checkResponse.data.duration).toBe(7)
     })
   })
+
+  /**
+   * TEST 15: System Administrators Integrity Constraints
+   */
+  describe('SystemAdmins Validation Rules', () => {
+    const systemAdminsUrl = `${BASE_URL}/SystemAdmins`
+    const targetEmployeeId = 9909
+
+    test('15.1. Should block adding duplicate system administrator entry during SAVE (400)', async () => {
+      const draft1 = await POST(systemAdminsUrl, {
+        ID: '88888888-8888-8888-8888-888888888501',
+        employee_ID: targetEmployeeId
+      }, headers.admin)
+
+      const activateUrl1 = `${systemAdminsUrl}(ID=${draft1.data.ID},IsActiveEntity=false)/HRService.draftActivate`
+      await POST(activateUrl1, {}, headers.admin)
+
+      const draft2 = await POST(systemAdminsUrl, {
+        ID: '88888888-8888-8888-8888-888888888502',
+        employee_ID: targetEmployeeId
+      }, headers.admin)
+
+      const activateUrl2 = `${systemAdminsUrl}(ID=${draft2.data.ID},IsActiveEntity=false)/HRService.draftActivate`
+
+      await expect(POST(activateUrl2, {}, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } })
+    })
+  })
+
+  /**
+   * TEST 16: Custom Business Actions Authorization (addPosition)
+   */
+  describe('Action addPosition Security Matrix', () => {
+    const targetProjectId = '22222222-2222-2222-2222-222222222222'
+    const actionUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)/HRService.addPosition`
+
+    test('16.1. Should deny addPosition invocation for Resource Manager (403)', async () => {
+      const payload = {
+        title: 'Security Test Dev',
+        grade: 'Senior'
+      }
+
+      await expect(POST(actionUrl, payload, headers.rm))
+        .rejects.toMatchObject({ response: { status: 403 } })
+    })
+  })
+
+    /**
+   * TEST 17: Department Selector Resolution Actions (getAvailableDepartments)
+   */
+  describe('Action getAvailableDepartments Business Logic', () => {
+
+    test('17.1. Administrator should successfully resolve all distinct corporate departments via service layer', async () => {
+      const srv = await cds.connect.to('HRService')
+
+      const req = new cds.Request({
+        event: 'getAvailableDepartments',
+        user: new cds.User({ id: 'adminUser', roles: ['Admin'] })
+      })
+
+      const originalRun = cds.db.run
+      cds.db.run = jest.fn().mockResolvedValue([{ department: 'Java' }, { department: '.NET' }])
+
+      const result = await srv.dispatch(req)
+
+      expect(Array.isArray(result)).toBe(true)
+      expect(result).toContain('Java')
+      expect(result).toContain('.NET')
+
+      cds.db.run = originalRun
+    })
+
+    test('17.2. Project Manager should receive an empty array due to organizational boundaries', async () => {
+      const srv = await cds.connect.to('HRService')
+
+      const req = new cds.Request({
+        event: 'getAvailableDepartments',
+        user: new cds.User({ id: 'pmUser', roles: ['ProjectManager'] })
+      })
+
+      const result = await srv.dispatch(req)
+
+      expect(Array.isArray(result)).toBe(true)
+      expect(result.length).toBe(0)
+    })
+  })
+
+  /**
+   * TEST 18: Bound Actions - cancelRequest Lifecycle Control
+   */
+  describe('Custom Business Actions: cancelRequest Matrix', () => {
+    const targetPositionId = '22222222-2222-2222-2222-222222222222'
+    const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.cancelRequest`
+
+    test('18.1. Should block cancelRequest invocation if position contains an Approved candidate (400)', async () => {
+      const dbTx = cds.db.tx()
+      await dbTx.run(
+        UPDATE('my.hrms.Candidates')
+          .set({ status: 'Approved', position_ID: targetPositionId })
+          .where({ ID: 'c1000000-0000-0000-0000-000000000001' })
+      )
+      await dbTx.commit()
+
+      await expect(POST(actionUrl, {}, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } })
+    })
+
+    test('18.2. Should successfully execute cancelRequest if position is safe', async () => {
+      const dbTx = cds.db.tx()
+      await dbTx.run(
+        UPDATE('my.hrms.Candidates')
+          .set({ status: 'Proposed', position_ID: targetPositionId })
+          .where({ ID: 'c1000000-0000-0000-0000-000000000001' })
+      )
+      await dbTx.commit()
+
+      const response = await POST(actionUrl, {}, headers.admin)
+      expect(response.status).toBe(204)
+    })
+  })
+
+    /**
+   * TEST 19: Bound Actions - Project Lifecycle Management (startProject & finishProject)
+   */
+  describe('Custom Business Actions: Project Lifecycle Matrix', () => {
+    const targetProjectId = '22222222-2222-2222-2222-222222222222'
+    const projectUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)`
+
+    test('19.1. Should successfully execute startProject action and set status to Active', async () => {
+      const response = await POST(`${projectUrl}/HRService.startProject`, {}, headers.admin)
+      expect([200, 204]).toContain(response.status)
+
+      const checkResponse = await GET(projectUrl, headers.admin)
+      expect(checkResponse.data.status).toBe('Active')
+    })
+
+    test('19.2. Should successfully execute finishProject action and set status to Finished', async () => {
+      const response = await POST(`${projectUrl}/HRService.finishProject`, {}, headers.admin)
+      expect([200, 204]).toContain(response.status)
+
+      const checkResponse = await GET(projectUrl, headers.admin)
+      expect(checkResponse.data.status).toBe('Finished')
+    })
+  })
+
+    /**
+   * TEST 20: Bound Actions - Candidate HRM Profile Redirection (openHrmProfile)
+   */
+  describe('Custom Business Actions: openHrmProfile Matrix', () => {
+    const targetCandidateId = 'c1000000-0000-0000-0000-000000000001'
+    const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.openHrmProfile`
+
+    test('20.1. Should successfully execute openHrmProfile bound action for valid candidate entry', async () => {
+      const response = await POST(actionUrl, {}, headers.admin)
+      expect([200, 204]).toContain(response.status)
+    })
+  })
+
 
   // Close connections to DB and services
   afterAll(async () => {

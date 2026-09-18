@@ -40,7 +40,7 @@ const checkIsDMOnly = (req) => {
 async function checkAndRevertPositionStatus(positionId, tx) {
   const { Candidates, Positions } = cds.entities('my.hrms');
   const cands = await tx.run(SELECT.from(Candidates).where({ position_ID: positionId }));
-  
+
   const hasApproved = cands.some(c => c.status === "Approved");
   const hasProposed = cands.some(c => c.status === "Proposed");
 
@@ -49,7 +49,7 @@ async function checkAndRevertPositionStatus(positionId, tx) {
   else if (hasProposed) targetStatus = "In review";
 
   const pos = await tx.run(SELECT.one.from(Positions).columns('status').where({ ID: positionId }));
-  
+
   if (pos && pos.status !== 'Draft' && pos.status !== targetStatus) {
     await tx.run(UPDATE(Positions).set({ status: targetStatus }).where({ ID: positionId }));
   }
@@ -82,11 +82,78 @@ async function checkAndWithdrawCandidateFromOtherProjects(candId, req) {
   }
 }
 
+/**
+ * Validates system administrator assignments to prevent duplication and role overlaps.
+ * @param {Object} req - SAP CAP request context matrix
+ */
+async function validateSystemAdminAssignment(req) {
+  const { employee_ID, ID } = req.data;
+  if (!employee_ID) return;
+
+  const { SystemAdmins, Employees } = cds.entities('my.hrms');
+
+  const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
+  if (emp && emp.isAdmin) {
+    return req.error(
+      400,
+      "This employee already possesses default administrator privileges from HRM.",
+      "in/employee_ID"
+    );
+  }
+
+  const existing = await SELECT.one.from(SystemAdmins).where({
+    employee_ID: employee_ID,
+    ID: { '!=': ID }
+  });
+
+  if (existing) {
+    return req.error(
+      400,
+      "This employee has already been added to the system administrators registry.",
+      "in/employee_ID"
+    );
+  }
+}
+
+/**
+ * Resolves available departments for the selector based on user roles and organizational boundaries.
+ * @param {Object} req - SAP CAP native request context matrix
+ * @returns {Promise<Array>} List of distinct department names
+ */
+async function resolveAvailableDepartments(req) {
+  const user = req.user;
+  const userEmail = user.id;
+
+  // 1. For Admin return all unique departments from Employees table
+  if (user.is("Admin")) {
+    const allDepts = await cds.db.run(
+      SELECT.distinct.from("my.hrms.Employees").columns("department")
+    );
+    return allDepts.map(d => d.department).filter(Boolean);
+  }
+
+  // 2. For RM look up assigned departments in DepartmentStakeholders by rmEmail
+  if (user.is("ResourceManager")) {
+    const rmDepts = await cds.db.run(
+      SELECT.from("my.hrms.DepartmentStakeholders")
+        .columns("department")
+        .where({ rmEmail: userEmail })
+    );
+
+    return rmDepts.map(d => d.department).filter(Boolean);
+  }
+
+  // 3. For PM or other roles return an empty array
+  return [];
+}
+
 module.exports = {
   neutralizeFilter,
   calculateDurationInMonths,
   checkIsRMOnly,
   checkIsDMOnly,
   checkAndRevertPositionStatus,
-  checkAndWithdrawCandidateFromOtherProjects
+  checkAndWithdrawCandidateFromOtherProjects,
+  validateSystemAdminAssignment,
+  resolveAvailableDepartments
 };

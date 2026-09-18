@@ -7,13 +7,28 @@ const {
   neutralizeFilter,
   checkIsRMOnly,
   checkAndWithdrawCandidateFromOtherProjects,
-  checkIsDMOnly
+  checkIsDMOnly,
+  validateSystemAdminAssignment,
+  resolveAvailableDepartments
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
-const { computeProjectAnalytics, autoUpdateProjectStatus, processProjectSaveValidation, validateProjectDatesAndWebhooks } = require('./utils/project-calculators');
+const {
+  computeProjectAnalytics,
+  autoUpdateProjectStatus,
+  processProjectSaveValidation,
+  validateProjectDatesAndWebhooks,
+  updateProjectStatusViaAction
+} = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
-const { proposeNewCandidate } = require('./utils/candidate-service');
-const { computePositionsRuntimeExtensions, processPositionCancellation, processPositionRequest, proposeNewPosition, processPositionUpdateValidation } = require('./utils/position-calculators');
+const { proposeNewCandidate, processCandidateHrmProfileLink } = require('./utils/candidate-service');
+const {
+  computePositionsRuntimeExtensions,
+  processPositionCancellation,
+  processPositionRequest,
+  proposeNewPosition,
+  processPositionUpdateValidation,
+  processPositionRequestCancellation
+} = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
 const { deriveUiPage } = require('./utils/get-ui-context');
 const { requestContext } = require('./utils/get-request-context');
@@ -192,29 +207,8 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("openHrmProfile", [Candidates, Candidates.drafts], async (req) => {
-    const candidateId = req.params?.at(-1)?.ID || req.data.ID;
-    if (!candidateId) return req.error(400, "Candidate ID not found");
-
-    const data = await SELECT.one.from(Candidates)
-        .columns('employee.profileLink')
-        .where({ ID: candidateId });
-
-    const link = data?.employee?.profileLink;
-
-    if (link) {
-        req.info(`HRM Link: ${link}`);
-    } else {
-        req.warn('Warning: profileLink is missing for this employee');
-    }
-});
-
-  // Создание позиции
-  srv.before("addPosition", "Projects", async (req) => {
-    if (!req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      return req.error(403, "Only Project Manager or Admin can add new positions.");
-    }
+    return await processCandidateHrmProfileLink(req);
   });
-
 
   // ==========================================
   // БИЗНЕС-ЛОГИКА ПРОЕКТОВ И РАСЧЕТЫ
@@ -265,32 +259,9 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     };
   });
 
-  // === ПОЛУЧЕНИЕ ДОСТУПНЫХ ОТДЕЛОВ ДЛЯ СЕЛЕКТОРА ===
+  // === RESOLVE AVAILABLE DEPARTMENTS FOR SELECTOR ===
   srv.on("getAvailableDepartments", async (req) => {
-    const user = req.user;
-    const userEmail = user.id;
-
-    // 1. Для Admin возвращаем все уникальные отделы из таблицы Employees
-    if (user.is("Admin")) {
-      const allDepts = await cds.db.run(
-        SELECT.distinct.from("my.hrms.Employees").columns("department")
-      );
-      return allDepts.map(d => d.department).filter(Boolean);
-    }
-
-    // 2. Для RM ищем его отделы в DepartmentStakeholders по rmEmail
-    if (user.is("ResourceManager")) {
-      const rmDepts = await cds.db.run(
-        SELECT.from("my.hrms.DepartmentStakeholders")
-          .columns("department")
-          .where({ rmEmail: userEmail })
-      );
-
-      return rmDepts.map(d => d.department).filter(Boolean);
-    }
-
-    // 3. Для PM или остальных ролей возвращаем пустой список
-    return [];
+    return await resolveAvailableDepartments(req);
   });
 
   // ==========================================
@@ -343,37 +314,10 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   // ==========================================
-  // ВАЛИДАЦИЯ АДМИНИСТРАТОРОВ (ЗАЩИТА ОТ ДУБЛИКАТОВ)
+  // V_SYSTEM_ADMINS VALIDATION (DUPLICATE PROTECTION)
   // ==========================================
   srv.before("SAVE", "SystemAdmins", async (req) => {
-    const { employee_ID, ID } = req.data;
-    if (!employee_ID) return;
-
-    const { SystemAdmins: SystemAdminsDB, Employees } = cds.entities('my.hrms');
-
-    // 1. Проверяем, не является ли он уже администратором в самой таблице Employees
-    const emp = await SELECT.one.from(Employees).where({ ID: employee_ID });
-    if (emp && emp.isAdmin) {
-      return req.error(
-        400,
-        "Этот сотрудник уже обладает правами администратора по умолчанию (из HRM).",
-        "in/employee_ID"
-      );
-    }
-
-    // 2. Проверяем дубликаты в реестре SystemAdmins
-    const existing = await SELECT.one.from(SystemAdminsDB).where({
-      employee_ID: employee_ID,
-      ID: { '!=': ID }
-    });
-
-    if (existing) {
-      return req.error(
-        400,
-        "Этот сотрудник уже добавлен в список администраторов.",
-        "in/employee_ID"
-      );
-    }
+    await validateSystemAdminAssignment(req);
   });
 
 
@@ -382,27 +326,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   // ==========================================
 
   srv.on("cancelRequest", [Positions, Positions.drafts], async (req) => {
-    const { Candidates, Positions } = cds.entities('my.hrms');
-    const posId = req.params[req.params.length - 1].ID;
-
-    const pos = await SELECT.one.from(Positions).where({ ID: posId });
-    if (!pos) return req.error(404, "Position not found.");
-
-    // Наша защита из предыдущего шага
-    const approvedCands = await SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" });
-    if (approvedCands.length > 0) {
-      return req.error(400, "Cannot revert position to Draft because it already has an approved candidate.");
-    }
-
-    // 1. Меняем статус позиции на Draft
-    await UPDATE(Positions).set({ status: "Draft" }).where({ ID: posId });
-
-    // 2. ЗАПУСКАЕМ АВТООБНОВЛЕНИЕ СТАТУСА ПРОЕКТА
-    if (pos.project_ID) {
-      await autoUpdateProjectStatus(pos.project_ID, req);
-    }
-
-    req.info("Request canceled. Position status changed to Draft.");
+    return await processPositionRequestCancellation(req);
   });
 
   srv.on("sendRequest", [Positions, Positions.drafts], async (req) => {
@@ -410,14 +334,11 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("startProject", [Projects, Projects.drafts], async (req) => {
-    // При старте ставим статус Active и запоминаем, что проект был начат
-    await UPDATE(req.subject).with({ status: "Active", isStarted: true });
-    req.info("Project started! Good luck, team.");
+    return await updateProjectStatusViaAction(req, "Active", "Project started! Good luck, team.");
   });
 
   srv.on("finishProject", [Projects, Projects.drafts], async (req) => {
-    await UPDATE(req.subject).with({ status: "Finished" });
-    req.info("Project marked as Finished!");
+    return await updateProjectStatusViaAction(req, "Finished", "Project marked as Finished!");
   });
 
   srv.on("cancelPosition", [Positions, Positions.drafts], async (req) => {

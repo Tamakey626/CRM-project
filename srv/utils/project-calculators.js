@@ -235,10 +235,28 @@ async function validateProjectDatesAndWebhooks(req) {
   }
 }
 
+/**
+ * Programmatically updates project lifecycle status and contextual metadata states.
+ * @param {Object} req - SAP CAP native request context matrix
+ * @param {String} status - Target project lifecycle status ('Active', 'Finished')
+ * @param {String} successMessage - Custom user feedback notification text
+ */
+async function updateProjectStatusViaAction(req, status, successMessage) {
+  const updateData = { status };
+  if (status === 'Active') {
+    updateData.isStarted = true;
+  }
+
+  await UPDATE(req.subject).with(updateData);
+  req.info(successMessage);
+}
+
+
 module.exports = {
     computeProjectAnalytics,
     autoUpdateProjectStatus,
     rollupProjectDates,
     processProjectSaveValidation,
-    validateProjectDatesAndWebhooks
+    validateProjectDatesAndWebhooks,
+    updateProjectStatusViaAction
 };

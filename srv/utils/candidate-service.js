@@ -92,6 +92,29 @@ async function proposeNewCandidate(req) {
   return await tx.run(SELECT.one.from(Candidates).where({ ID: candId }));
 }
 
+/**
+ * Resolves and logs the external HRM profile redirection link for a specific candidate entry.
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+async function processCandidateHrmProfileLink(req) {
+  const { Candidates } = cds.entities('my.hrms');
+  const candidateId = req.params?.at(-1)?.ID || req.data.ID;
+  if (!candidateId) return req.error(400, "Candidate ID not found");
+
+  const data = await SELECT.one.from(Candidates)
+    .columns('employee.profileLink')
+    .where({ ID: candidateId });
+
+  const link = data?.employee?.profileLink;
+
+  if (link) {
+    req.info(`HRM Link: ${link}`);
+  } else {
+    req.warn('Warning: profileLink is missing for this employee');
+  }
+}
+
 module.exports = {
-  proposeNewCandidate
+  proposeNewCandidate,
+  processCandidateHrmProfileLink
 };
