@@ -7,6 +7,14 @@
     <title>Central Launchpad</title>
 
     <script>
+        var isLocal = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        var appPaths = {
+            projectmanager: isLocal ? "/projectmanager/webapp/" : "/projectmanager/dist/",
+            resourceradar: isLocal ? "/resourceradar/webapp/" : "/resourceradar/dist/",
+            accessmanager: isLocal ? "/accessmanager/webapp/" : "/accessmanager/dist/",
+            adminmanager: isLocal ? "/adminmanager/webapp/" : "/adminmanager/dist/"
+        };
+
         window["sap-ushell-config"] = {
             defaultRenderer: "fiori2",
             // Описание приложений и роутинга Fiori Launchpad
@@ -16,36 +24,41 @@
                     description: "Project Management System",
                     additionalInformation: "SAPUI5.Component=projectmanager",
                     applicationType: "URL",
-                    url: "/projectmanager/dist/" 
+                    url: appPaths.projectmanager
                 },
                 "resourceradar-display": {
                     title: "Resource Radar",
                     description: "Resource Analytics",
                     additionalInformation: "SAPUI5.Component=my.hrms.resourceradar",
                     applicationType: "URL",
-                    url: "/resourceradar/dist/"
+                    url: appPaths.resourceradar
                 },
                 "accessmanager-display": {
                     title: "Access Management",
                     description: "Manage Positions & Stakeholders",
                     additionalInformation: "SAPUI5.Component=accessmanager",
                     applicationType: "URL",
-                    url: "/accessmanager/dist/"
+                    url: appPaths.accessmanager
                 },
                 "adminmanager-display": {
                     title: "Manage System Admins",
                     description: "System Administrators",
                     additionalInformation: "SAPUI5.Component=adminmanager",
                     applicationType: "URL",
-                    url: "/adminmanager/dist/"
+                    url: appPaths.adminmanager
                 }
             }
         };
     </script>
 
     <script>
-        var isLocal = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
         var coreUrl = isLocal ? "https://sapui5.hana.ondemand.com/1.151.0/resources/sap-ui-core.js" : "/resources/sap-ui-core.js";
+        var resourceRoots = JSON.stringify({
+            projectmanager: appPaths.projectmanager,
+            "my.hrms.resourceradar": appPaths.resourceradar,
+            accessmanager: appPaths.accessmanager,
+            adminmanager: appPaths.adminmanager
+        });
         
         document.write('<script src="https://sapui5.hana.ondemand.com/1.151.0/test-resources/sap/ushell/bootstrap/sandbox.js" id="sap-ushell-bootstrap"><\/script>');
         
@@ -55,7 +68,7 @@
             'data-sap-ui-compatVersion="edge" ' +
             'data-sap-ui-async="true" ' +
             'data-sap-ui-preload="async" ' +
-            'data-sap-ui-resourceroots=\'{"projectmanager": "./projectmanager/dist/", "my.hrms.resourceradar": "./resourceradar/dist/", "accessmanager": "./accessmanager/dist/", "adminmanager": "./adminmanager/dist/"}\' ' +
+            'data-sap-ui-resourceroots=\'' + resourceRoots + '\' ' +
             'data-sap-ui-libs="sap.m,sap.fe.templates,sap.viz,sap.ushell,sap.ui.layout" ' +
             'data-sap-ui-flexibilityServices=\'[{"apply": false, "connector": "LocalStorageConnector"}]\' ' +
             'data-sap-ui-frameOptions="allow"><\/script>');
@@ -125,13 +138,6 @@
 
     <!-- Контейнер для SAPUI5 -->
     <div id="content" style="height:100%;"></div>
-
-    <a id="connect-google-link" href="/connect-google.html" target="_blank"
-       style="position:fixed; bottom:16px; right:16px; z-index:1000000; background:#0070f2; color:white;
-              padding:8px 14px; border-radius:20px; font-family:Arial,sans-serif; font-size:13px;
-              text-decoration:none; box-shadow:0 2px 6px rgba(0,0,0,0.2); display:none;">
-        Connect Google Chat
-    </a>
 
     <script>
         // 1. ВОССТАНАВЛИВАЕМ СОСТОЯНИЕ ИЗ SESSION STORAGE
@@ -206,27 +212,24 @@
             origSend.apply(this, arguments);
         };
 
-        // Кнопка "Connect Google Chat" нужна только реальным Keycloak-пользователям,
-        // у которых ещё нет привязанного googleId.
-        function refreshConnectGoogleLink() {
-            var link = document.getElementById('connect-google-link');
-            if (currentAuthType !== 'KEYCLOAK') {
-                link.style.display = 'none';
-                return;
-            }
-            fetch('/auth/google/status').then(function (res) {
-                return res.ok ? res.json() : { connected: true };
-            }).then(function (data) {
-                link.style.display = data.connected ? 'none' : 'block';
-            }).catch(function () {
-                link.style.display = 'none';
-            });
-        }
-
         // 5. ЗАПУСК ИНТЕРФЕЙСА FIORI
         async function launchFiori(email) {
             document.getElementById('custom-login-overlay').style.display = 'none';
-            refreshConnectGoogleLink();
+
+            if (currentAuthType === 'KEYCLOAK') {
+                try {
+                    const statusRes = await window.fetch('/auth/google/status');
+                    if (statusRes.ok) {
+                        const statusData = await statusRes.json();
+                        if (statusData.connected === false) {
+                            window.location.href = '/connect-google.html';
+                            return; 
+                        }
+                    }
+                } catch (e) {
+                    console.warn("Could not verify Google connection status, proceeding...", e);
+                }
+            }
 
             let isAdmin = false;
 
@@ -287,6 +290,56 @@
                     };
 
                     sap.ushell.Container.createRenderer().placeAt("content");
+
+                    var oRenderer = sap.ushell.Container.getRenderer("fiori2");
+                    if (oRenderer) {
+                        if (currentAuthType === 'KEYCLOAK') {
+                            window.fetch('/auth/google/status')
+                                .then(res => res.ok ? res.json() : { connected: false })
+                                .then(data => {
+                                    const isConnected = data.connected;
+                                    
+                                    oRenderer.addActionButton("sap.ushell.ui.launchpad.ActionItem", {
+                                        id: "googleChatStatusBtn",
+                                        text: isConnected ? "Google Chat: Connected" : "Google Chat: Disconnected",
+                                        icon: isConnected ? "sap-icon://sys-enter-2" : "sap-icon://error",
+                                        press: function () {
+                                            if (!isConnected) {
+                                                window.open('/connect-google.html', '_blank');
+                                            }
+                                        }
+                                    }, true, false);
+
+                                    var colorStyle = document.createElement('style');
+                                    colorStyle.innerHTML = `
+                                        #googleChatStatusBtn-img,
+                                        [id*="googleChatStatusBtn"] .sapUiIcon,
+                                        [id*="googleChatStatusBtn"] .sapMLIBIcon {
+                                            color: ${isConnected ? '#2b7c2b' : '#bb0000'} !important;
+                                        }
+                                    `;
+                                    document.head.appendChild(colorStyle);
+                                })
+                                .catch(e => console.warn("Menu extension failed", e));
+                        }
+                        else {
+                            oRenderer.addActionButton("sap.ushell.ui.launchpad.ActionItem", {
+                                id: "googleChatStatusBtn",
+                                text: "Google Chat: Disabled (Tech User)",
+                                icon: "sap-icon://error"
+                            }, true, false);
+
+                            var colorStyle = document.createElement('style');
+                            colorStyle.innerHTML = `
+                                #googleChatStatusBtn-img,
+                                [id*="googleChatStatusBtn"] .sapUiIcon,
+                                [id*="googleChatStatusBtn"] .sapMLIBIcon {
+                                    color: #bb0000 !important;
+                                }
+                            `;
+                            document.head.appendChild(colorStyle);
+                        }
+                    }
                 });
             });
         }

@@ -77,6 +77,11 @@ annotate service.Projects with @(
             @HTML5.CssDefaults : {width : '16%'}
         },
         {
+            Value: deliveryManagerEmail,
+            Label: 'Delivery Manager Email',
+            @HTML5.CssDefaults : {width : '16%'}
+        },
+        {
             Value: budget,
             Label: 'Total Budget',
             @HTML5.CssDefaults : {width : '8%'}
@@ -282,6 +287,10 @@ annotate service.Projects with @(
         {
             Value: ownerEmail,
             Label: 'Project Manager Email'
+        },
+        {
+            Value: deliveryManagerEmail,
+            Label: 'Delivery Manager Email'
         },
         {
             Value: startDate,
@@ -1159,6 +1168,32 @@ annotate service.Projects with {
             {
                 $Type            : 'Common.ValueListParameterInOut',
                 LocalDataProperty: ownerEmail,
+                ValueListProperty: 'email'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'lastName'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'firstName'
+            },
+            {
+                $Type            : 'Common.ValueListParameterDisplayOnly',
+                ValueListProperty: 'location'
+            }
+        ]
+    })
+};
+
+annotate service.Projects with {
+    deliveryManagerEmail @(Common.ValueList: {
+        Label         : 'Select Delivery Manager',
+        CollectionPath: 'Employees',
+        Parameters    : [
+            {
+                $Type            : 'Common.ValueListParameterInOut',
+                LocalDataProperty: deliveryManagerEmail,
                 ValueListProperty: 'email'
             },
             {

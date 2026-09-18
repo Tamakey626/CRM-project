@@ -66,6 +66,11 @@ cds.on('bootstrap', app => {
             const emp = await cds.db.run(
                 SELECT.one.from('my.hrms.Employees').where({ email })
             );
+
+            if (!emp) {
+                return res.json({ connected: true });
+            }
+
             res.json({ connected: !!(emp && emp.googleId) });
         } catch (e) {
             console.error('[Google OAuth status error]', e.message);
@@ -96,9 +101,14 @@ cds.on('bootstrap', app => {
         }
         try {
             const { googleId, email } = await googleOAuth.handleCallback(code, state);
-            await cds.db.run(
+            const updatedRows = await cds.db.run(
                 UPDATE('my.hrms.Employees').set({ googleId }).where({ email })
             );
+
+            if (updatedRows === 0) {
+                return res.redirect(`/connect-google.html?status=error&reason=${encodeURIComponent('Сотрудник не найден в базе данных. Сначала добавьте его в систему.')}`);
+            }
+
             res.redirect('/connect-google.html?status=success');
         } catch (e) {
             console.error('[Google OAuth callback error]', e.message);
