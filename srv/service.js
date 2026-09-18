@@ -20,7 +20,7 @@ const {
   updateProjectStatusViaAction
 } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
-const { proposeNewCandidate } = require('./utils/candidate-service');
+const { proposeNewCandidate, processCandidateHrmProfileLink } = require('./utils/candidate-service');
 const {
   computePositionsRuntimeExtensions,
   processPositionCancellation,
@@ -207,21 +207,8 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("openHrmProfile", [Candidates, Candidates.drafts], async (req) => {
-    const candidateId = req.params?.at(-1)?.ID || req.data.ID;
-    if (!candidateId) return req.error(400, "Candidate ID not found");
-
-    const data = await SELECT.one.from(Candidates)
-        .columns('employee.profileLink')
-        .where({ ID: candidateId });
-
-    const link = data?.employee?.profileLink;
-
-    if (link) {
-        req.info(`HRM Link: ${link}`);
-    } else {
-        req.warn('Warning: profileLink is missing for this employee');
-    }
-});
+    return await processCandidateHrmProfileLink(req);
+  });
 
   // ==========================================
   // БИЗНЕС-ЛОГИКА ПРОЕКТОВ И РАСЧЕТЫ
