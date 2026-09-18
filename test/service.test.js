@@ -788,6 +788,19 @@ describe('HRService Integration & RBAC Tests', () => {
     })
   })
 
+    /**
+   * TEST 20: Bound Actions - Candidate HRM Profile Redirection (openHrmProfile)
+   */
+  describe('Custom Business Actions: openHrmProfile Matrix', () => {
+    const targetCandidateId = 'c1000000-0000-0000-0000-000000000001'
+    const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.openHrmProfile`
+
+    test('20.1. Should successfully execute openHrmProfile bound action for valid candidate entry', async () => {
+      const response = await POST(actionUrl, {}, headers.admin)
+      expect([200, 204]).toContain(response.status)
+    })
+  })
+
 
   // Close connections to DB and services
   afterAll(async () => {
