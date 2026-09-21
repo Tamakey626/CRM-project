@@ -6,6 +6,10 @@ const { calculateDurationInMonths } = require('./cds-helpers');
 const NodeCache = require("node-cache");
 const sheetCache = new NodeCache({ stdTTL: 180 });
 
+function positionKey(title, grade) {
+  return `${String(title || '').trim().toLowerCase()}|||${String(grade || '').trim().toLowerCase()}`;
+}
+
 /**
  * Internal Helper: Retrieves table ID, authenticates, and retrieves raw data and formulas
  */
@@ -122,8 +126,7 @@ async function executeGoogleSync(projectId, req = null) {
     for (const parsed of positionsData) {
       const posDept = allPosDepts.find(pd => (pd.positionTitle || '').toLowerCase() === (parsed.position || '').toLowerCase());
       const deptId = posDept ? posDept.defaultDepartment_ID : null;
-      let dbPos = dbPositions.find(p => p.parserCell === parsed.parserCell) || 
-                  dbPositions.find(p => (p.title || '').toLowerCase() === parsed.position.toLowerCase());
+      let dbPos = dbPositions.find(p => positionKey(p.title, p.grade) === positionKey(parsed.position, parsed.grade));
 
       let posId;
       if (dbPos) {
@@ -133,7 +136,6 @@ async function executeGoogleSync(projectId, req = null) {
           departmentConfig_ID: deptId,
           grade: parsed.grade || dbPos.grade,
           responsible: parsed.responsibleRM || dbPos.responsible,
-          parserCell: parsed.parserCell,
           plannedCost: parsed.salaryGross || 0,
           startDate: parsed.startDate || dbPos.startDate,
           endDate: parsed.endDate || dbPos.endDate
@@ -142,7 +144,7 @@ async function executeGoogleSync(projectId, req = null) {
         posId = cds.utils.uuid();
         await tx.run(INSERT.into(Positions).entries({
           ID: posId, project_ID: projectId, title: parsed.position, departmentConfig_ID: deptId,
-          grade: parsed.grade, responsible: parsed.responsibleRM || "", parserCell: parsed.parserCell,
+          grade: parsed.grade, responsible: parsed.responsibleRM || "",
           plannedCost: parsed.salaryGross || 0, startDate: parsed.startDate, endDate: parsed.endDate,
           status: 'Draft', IsActiveEntity: true
         }));
@@ -266,7 +268,7 @@ async function _batchInsertEmployeeAllocations(tx, EmployeeAllocations, Allocati
   for (const alloc of allocations) {
     const matchedEmp = allEmployees.find(e => `${e.firstName} ${e.lastName}`.toLowerCase().includes((alloc.employeeRawName || '').toLowerCase()) || (e.email && alloc.employeeRawName && alloc.employeeRawName.toLowerCase().includes(e.email.split('@'))));
     if (matchedEmp) {
-      const matchedPos = freshPositions.find(p => p.parserCell === alloc.parserCell);
+      const matchedPos = freshPositions.find(p => positionKey(p.title, p.grade) === positionKey(alloc.positionTitle, alloc.positionGrade));
       bulkAllocEntries.push({
         ID: alloc.ID, employee_ID: matchedEmp.ID, project_ID: projectId, position_ID: matchedPos ? matchedPos.ID : null,
         yearMonth: alloc.yearMonth, bookedHours: alloc.bookedHours, fte: alloc.fte, startDate: alloc.startDate,
@@ -289,10 +291,10 @@ async function _batchInsertEmployeeAllocations(tx, EmployeeAllocations, Allocati
  */
 async function importPositionsFromPnL(req) {
   const projectId = req.params[req.params.length - 1].ID;
-  const { selectedCells } = req.data;
+  const { selectedPositions } = req.data;
   const { Projects, Positions, PositionMonthlyFinance, Employees, ProductionCalendar, EmployeeAllocations, AllocationWarnings } = cds.entities('my.hrms');
 
-  if (!selectedCells || selectedCells.length === 0) return req.info("Import canceled: no positions selected.");
+  if (!selectedPositions || selectedPositions.length === 0) return req.info("Import canceled: no positions selected.");
 
   const tx = cds.tx(req);
   const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
@@ -304,7 +306,7 @@ async function importPositionsFromPnL(req) {
     const { parseAllocationsData } = require('../pnl-parser');
     const { calculateDurationInMonths } = require('./cds-helpers');
 
-    const positionsToImport = parsedData.positions.filter(p => selectedCells.includes(p.parserCell));
+    const positionsToImport = parsedData.positions.filter(p => selectedPositions.includes(positionKey(p.position, p.grade)));
 
     await _rollupProjectDateBounds(tx, Projects, projectId, positionsToImport, project, calculateDurationInMonths);
 
@@ -315,21 +317,21 @@ async function importPositionsFromPnL(req) {
     for (const parsed of positionsToImport) {
       const posDept = allPosDepts.find(pd => (pd.positionTitle || '').toLowerCase() === (parsed.position || '').toLowerCase());
       const deptId = posDept ? posDept.defaultDepartment_ID : null;
-      let dbPos = dbPositions.find(p => p.parserCell === parsed.parserCell) || dbPositions.find(p => (p.title || '').toLowerCase() === parsed.position.toLowerCase());
+      let dbPos = dbPositions.find(p => positionKey(p.title, p.grade) === positionKey(parsed.position, parsed.grade));
 
       if (dbPos) {
         parsed.ID = dbPos.ID;
-        await tx.run(UPDATE(Positions).set({ title: parsed.position, departmentConfig_ID: deptId, grade: parsed.grade || dbPos.grade, responsible: parsed.responsibleRM || dbPos.responsible, parserCell: parsed.parserCell, plannedCost: parsed.salaryGross || 0, startDate: parsed.startDate || dbPos.startDate, endDate: parsed.endDate || dbPos.endDate }).where({ ID: dbPos.ID }));
+        await tx.run(UPDATE(Positions).set({ title: parsed.position, departmentConfig_ID: deptId, grade: parsed.grade || dbPos.grade, responsible: parsed.responsibleRM || dbPos.responsible, plannedCost: parsed.salaryGross || 0, startDate: parsed.startDate || dbPos.startDate, endDate: parsed.endDate || dbPos.endDate }).where({ ID: dbPos.ID }));
       } else {
         parsed.ID = cds.utils.uuid();
-        await tx.run(INSERT.into(Positions).entries({ ID: parsed.ID, project_ID: projectId, title: parsed.position, departmentConfig_ID: deptId, grade: parsed.grade, location: "any", responsible: parsed.responsibleRM || "", parserCell: parsed.parserCell, plannedCost: parsed.salaryGross || 0, startDate: parsed.startDate, endDate: parsed.endDate, status: 'Draft', IsActiveEntity: true }));
+        await tx.run(INSERT.into(Positions).entries({ ID: parsed.ID, project_ID: projectId, title: parsed.position, departmentConfig_ID: deptId, grade: parsed.grade, location: "any", responsible: parsed.responsibleRM || "", plannedCost: parsed.salaryGross || 0, startDate: parsed.startDate, endDate: parsed.endDate, status: 'Draft', IsActiveEntity: true }));
       }
     }
     await _batchUpsertPositionFinances(tx, PositionMonthlyFinance, dbPositions, positionsToImport, currentYear);
 
     const freshPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
-    const importedCells = positionsToImport.map(p => p.parserCell);
-    const targetPosIds = freshPositions.filter(p => importedCells.includes(p.parserCell)).map(p => p.ID);
+    const importedPositionKeys = positionsToImport.map(p => positionKey(p.position, p.grade));
+    const targetPosIds = freshPositions.filter(p => importedPositionKeys.includes(positionKey(p.title, p.grade))).map(p => p.ID);
 
     if (targetPosIds.length > 0) {
       const oldAllocations = await tx.run(SELECT.from(EmployeeAllocations).columns('ID').where({ position_ID: { in: targetPosIds } }));

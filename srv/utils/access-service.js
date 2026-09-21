@@ -44,6 +44,34 @@ async function grantBulkPositionAccess(req) {
     }
 
     // =====================================
+    // ЛОГИКА ДЛЯ PROJECT MANAGER (PM)
+    // =====================================
+    if (targetRole === 'PM') {
+        const existingPM = await tx.run(
+            SELECT.one.from(PositionAccesses).where({
+                project_ID: projectId,
+                employee_ID: employee_ID,
+                role: 'PM'
+            })
+        );
+
+        if (existingPM) {
+            return req.info("This employee is already a Project Manager for this project.");
+        }
+
+        await tx.run(INSERT.into(PositionAccesses).entries({
+            ID: cds.utils.uuid(),
+            project_ID: projectId,
+            position_ID: null,
+            employee_ID: employee_ID,
+            role: 'PM'
+        }));
+
+        req.info("Project Manager access granted successfully!");
+        return;
+    }
+
+    // =====================================
     // ЛОГИКА ДЛЯ RESOURCE MANAGER (RM)
     // =====================================
     if (!position_IDs || position_IDs.length === 0) {
@@ -94,49 +122,7 @@ async function revokePositionAccess(req) {
     req.info("Access revoked successfully.");
 }
 
-/**
- * Synchronizes the project's Delivery Manager access with the selected email.
- */
-async function syncProjectDeliveryManager(req, projectId) {
-    if (!Object.prototype.hasOwnProperty.call(req.data, 'deliveryManagerEmail')) return;
-
-    const { Employees, PositionAccesses } = cds.entities('my.hrms');
-    const tx = cds.tx(req);
-    const email = req.data.deliveryManagerEmail || null;
-
-    let employeeId = null;
-    if (email) {
-        const employee = await tx.run(
-            SELECT.one.from(Employees).columns('ID').where({
-                email,
-                lifecycleStatus: 'ACTUAL'
-            })
-        );
-        if (!employee) {
-            return req.error(400, "Selected Delivery Manager is not an active employee.");
-        }
-        employeeId = employee.ID;
-    }
-
-    await tx.run(
-        DELETE.from(PositionAccesses).where({
-            project_ID: projectId,
-            role: 'DM'
-        })
-    );
-
-    if (employeeId) {
-        await tx.run(INSERT.into(PositionAccesses).entries({
-            ID: cds.utils.uuid(),
-            project_ID: projectId,
-            employee_ID: employeeId,
-            role: 'DM'
-        }));
-    }
-}
-
 module.exports = {
     grantBulkPositionAccess,
-    revokePositionAccess,
-    syncProjectDeliveryManager
+    revokePositionAccess
 };

@@ -107,7 +107,8 @@ annotate HRService.Projects actions {
         ),
         stack @title: 'Tech Stack',
         grade @title: 'Grade',
-        parserCell @title: 'Positions Cell'
+        startDate @title: 'Start Date',
+        endDate @title: 'End Date'
     );
 };
 
@@ -179,7 +180,6 @@ annotate my.Positions with {
     location        @title: 'Location';
     stack           @title: 'Tech Stack';
     grade           @title: 'Grade';
-    parserCell      @title: 'Parser Cell';
     plannedCost     @title: 'Planned Cost (Gross)';
     startDate       @title: 'Start Date';
     endDate         @title: 'End Date';

@@ -262,7 +262,6 @@ annotate service.Projects with @(
         { Value: isDM, ![@UI.Hidden] : true },
         { Value: isRM, ![@UI.Hidden] : true },
         { Value: isSyncEnabled, ![@UI.Hidden] : true },
-        { Value: isGiveAccessEnabled, ![@UI.Hidden] : true },
         {
             Value: name,
             Label: 'Project Name'
@@ -293,17 +292,17 @@ annotate service.Projects with @(
             Label: 'Delivery Manager Email'
         },
         {
+            Value: budget,
+            Label: 'Total Budget',
+            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] } ] } }
+        },
+        {
             Value: startDate,
             Label: 'Start Date'
         },
         {
             Value: endDate,
             Label: 'End Date'
-        },
-        {
-            Value: budget,
-            Label: 'Total Budget',
-            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] } ] } }
         },
         {
             Value: usedBudget,
@@ -443,8 +442,6 @@ annotate service.Positions with @(
             @HTML5.CssDefaults : {width : '10%'}
         },
         // {
-        //     Value: parserCell,
-        //     Label: 'Positions Cell'
         // },
         // {
         //     Value: plannedCost,
@@ -542,8 +539,6 @@ annotate service.Positions with @(
             @HTML5.CssDefaults : {width : '7%'}
         },
         // {
-        //     Value: parserCell,
-        //     Label: 'Positions Cell'
         // },
         {
             Value: plannedCost,
@@ -671,8 +666,6 @@ annotate service.Positions with @(
             Label: 'Location'
         },
         // {
-        //     Value: parserCell,
-        //     Label: 'Positions Cell',
         //     @UI.Hidden : isRM
         // },
         {
@@ -1298,7 +1291,6 @@ annotate service.Positions with {
     notes           @(Common.FieldControl: editControl);
     responsible     @(Common.FieldControl: editControl);
     location        @(Common.FieldControl: editControl);
-    parserCell      @(Common.FieldControl: editControl);
     plannedCost     @(Common.FieldControl: editControl);
     startDate       @(Common.FieldControl: editControl);
     endDate         @(Common.FieldControl: editControl);

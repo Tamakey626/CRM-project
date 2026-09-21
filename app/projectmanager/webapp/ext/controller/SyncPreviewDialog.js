@@ -30,9 +30,10 @@ sap.ui.define([
                 return;
             }
             
-            // Собираем ячейки (parserCell) выбранных позиций
-            var aSelectedCells = aSelectedContexts.map(function(oCtx) {
-                return oCtx.getProperty("parserCell");
+            var aSelectedPositions = aSelectedContexts.map(function(oCtx) {
+                var sTitle = oCtx.getProperty("title") || "";
+                var sGrade = oCtx.getProperty("grade") || "";
+                return sTitle.trim().toLowerCase() + "|||" + sGrade.trim().toLowerCase();
             });
             
             oDialog.close();
@@ -43,7 +44,7 @@ sap.ui.define([
             var oModel = oContext.getModel();
             
             var oActionCtx = oModel.bindContext("HRService.syncPnL(...)", oContext);
-            oActionCtx.setParameter("selectedCells", aSelectedCells);
+            oActionCtx.setParameter("selectedPositions", aSelectedPositions);
             
             oActionCtx.execute().then(function () {
                 BusyIndicator.hide();
