@@ -360,7 +360,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
 
       // Возвращаем облегченный список для отрисовки в UI
       return parsedData.positions.map(p => ({
-        parserCell: p.parserCell,
         title: p.position,
         grade: p.grade,
         department: p.department

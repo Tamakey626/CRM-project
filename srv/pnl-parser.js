@@ -206,7 +206,6 @@ function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
                 salaryGross: block.salaryGross,
                 startDate: dates.startDate,
                 endDate: dates.endDate,
-                parserCell: `C${block.blockStartRow}`,
                 monthly: monthlyFinancials
             };
 
@@ -267,8 +266,8 @@ function parseAllocationsData(positionsData, projectYear, dbNormsMap = {}) {
                     startDate: pos.startDate || null,
                     endDate: pos.endDate || null,
                     hasNoEndDate: hasNoEndDate,
-                    parserCell: pos.parserCell,
                     positionTitle: pos.position,
+                    positionGrade: pos.grade,
                     employeeRawName: employeeName
                 });
 

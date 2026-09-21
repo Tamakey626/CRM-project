@@ -1,7 +1,6 @@
 using {my.hrms as my} from '../db/schema';
 
 type PnLPreview {
-    parserCell : String(20);
     title      : String(255);
     grade      : String(50);
     department : String(100);
@@ -91,14 +90,15 @@ service HRService {
         @cds.odata.bindingparameter.name: 'in'
         action addPosition(
             title: String(255) @mandatory,
+            responsible: String(255) @mandatory,
             tasks: LargeString,
             requirements: LargeString,
             notes: LargeString,
+            startDate: Date,
+            endDate: Date,
             location: String(100),
-            responsible: String(255) @mandatory,
             stack: String(255),
             grade: String(50),
-            parserCell: String(20)
         );
 
         @Core.OperationAvailable: in.isSyncEnabled
@@ -106,7 +106,7 @@ service HRService {
 
         @Core.OperationAvailable: in.isSyncEnabled
         @cds.odata.bindingparameter.name: 'in'
-        action syncPnL(selectedCells: array of String(20));
+        action syncPnL(selectedPositions: array of String(255));
 
         @cds.odata.bindingparameter.name: 'in'
         action giveAccess(employee_ID: Integer, position_IDs: array of UUID, role: String(2));
@@ -122,7 +122,7 @@ service HRService {
         { grant: [ 'READ', 'UPDATE', 'addCandidate' ], to: 'ResourceManager', where: '(responsible = $user or exists accesses[employee.email = $user] or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and project.status <> ''Draft''' },
         { grant: ['READ', 'UPDATE'], to: 'DeliveryManager', where: 'project.ownerEmail = $user or project.deliveryManagerEmail = $user or exists accesses[employee.email = $user]' }    ]
     entity Positions as projection on my.Positions {
-        ID, title, tasks, requirements, notes, location, responsible, stack, startDate, endDate, grade, project, parserCell, plannedCost, candidates, monthlyFinance, totalPaid, totalWorked, totalNetProfit, accesses, departmentConfig,
+        ID, title, tasks, requirements, notes, location, responsible, stack, startDate, endDate, grade, project, plannedCost, candidates, monthlyFinance, totalPaid, totalWorked, totalNetProfit, accesses, departmentConfig,
         @readonly @Core.Computed @Common.FieldControl: #ReadOnly
         status as positionStatus : String(50),
         project.status as status : String(50),
