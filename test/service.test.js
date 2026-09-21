@@ -270,6 +270,11 @@ describe('HRService Integration & RBAC Tests', () => {
     const resPM = await GET(`${BASE_URL}/getUserInfo`, headers.pm)
     expect(resPM.data.isRM).toBe(false)
     expect(resPM.data.canCreate).toBe(true)
+
+    const resAdmin = await GET(`${BASE_URL}/getUserInfo`, headers.admin)
+    expect(resAdmin.status).toBe(200)
+    expect(resAdmin.data.isAdmin).toBe(true)
+    expect(resAdmin.data.canCreate).toBe(true)
   })
 
   test('6.2. rejectCandidate should correctly trigger position status rollback to Open', async () => {
@@ -815,7 +820,6 @@ describe('HRService Integration & RBAC Tests', () => {
       expect([200, 204]).toContain(response.status)
     })
   })
-
 
   // Close connections to DB and services
   afterAll(async () => {
