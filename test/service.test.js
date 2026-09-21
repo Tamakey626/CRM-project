@@ -269,6 +269,11 @@ describe('HRService Integration & RBAC Tests', () => {
     const resPM = await GET(`${BASE_URL}/getUserInfo`, headers.pm)
     expect(resPM.data.isRM).toBe(false)
     expect(resPM.data.canCreate).toBe(true)
+
+    const resAdmin = await GET(`${BASE_URL}/getUserInfo`, headers.admin)
+    expect(resAdmin.status).toBe(200)
+    expect(resAdmin.data.isAdmin).toBe(true)
+    expect(resAdmin.data.canCreate).toBe(true)
   })
 
   test('6.2. rejectCandidate should correctly trigger position status rollback to Open', async () => {
@@ -496,6 +501,18 @@ describe('HRService Integration & RBAC Tests', () => {
         .rejects.toMatchObject({ response: { status: 400 } })
     })
 
+    test('10.3. Should return 400 Bad Request if mandatory fields are missing', async () => {
+      const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.addCandidate`
+
+      const invalidPayload = {
+        cost: 2500.00,
+        startDate: '2026-04-01',
+        endDate: '2026-07-30'
+      }
+
+      await expect(POST(actionUrl, invalidPayload, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } })
+    })
   })
 
     /**
@@ -801,7 +818,6 @@ describe('HRService Integration & RBAC Tests', () => {
       expect([200, 204]).toContain(response.status)
     })
   })
-
 
   // Close connections to DB and services
   afterAll(async () => {

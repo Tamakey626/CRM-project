@@ -9,7 +9,8 @@ const {
   checkAndWithdrawCandidateFromOtherProjects,
   checkIsDMOnly,
   validateSystemAdminAssignment,
-  resolveAvailableDepartments
+  resolveAvailableDepartments,
+  resolveUserContext
 } = require('./utils/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
@@ -248,15 +249,7 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   srv.on("getUserInfo", async (req) => {
-    const isRM = checkIsRMOnly(req);
-    const isAdmin = req.user.is("Admin");
-    const isDM = checkIsDMOnly(req);
-    return { 
-        isRM: isRM, 
-        canCreate: !isRM && !isDM, 
-        isAdmin: isAdmin,
-        isDM: isDM
-    };
+    return resolveUserContext(req);
   });
 
   // === RESOLVE AVAILABLE DEPARTMENTS FOR SELECTOR ===
@@ -495,15 +488,11 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
   });
 
+  // === Lifecycles and Candidate Propositions ===
   srv.on("addCandidate", async (req) => {
-    console.debug("[CandidateFlow] addCandidate request", {
-      params: req.params,
-      data: req.data,
-      target: req.target?.name,
-      user: req.user?.id
-    });
     return await proposeNewCandidate(req);
   });
+
 
   srv.on("addPosition", async (req) => {
     return await proposeNewPosition(req);
