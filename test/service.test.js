@@ -498,6 +498,18 @@ describe('HRService Integration & RBAC Tests', () => {
         .rejects.toMatchObject({ response: { status: 400 } })
     })
 
+    test('10.3. Should return 400 Bad Request if mandatory fields are missing', async () => {
+      const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.addCandidate`
+
+      const invalidPayload = {
+        cost: 2500.00,
+        startDate: '2026-04-01',
+        endDate: '2026-07-30'
+      }
+
+      await expect(POST(actionUrl, invalidPayload, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } })
+    })
   })
 
     /**
