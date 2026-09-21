@@ -1,6 +1,6 @@
 const cds = require("@sap/cds");
 const { syncEmployees } = require("./hrm-sync");
-const { grantBulkPositionAccess, revokePositionAccess, syncProjectDeliveryManager } = require('./utils/access-service');
+const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
 const { getLogger } = require('./utils/logger-service');
 
 const {
@@ -390,7 +390,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     const result = await next();
     
     if (result && result.ID) {
-      await syncProjectDeliveryManager(req, result.ID);
 
       // 2. Запускаем пересчет статуса проекта на основе актуальных данных
       await autoUpdateProjectStatus(result.ID, req);

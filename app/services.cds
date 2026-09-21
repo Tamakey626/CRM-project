@@ -262,7 +262,6 @@ annotate service.Projects with @(
         { Value: isDM, ![@UI.Hidden] : true },
         { Value: isRM, ![@UI.Hidden] : true },
         { Value: isSyncEnabled, ![@UI.Hidden] : true },
-        { Value: isGiveAccessEnabled, ![@UI.Hidden] : true },
         {
             Value: name,
             Label: 'Project Name'

@@ -74,7 +74,6 @@ service HRService {
         (status = 'ClosedStaffing' or status = 'Finished') as isStartProjectEnabled : Boolean,
         (status = 'Active') as isFinishProjectEnabled : Boolean,
         cast(case when googleSheetLink is not null and googleSheetLink != '' then true else false end as Boolean) as isSyncEnabled : Boolean,
-        (status <> 'Draft') as isGiveAccessEnabled : Boolean,
         candidatesList : Association to many ProjectCandidates on candidatesList.projectId = $self.ID,
         projectFinance : Association to many ProjectMonthlyFinance on projectFinance.project_ID = $self.ID,
         virtual null as isRM : Boolean,

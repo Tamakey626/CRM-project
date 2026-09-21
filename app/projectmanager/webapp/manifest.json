@@ -229,7 +229,7 @@
                       "text": "Give Access",
                       "press": "projectmanager.ext.controller.GiveAccessDialog.onOpenGiveAccessDialog",
                       "visible": "{= ${IsActiveEntity} === true && ${isRM} !== true }",
-                      "enabled": "{= ${isGiveAccessEnabled} === true }"
+                      "enabled": true
                     }
                   }
                 },

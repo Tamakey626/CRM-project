@@ -1,10 +1,10 @@
 <core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core">
     <Dialog 
         id="manageAccessDialog"
-        title="Manage Positions Access" 
+        title="Manage Project Access" 
         icon="sap-icon://user-settings"
-        contentWidth="60%" 
-        contentHeight="50%"
+        contentWidth="65%" 
+        contentHeight="70%"
         resizable="true" 
         draggable="true">
         
@@ -12,73 +12,162 @@
             <VBox id="manageAccessVBox" class="sapUiSmallMargin">
                 <MessageStrip 
                     id="manageAccessMsg"
-                    text="Select an Employee and one or multiple positions to grant them Resource Manager access." 
+                    text="Select an Employee and specify their access role within this project." 
                     type="Information" 
                     showIcon="true" 
                     class="sapUiMediumMarginBottom"/>
                 
-                <!-- Панель управления (выдача прав) -->
-                <HBox id="manageAccessHBox" alignItems="Center" justifyContent="SpaceBetween" class="sapUiBottomMargin">
-                    <!-- Загружаем ВСЕХ сотрудников из корня сервиса -->
-                    <Input id="empSelect"
-                           placeholder="Select Employee..."
-                           showValueHelp="true"
-                           valueHelpRequest=".onEmployeeValueHelp"
-                           width="100%">
-                        <customData>
-                            <core:CustomData id="empSelectCustomData" key="employeeId" value="" />
-                        </customData>
-                    </Input>
-                    
-                    <!-- Загружаем ПОЗИЦИИ только текущего ПРОЕКТА -->
-                    <MultiComboBox id="posSelect"
-                                   items="{
-                                       path: 'positions',
-                                       parameters: {
-                                           $filter: 'positionStatus ne \'Draft\''
-                                       }
-                                   }"
-                                   placeholder="Select Positions..."
-                                   width="100%">
-                        <core:Item id="posSelectItem" key="{ID}" text="{title}" />
-                    </MultiComboBox>
-
-                    <Button id="btnGrantAccess" text="Grant Access" type="Emphasized" icon="sap-icon://add" press=".onGrantAccess" />
-                </HBox>
-                
-                <!-- Таблица текущих доступов (привязана к Проекту) -->
-                <Table 
-                    id="accessTable" 
-                    items="{
-                        path: '/PositionAccesses', 
-                        parameters: { $expand: 'employee,position' },
-                        sorter: { path: 'position/title' }
-                    }"
-                    noDataText="No delegated accesses for this project yet."
-                    fixedLayout="Strict">
-                    <columns>
-                        <Column id="colEmployee" width="45%"><Text id="txtColEmployee" text="Employee" /></Column>
-                        <Column id="colPosition" width="40%"><Text id="txtColPosition" text="Position" /></Column>
-                        <Column id="colAction" width="15%" hAlign="Center"><Text id="txtColAction" text="Action" /></Column>
-                    </columns>
+                <IconTabBar id="accessTabBar" expanded="true" expandable="false" applyContentPadding="false">
                     <items>
-                        <ColumnListItem id="accessTableListItem" vAlign="Middle">
-                            <cells>
-                                <ObjectIdentifier id="objIdentEmployee" title="{employee/fullName}" text="{employee/email}"/>
-                                <Text id="txtPositionTitle" text="{position/title}" />
-                                <Button id="btnRevokeAccess" icon="sap-icon://delete" 
-                                        type="Transparent" 
-                                        tooltip="Revoke Access"
-                                        press=".onRevokeAccess" />
-                            </cells>
-                        </ColumnListItem>
+                        
+                        <!-- ========================================== -->
+                        <!-- ВКЛАДКА 1: RESOURCE MANAGERS               -->
+                        <!-- ========================================== -->
+                        <IconTabFilter id="tabFilterRM" text="Resource Managers (RM)" key="RM">
+                            <VBox id="vboxRM" class="sapUiSmallMarginTop">
+                                <HBox id="hboxRM" alignItems="Center" width="100%" class="sapUiBottomMargin">
+                                    <Input id="empSelectRM"
+                                           placeholder="Select Employee..."
+                                           showValueHelp="true"
+                                           valueHelpRequest=".onEmployeeValueHelpRM"
+                                           width="40%">
+                                        <layoutData>
+                                            <FlexItemData id="fidEmpRM" growFactor="1" />
+                                        </layoutData>
+                                        <customData><core:CustomData id="cdEmpRM" key="employeeId" value="" /></customData>
+                                    </Input>
+                                    
+                                    <MultiComboBox id="posSelectRM"
+                                                   items="{ path: 'positions', parameters: { $filter: 'positionStatus ne \'Draft\'' } }"
+                                                   placeholder="Select Positions..."
+                                                   width="40%"
+                                                   class="sapUiSmallMarginBegin sapUiSmallMarginEnd">
+                                        <layoutData>
+                                            <FlexItemData id="fidPosRM" growFactor="1" />
+                                        </layoutData>
+                                        <core:Item id="mcbItemRM" key="{ID}" text="{title}" />
+                                    </MultiComboBox>
+
+                                    <Button id="btnGrantRM" text="Grant Access" type="Emphasized" icon="sap-icon://add" press=".onGrantAccessRM" />
+                                </HBox>
+                                
+                                <Table 
+                                    id="accessTableRM" 
+                                    items="{ path: '/PositionAccesses', parameters: { $expand: 'employee,position' }, sorter: { path: 'position/title' } }"
+                                    noDataText="No RM accesses for this project yet."
+                                    fixedLayout="Strict">
+                                    <columns>
+                                        <Column id="colEmpRM" width="45%"><Text id="txtColEmpRM" text="Employee" /></Column>
+                                        <Column id="colPosRM" width="40%"><Text id="txtColPosRM" text="Position" /></Column>
+                                        <Column id="colActRM" width="15%" hAlign="Center"><Text id="txtColActRM" text="Action" /></Column>
+                                    </columns>
+                                    <items>
+                                        <ColumnListItem id="cliRM" vAlign="Middle">
+                                            <cells>
+                                                <ObjectIdentifier id="oiEmpRM" title="{employee/fullName}" text="{employee/email}"/>
+                                                <Text id="txtPosTitleRM" text="{position/title}" />
+                                                <Button id="btnRevokeRM" icon="sap-icon://delete" type="Transparent" tooltip="Revoke Access" press=".onRevokeAccess" />
+                                            </cells>
+                                        </ColumnListItem>
+                                    </items>
+                                </Table>
+                            </VBox>
+                        </IconTabFilter>
+
+                        <!-- ========================================== -->
+                        <!-- ВКЛАДКА 2: DELIVERY MANAGERS               -->
+                        <!-- ========================================== -->
+                        <IconTabFilter id="tabFilterDM" text="Delivery Managers (DM)" key="DM">
+                            <VBox id="vboxDM" class="sapUiSmallMarginTop">
+                                <HBox id="hboxDM" alignItems="Center" width="100%" class="sapUiBottomMargin">
+                                    <Input id="empSelectDM"
+                                           placeholder="Select Employee..."
+                                           showValueHelp="true"
+                                           valueHelpRequest=".onEmployeeValueHelpDM"
+                                           width="70%"
+                                           class="sapUiSmallMarginEnd">
+                                        <layoutData>
+                                            <FlexItemData id="fidEmpDM" growFactor="1" />
+                                        </layoutData>
+                                        <customData><core:CustomData id="cdEmpDM" key="employeeId" value="" /></customData>
+                                    </Input>
+
+                                    <Button id="btnGrantDM" text="Grant Access" type="Emphasized" icon="sap-icon://add" press=".onGrantAccessDM" />
+                                </HBox>
+                                
+                                <Table 
+                                    id="accessTableDM" 
+                                    items="{ path: '/PositionAccesses', parameters: { $expand: 'employee' }, sorter: { path: 'employee/fullName' } }"
+                                    noDataText="No DM accesses for this project yet."
+                                    fixedLayout="Strict">
+                                    <columns>
+                                        <Column id="colEmpDM" width="80%"><Text id="txtColEmpDM" text="Employee" /></Column>
+                                        <Column id="colActDM" width="20%" hAlign="Center"><Text id="txtColActDM" text="Action" /></Column>
+                                    </columns>
+                                    <items>
+                                        <ColumnListItem id="cliDM" vAlign="Middle">
+                                            <cells>
+                                                <ObjectIdentifier id="oiEmpDM" title="{employee/fullName}" text="{employee/email}"/>
+                                                <Button id="btnRevokeDM" icon="sap-icon://delete" type="Transparent" tooltip="Revoke Access" press=".onRevokeAccess" />
+                                            </cells>
+                                        </ColumnListItem>
+                                    </items>
+                                </Table>
+                            </VBox>
+                        </IconTabFilter>
+
+
+                        <!-- ========================================== -->
+                        <!-- ВКЛАДКА 3: PROJECT MANAGERS               -->
+                        <!-- ========================================== -->
+                        <IconTabFilter id="tabFilterPM" text="Project Managers (PM)" key="PM">
+                            <VBox id="vboxPM" class="sapUiSmallMarginTop">
+                                <HBox id="hboxPM" alignItems="Center" width="100%" class="sapUiBottomMargin">
+                                    <Input id="empSelectPM"
+                                           placeholder="Select Employee..."
+                                           showValueHelp="true"
+                                           valueHelpRequest=".onEmployeeValueHelpPM"
+                                           width="70%"
+                                           class="sapUiSmallMarginEnd">
+                                        <layoutData>
+                                            <FlexItemData id="fidEmpPM" growFactor="1" />
+                                        </layoutData>
+                                        <customData><core:CustomData id="cdEmpPM" key="employeeId" value="" /></customData>
+                                    </Input>
+
+                                    <Button id="btnGrantPM" text="Grant Access" type="Emphasized" icon="sap-icon://add" press=".onGrantAccessPM" />
+                                </HBox>
+                                
+                                <Table 
+                                    id="accessTablePM" 
+                                    items="{ path: '/PositionAccesses', parameters: { $expand: 'employee' }, sorter: { path: 'employee/fullName' } }"
+                                    noDataText="No PM accesses for this project yet."
+                                    fixedLayout="Strict">
+                                    <columns>
+                                        <Column id="colEmpPM" width="80%"><Text id="txtColEmpPM" text="Employee" /></Column>
+                                        <Column id="colActPM" width="20%" hAlign="Center"><Text id="txtColActPM" text="Action" /></Column>
+                                    </columns>
+                                    <items>
+                                        <ColumnListItem id="cliPM" vAlign="Middle">
+                                            <cells>
+                                                <ObjectIdentifier id="oiEmpPM" title="{employee/fullName}" text="{employee/email}"/>
+                                                <Button id="btnRevokePM" icon="sap-icon://delete" type="Transparent" tooltip="Revoke Access" press=".onRevokeAccess" />
+                                            </cells>
+                                        </ColumnListItem>
+                                    </items>
+                                </Table>
+                            </VBox>
+                        </IconTabFilter>
+                        
+
                     </items>
-                </Table>
+                </IconTabBar>
+
             </VBox>
         </content>
         
         <buttons>
-            <Button id="btnClose" text="Close" type="Transparent" press=".onCancelAccess" />
+            <Button id="btnCloseDialog" text="Close" type="Transparent" press=".onCancelAccess" />
         </buttons>
     </Dialog>
 </core:FragmentDefinition>
