@@ -1,10 +1,20 @@
 const cds = require("@sap/cds");
+const { getLogger } = require('./logger-service');
+const LOG_CANDIDATE = getLogger('candidate-flow');
 
 /**
- * Core Export: Processes bound action to programmatically propose and append
- * a new candidate to a specific operational position, safeguarding strict RM scoping.
+ * Proposes a new candidate for a position and logs action telemetry.
+ * @param {Object} req - SAP CAP native request context matrix
  */
 async function proposeNewCandidate(req) {
+  LOG_CANDIDATE.debug("addCandidate request processed", {
+    payload: {
+      params: req.params,
+      data: req.data,
+      target: req.target?.name,
+      userId: req.user?.id
+    }
+  });
   const { Positions, Candidates } = cds.entities('my.hrms');
   const tx = cds.tx(req);
 
