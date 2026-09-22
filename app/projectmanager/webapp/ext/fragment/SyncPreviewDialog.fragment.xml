@@ -31,10 +31,7 @@
                     <items>
                         <ColumnListItem vAlign="Middle">
                             <cells>
-                                <!-- Жирный заголовок + ячейка парсера -->
-                                <ObjectIdentifier 
-                                    title="{previewModel>title}" 
-                                    text="Parsed Cell: {previewModel>parserCell}"/>
+                                <ObjectIdentifier title="{previewModel>title}" />
                                 
                                 <Text text="{previewModel>grade}" />
                                 

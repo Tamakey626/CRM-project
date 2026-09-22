@@ -62,7 +62,6 @@ describe('HRService Integration & RBAC Tests', () => {
       responsible: 'rm@company.com', // Expected RM email
       stack: 'Java',
       grade: 'Middle',
-      parserCell: 'A1'
     }
 
     try {
@@ -332,7 +331,7 @@ describe('HRService Integration & RBAC Tests', () => {
     test('8.1. Should successfully trigger syncPnL action for administrator', async () => {
       const actionUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)/HRService.syncPnL`
 
-      const response = await POST(actionUrl, { selectedCells: [] }, headers.admin)
+      const response = await POST(actionUrl, { selectedPositions: [] }, headers.admin)
 
       expect([200, 204]).toContain(response.status)
     })
@@ -342,7 +341,7 @@ describe('HRService Integration & RBAC Tests', () => {
       const actionUrl = `${BASE_URL}/Projects(ID=${fakeProjectId},IsActiveEntity=true)/HRService.syncPnL`
 
       try {
-        await POST(actionUrl, { selectedCells: ['C25'] }, headers.admin)
+        await POST(actionUrl, { selectedPositions: ['backend developer|||senior'] }, headers.admin)
         throw new Error('Vulnerability: Backend allowed synchronization without a link!')
       } catch (error) {
         expect([400, 404, 500]).toContain(error.response.status)
@@ -380,7 +379,6 @@ describe('HRService Integration & RBAC Tests', () => {
           salaryGross: 3500.00,
           startDate: '2026-03-01',
           endDate: '2026-08-31',
-          parserCell: 'C25',
           monthly: {
             '3': { paid: 168, worked: 150, netProfit: 1000 },
             '4': { paid: 200, worked: 190, netProfit: 1200 }
@@ -389,7 +387,7 @@ describe('HRService Integration & RBAC Tests', () => {
       });
 
       const payload = {
-        selectedCells: ['C25']
+        selectedPositions: ['backend developer (node.js)|||senior']
       }
 
       const response = await POST(actionUrl, payload, headers.admin)

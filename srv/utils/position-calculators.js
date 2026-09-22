@@ -263,7 +263,7 @@ async function proposeNewPosition(req) {
   const proj = await tx.run(SELECT.one.from(req.subject));
   if (!proj) return req.error(404, "Project not found");
 
-  const { title, tasks, requirements, notes, location, responsible, stack, grade, parserCell } = req.data;
+  const { title, tasks, requirements, notes, location, responsible, stack, grade, startDate, endDate } = req.data;
 
   if (!title || !responsible) {
     return req.error(400, "Please provide a Title and assign a Responsible RM.");
@@ -310,8 +310,9 @@ async function proposeNewPosition(req) {
     stack: stack || "",
     grade: grade || "",
     status: "Draft",
-    parserCell: parserCell || "",
     monthlyFinance: monthlyEntries,
+    startDate: startDate,
+    endDate: endDate
   }));
 
   const { autoUpdateProjectStatus } = require('./project-calculators');
@@ -404,4 +405,3 @@ module.exports = {
     processPositionUpdateValidation,
     processPositionRequestCancellation
 };
-
