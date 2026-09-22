@@ -1,6 +1,5 @@
 const cds = require("@sap/cds");
 const { checkIsRMOnly } = require("../helpers/cds-helpers");
-const { checkIsDMOnly } = require('../helpers/cds-helpers');
 const { maskSensitivePositionDataForDM } = require('../helpers/security-masks');
 
 

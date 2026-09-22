@@ -1,4 +1,4 @@
-const cds = require('@sap/cds');
+
 const { checkIsDMOnly } = require('./cds-helpers');
 
 /**
