@@ -22,7 +22,7 @@ jobs:
 
       - name: Sync Files to Server
         run: |
-          rsync -a --delete --exclude='.git' ./ /home/adm650/Outsource-calc/
+          rsync -a --delete --exclude='.git' --exclude='certbot' ./ /home/adm650/Outsource-calc/
 
       - name: 🛠 Build and Deploy DEV
         if: ${{ github.event.inputs.target_env == 'dev' }}
