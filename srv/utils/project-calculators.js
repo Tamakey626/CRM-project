@@ -1,12 +1,12 @@
 const cds = require('@sap/cds');
-const { calculateDurationInMonths } = require('./cds-helpers');
+const { calculateDurationInMonths } = require('../helpers/cds-helpers');
 
 /**
  * Recalculates analytical project financials and budget bounds during runtime READ hook context execution.
  */
 async function computeProjectAnalytics(projects, req) {
     const { PositionMonthlyFinance, Candidates, Projects } = cds.entities;
-    const isRMOnly = require('./cds-helpers').checkIsRMOnly(req);
+    const isRMOnly = require('../helpers/cds-helpers').checkIsRMOnly(req);
 
     for (const project of projects) {
         project.isRM = isRMOnly;

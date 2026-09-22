@@ -291,7 +291,7 @@ describe('HRService Integration & RBAC Tests', () => {
    * TEST 7: Unit testing of date mathematical calculations
    */
   describe('Unit tests for calculateDurationInMonths helper', () => {
-    const { calculateDurationInMonths } = require('../srv/utils/cds-helpers');
+    const { calculateDurationInMonths } = require('../srv/helpers/cds-helpers');
 
     test('7.1. Should return 1 month if dates match or period is less than a month', () => {
       expect(calculateDurationInMonths('2026-01-01', '2026-01-01')).toBe(1)

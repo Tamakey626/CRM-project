@@ -11,7 +11,7 @@ const {
   validateSystemAdminAssignment,
   resolveAvailableDepartments,
   resolveUserContext
-} = require('./utils/cds-helpers');
+} = require('./helpers/cds-helpers');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
   computeProjectAnalytics,
@@ -199,26 +199,8 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
   });
 
+  // === POSITIONS RUNTIME EXTENSIONS & OBFUSCATION ===
   srv.after("READ", ["Positions", "Positions.drafts"], async (data, req) => {
-    const isDM = checkIsDMOnly(req);
-    const positions = Array.isArray(data) ? data : [data];
-    positions.forEach(pos => {
-        pos.isDM = isDM;
-        if (isDM) {
-            pos.plannedCost = null;
-            pos.totalPaid = null;
-            pos.totalWorked = null;
-            pos.totalNetProfit = null;
-
-            if (pos.candidates) {
-                pos.candidates.forEach(c => {
-                    c.isDM = true;
-                    c.cost = null;
-                });
-            }
-        }
-    });
-
     await computePositionsRuntimeExtensions(data, req);
   });
 
