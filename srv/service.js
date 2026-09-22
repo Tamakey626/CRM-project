@@ -18,7 +18,8 @@ const {
   autoUpdateProjectStatus,
   processProjectSaveValidation,
   validateProjectDatesAndWebhooks,
-  updateProjectStatusViaAction
+  updateProjectStatusViaAction,
+  checkAndExpirePastProjects
 } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate, processCandidateHrmProfileLink } = require('./utils/candidate-service');
@@ -72,34 +73,7 @@ const hrServiceHandler = (srv) => {
     }
 
     setInterval(async () => {
-      try {
-        console.log('--- Checking for expired projects ---');
-        const tx = cds.tx();
-        const today = new Date().toISOString().split('T')[0];
-        
-        const expiredProjects = await tx.run(
-          SELECT.from('my.hrms.Projects')
-            .where({ status: 'Active', endDate: { '<': today } })
-        );
-
-        if (expiredProjects.length > 0) {
-          const ids = expiredProjects.map(p => p.ID);
-          await tx.run(
-            UPDATE('my.hrms.Projects')
-              .set({ status: 'Finished' })
-              .where({ ID: { 'in': ids } })
-          );
-
-          LOG_CRON.info(`Auto-finished ${expiredProjects.length} expired projects`, {
-            payload: { projectIds: ids }
-          });
-
-          if (global.io) global.io.emit('data_updated');
-          await tx.commit();
-        }
-      } catch (err) {
-        LOG_CRON.error('Auto-finish cron job failed', { reason: err.message, stack: err.stack });
-      }
+      await checkAndExpirePastProjects(LOG_CRON);
     }, 24 * 60 * 60 * 1000);
   });
 

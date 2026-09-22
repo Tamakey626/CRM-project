@@ -251,12 +251,47 @@ async function updateProjectStatusViaAction(req, status, successMessage) {
   req.info(successMessage);
 }
 
+/**
+ * Scans the database for active projects whose end dates are in the past,
+ * updates their status to Finished, and broadcasts global updating events.
+ * @param {Object} LOG_CRON - Infrastructure logging service instance matrix
+ */
+async function checkAndExpirePastProjects(LOG_CRON) {
+  try {
+    console.log('--- Checking for expired projects ---');
+    const tx = cds.tx();
+    const today = new Date().toISOString().split('T')[0];
 
+    const expiredProjects = await tx.run(
+      SELECT.from('my.hrms.Projects')
+        .where({ status: 'Active', endDate: { '<': today } })
+    );
+
+    if (expiredProjects.length > 0) {
+      const ids = expiredProjects.map(p => p.ID);
+      await tx.run(
+        UPDATE('my.hrms.Projects')
+          .set({ status: 'Finished' })
+          .where({ ID: { 'in': ids } })
+      );
+
+      LOG_CRON.info(`Auto-finished ${expiredProjects.length} expired projects`, {
+        payload: { projectIds: ids }
+      });
+
+      if (global.io) global.io.emit('data_updated');
+      await tx.commit();
+    }
+  } catch (err) {
+    LOG_CRON.error('Auto-finish cron job failed', { reason: err.message, stack: err.stack });
+  }
+}
 module.exports = {
     computeProjectAnalytics,
     autoUpdateProjectStatus,
     rollupProjectDates,
     processProjectSaveValidation,
     validateProjectDatesAndWebhooks,
-    updateProjectStatusViaAction
+    updateProjectStatusViaAction,
+    checkAndExpirePastProjects
 };
