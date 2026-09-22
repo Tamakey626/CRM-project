@@ -820,6 +820,31 @@ describe('HRService Integration & RBAC Tests', () => {
       expect([200, 204]).toContain(response.status)
     })
   })
+    /**
+   * TEST 21: Background Cron Jobs - Project Auto-Expiration Rules
+   */
+  describe('Background Cron Jobs Lifecycle Matrix', () => {
+    const expiredProjectId = '11111111-1111-1111-1111-111111111111'
+    test('21.1. Should successfully identify active projects with past end dates and flip them to Finished', async () => {
+      const dbTx = cds.db.tx()
+
+      await dbTx.run(
+        UPDATE('my.hrms.Projects')
+          .set({ status: 'Active', endDate: '2020-01-01' })
+          .where({ ID: expiredProjectId })
+      )
+      await dbTx.commit()
+
+      const { checkAndExpirePastProjects } = require('../srv/utils/project-calculators')
+      const mockLogger = { info: jest.fn(), error: jest.fn() }
+
+      await checkAndExpirePastProjects(mockLogger)
+
+      const checkResponse = await GET(`${BASE_URL}/Projects(ID=${expiredProjectId},IsActiveEntity=true)`, headers.admin)
+      expect(checkResponse.data.status).toBe('Finished')
+    })
+  })
+
 
   // Close connections to DB and services
   afterAll(async () => {
