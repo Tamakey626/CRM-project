@@ -38,30 +38,32 @@ const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
     srv.entities;
 
-  // ловит ошибки ЛЮБОГО CRUD во всех entity этого сервиса автоматически
-  const LOG_DB = getLogger('db')
+  const LOG_DB = getLogger('db');
+
   srv.on('error', (err, req) => {
     const ctx = requestContext.getStore();
     const uiPage = ctx?.uiPage || deriveUiPage(req);
-    
+
     const status = err.status || err.statusCode || 500;
     const isCritical = status >= 500;
 
     const logPayload = {
       entity: req.target?.name,
-      uiPage: uiPage,
+      uiPage,
       operation: req.event,
       payload: req.data,
       reason: err.message,
       stack: err.stack,
-      userId: req.user?.id,
+      userId: req.user?.id
     };
 
     if (isCritical) {
-      // Используем ваш кастомный метод critical для 500-х ошибок базы и сервера
-      LOG_DB.critical(`[SERVER ERROR 500] ${err.message}`, logPayload);
+      const logCritical = typeof LOG_DB.critical === 'function'
+        ? LOG_DB.critical.bind(LOG_DB)
+        : LOG_DB.error.bind(LOG_DB);
+
+      logCritical(`[SERVER ERROR ${status}] ${err.message}`, logPayload);
     } else {
-      // Обычные клиентские ошибки (400 Bad Request, 403 Forbidden и т.д.)
       LOG_DB.warn(`[CLIENT ERROR ${status}] ${err.message}`, logPayload);
     }
   });
