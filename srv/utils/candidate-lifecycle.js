@@ -114,7 +114,7 @@ async function rejectCandidate(req) {
   );
 
   if (candidate && candidate.position_ID) {
-    const { checkAndRevertPositionStatus } = require('./cds-helpers');
+    const { checkAndRevertPositionStatus } = require('../helpers/cds-helpers');
     await checkAndRevertPositionStatus(candidate.position_ID, tx);
 
     const pos = await tx.run(SELECT.one.from(Positions).where({ ID: candidate.position_ID }));

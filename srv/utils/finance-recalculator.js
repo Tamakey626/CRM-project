@@ -1,7 +1,7 @@
 const cds = require('@sap/cds');
-const { calculateDurationInMonths } = require('./cds-helpers');
 const { getLogger } = require('./logger-service');
 const LOG = getLogger('finance');
+const { calculateDurationInMonths } = require('../helpers/cds-helpers');
 
 /**
  * Cascades date limits logic recalculations from single line item updates up to the whole project structure.

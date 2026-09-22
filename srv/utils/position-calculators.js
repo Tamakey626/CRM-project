@@ -1,11 +1,15 @@
 const cds = require("@sap/cds");
-const { checkIsRMOnly } = require("./cds-helpers");
 const { getLogger } = require('./logger-service');
 const LOG = getLogger('positions-calculators');
+const { checkIsRMOnly } = require("../helpers/cds-helpers");
+const { maskSensitivePositionDataForDM } = require('../helpers/security-masks');
+
 
 /**
- * Dynamically computes transactional financials, resource request lifecycle statuses,
- * and UI access control properties on runtime Positions READ operation hooks.
+ * Computes runtime metrics and UI criticality extensions for position data streams.
+ * Handles sensitive financial field obfuscation if the requesting context is isolated to DM.
+ * @param {Object|Array} data - Raw position entity records from database stream
+ * @param {Object} req - SAP CAP native request context matrix
  */
 async function computePositionsRuntimeExtensions(data, req) {
 
@@ -18,6 +22,8 @@ async function computePositionsRuntimeExtensions(data, req) {
     const posIds = positions.map(p => p.ID).filter(Boolean);
 
     if (posIds.length === 0) return;
+
+    maskSensitivePositionDataForDM(data, req);
 
     // 1. Concurrent highly-optimized relational data fetch
     const allFinance = await SELECT.from(PositionMonthlyFinance).where({ position_ID: { in: posIds } });

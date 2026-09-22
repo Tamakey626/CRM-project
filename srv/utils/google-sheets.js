@@ -1,8 +1,8 @@
 const cds = require("@sap/cds");
 const { parsePnLData } = require('../pnl-parser');
-const { calculateDurationInMonths } = require('./cds-helpers');
 const { getLogger } = require('./logger-service');
 const LOG = getLogger('google-sheets');
+const { calculateDurationInMonths } = require('../helpers/cds-helpers');
 
 // Google Sheets cache for 3 minutes
 const NodeCache = require("node-cache");
@@ -320,7 +320,7 @@ async function importPositionsFromPnL(req) {
     if (!parsedData) return req.error(404, "No data found in the spreadsheet.");
 
     const { parseAllocationsData } = require('../pnl-parser');
-    const { calculateDurationInMonths } = require('./cds-helpers');
+    const { calculateDurationInMonths } = require('../helpers/cds-helpers');
 
     const positionsToImport = parsedData.positions.filter(p => selectedPositions.includes(positionKey(p.position, p.grade)));
 

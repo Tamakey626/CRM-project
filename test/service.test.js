@@ -292,7 +292,7 @@ describe('HRService Integration & RBAC Tests', () => {
    * TEST 7: Unit testing of date mathematical calculations
    */
   describe('Unit tests for calculateDurationInMonths helper', () => {
-    const { calculateDurationInMonths } = require('../srv/utils/cds-helpers');
+    const { calculateDurationInMonths } = require('../srv/helpers/cds-helpers');
 
     test('7.1. Should return 1 month if dates match or period is less than a month', () => {
       expect(calculateDurationInMonths('2026-01-01', '2026-01-01')).toBe(1)
@@ -819,6 +819,31 @@ describe('HRService Integration & RBAC Tests', () => {
       expect([200, 204]).toContain(response.status)
     })
   })
+    /**
+   * TEST 21: Background Cron Jobs - Project Auto-Expiration Rules
+   */
+  describe('Background Cron Jobs Lifecycle Matrix', () => {
+    const expiredProjectId = '11111111-1111-1111-1111-111111111111'
+    test('21.1. Should successfully identify active projects with past end dates and flip them to Finished', async () => {
+      const dbTx = cds.db.tx()
+
+      await dbTx.run(
+        UPDATE('my.hrms.Projects')
+          .set({ status: 'Active', endDate: '2020-01-01' })
+          .where({ ID: expiredProjectId })
+      )
+      await dbTx.commit()
+
+      const { checkAndExpirePastProjects } = require('../srv/utils/project-calculators')
+      const mockLogger = { info: jest.fn(), error: jest.fn() }
+
+      await checkAndExpirePastProjects(mockLogger)
+
+      const checkResponse = await GET(`${BASE_URL}/Projects(ID=${expiredProjectId},IsActiveEntity=true)`, headers.admin)
+      expect(checkResponse.data.status).toBe('Finished')
+    })
+  })
+
 
   // Close connections to DB and services
   afterAll(async () => {

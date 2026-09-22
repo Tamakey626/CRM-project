@@ -7,18 +7,21 @@ const {
   neutralizeFilter,
   checkIsRMOnly,
   checkAndWithdrawCandidateFromOtherProjects,
-  checkIsDMOnly,
   validateSystemAdminAssignment,
   resolveAvailableDepartments,
   resolveUserContext
-} = require('./utils/cds-helpers');
+} = require('./helpers/cds-helpers');
+const { maskSensitiveProjectDataForDM,
+  maskSensitiveCandidateDataForDM
+ } = require('./helpers/security-masks');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
   computeProjectAnalytics,
   autoUpdateProjectStatus,
   processProjectSaveValidation,
   validateProjectDatesAndWebhooks,
-  updateProjectStatusViaAction
+  updateProjectStatusViaAction,
+  checkAndExpirePastProjects
 } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const { proposeNewCandidate, processCandidateHrmProfileLink } = require('./utils/candidate-service');
@@ -117,6 +120,7 @@ const hrServiceHandler = (srv) => {
           stack: err.stack 
         });
       }
+      await checkAndExpirePastProjects(LOG_CRON);
     }, 24 * 60 * 60 * 1000);
   });
 
@@ -242,26 +246,8 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     }
   });
 
+  // === POSITIONS RUNTIME EXTENSIONS & OBFUSCATION ===
   srv.after("READ", ["Positions", "Positions.drafts"], async (data, req) => {
-    const isDM = checkIsDMOnly(req);
-    const positions = Array.isArray(data) ? data : [data];
-    positions.forEach(pos => {
-        pos.isDM = isDM;
-        if (isDM) {
-            pos.plannedCost = null;
-            pos.totalPaid = null;
-            pos.totalWorked = null;
-            pos.totalNetProfit = null;
-
-            if (pos.candidates) {
-                pos.candidates.forEach(c => {
-                    c.isDM = true;
-                    c.cost = null;
-                });
-            }
-        }
-    });
-
     await computePositionsRuntimeExtensions(data, req);
   });
 
@@ -275,9 +261,9 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   // ==========================================
-  // РАСЧЕТЫ ДЛЯ ПРОЕКТОВ (Только чтение, OData-строки)
+  // PROJECT LIFECYCLE METRICS & RUNTIME READ EXTENSIONS
   // ==========================================
-  srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
+srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
     await computeProjectAnalytics(projects, req);
 
@@ -289,38 +275,18 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         });
     }
 
-    const isDM = checkIsDMOnly(req);
-    projects.forEach(p => {
-        p.isDM = isDM;
-        if (isDM) {
-            p.budget = null;
-            p.usedBudget = null;
-            p.totalPaid = null;
-            p.totalWorked = null;
-            p.totalNetProfit = null;
-            p.isSyncEnabled = false;
-            p.isGiveAccessEnabled = false;
-
-            if (p.candidatesList) {
-                p.candidatesList.forEach(c => {
-                    c.isDM = true;
-                    c.cost = null;
-                });
-            }
-        }
-    });
+    maskSensitiveProjectDataForDM(data, req);
   });
 
   srv.after("READ", ["Candidates", "Candidates.drafts"], async (data, req) => {
-    const isDM = checkIsDMOnly(req);
     const isRMOnly = checkIsRMOnly(req);
     const cands = Array.isArray(data) ? data : [data];
 
     for (const c of cands) {
-      c.isRM = isRMOnly; 
-      c.isDM = isDM;
+      c.isRM = isRMOnly;
     }
 
+    maskSensitiveCandidateDataForDM(data, req);
   });
 
   // ==========================================
