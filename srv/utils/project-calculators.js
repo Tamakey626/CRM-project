@@ -1,5 +1,8 @@
 const cds = require('@sap/cds');
 const { calculateDurationInMonths } = require('./cds-helpers');
+const { getLogger } = require('./logger-service');
+
+const LOG = getLogger('projects');
 
 /**
  * Recalculates analytical project financials and budget bounds during runtime READ hook context execution.
@@ -85,48 +88,72 @@ async function autoUpdateProjectStatus(projectId, req) {
     const { Projects, Positions, Candidates } = cds.entities('my.hrms');
     const tx = cds.tx(req);
 
-    const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
-    if (!project) return;
-
-    const allPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
-    const relevantPositions = allPositions.filter(p => p.status !== 'Cancelled');
-
-    const allDrafts = relevantPositions.length > 0 && relevantPositions.every(p => p.status === 'Draft');
-    if (relevantPositions.length === 0 || allDrafts) {
-        if (project.status !== 'Draft') {
-            await tx.run(UPDATE(Projects).set({ status: 'Draft' }).where({ ID: projectId }));
+    try {
+        const project = await tx.run(SELECT.one.from(Projects).where({ ID: projectId }));
+        if (!project) {
+            LOG.warn('Auto status update target project not found', {
+                entity: 'Projects',
+                payload: { projectId }
+            });
+            return;
         }
-        return;
-    }
 
-    const activePositions = relevantPositions.filter(p => p.status !== 'Draft');
-    const posIds = activePositions.map(p => p.ID);
+        const allPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
+        const relevantPositions = allPositions.filter(p => p.status !== 'Cancelled');
 
-    let approvedPosIds = new Set();
-    if (posIds.length > 0) {
-        const approvedCandidates = await tx.run(
-            SELECT.from(Candidates).columns('position_ID').where({ position_ID: { in: posIds }, status: 'Approved' })
-        );
-        approvedPosIds = new Set(approvedCandidates.map(c => c.position_ID));
-    }
+        const allDrafts = relevantPositions.length > 0 && relevantPositions.every(p => p.status === 'Draft');
+        if (relevantPositions.length === 0 || allDrafts) {
+            if (project.status !== 'Draft') {
+                await tx.run(UPDATE(Projects).set({ status: 'Draft' }).where({ ID: projectId }));
+                LOG.info('Project status updated to Draft', {
+                    entity: 'Projects',
+                    payload: { projectId, previousStatus: project.status }
+                });
+            }
+            return;
+        }
 
-    let hasOpen = false;
-    let hasFilled = false;
+        const activePositions = relevantPositions.filter(p => p.status !== 'Draft');
+        const posIds = activePositions.map(p => p.ID);
 
-    for (const pos of activePositions) {
-        let effectiveStatus = pos.status;
-        if (approvedPosIds.has(pos.ID)) effectiveStatus = 'Filled';
+        let approvedPosIds = new Set();
+        if (posIds.length > 0) {
+            const approvedCandidates = await tx.run(
+                SELECT.from(Candidates).columns('position_ID').where({ position_ID: { in: posIds }, status: 'Approved' })
+            );
+            approvedPosIds = new Set(approvedCandidates.map(c => c.position_ID));
+        }
 
-        if (effectiveStatus === 'Open' || effectiveStatus === 'In review') hasOpen = true;
-        else if (effectiveStatus === 'Filled') hasFilled = true;
-    }
+        let hasOpen = false;
+        let hasFilled = false;
 
-    let newStatus = project.status;
-    if (hasOpen) newStatus = 'OpenStaffing';
-    else if (hasFilled) newStatus = project.isStarted ? 'Active' : 'ClosedStaffing';
+        for (const pos of activePositions) {
+            let effectiveStatus = pos.status;
+            if (approvedPosIds.has(pos.ID)) effectiveStatus = 'Filled';
 
-    if (project.status !== newStatus && project.status !== 'Finished') {
-        await tx.run(UPDATE(Projects).set({ status: newStatus }).where({ ID: projectId }));
+            if (effectiveStatus === 'Open' || effectiveStatus === 'In review') hasOpen = true;
+            else if (effectiveStatus === 'Filled') hasFilled = true;
+        }
+
+        let newStatus = project.status;
+        if (hasOpen) newStatus = 'OpenStaffing';
+        else if (hasFilled) newStatus = project.isStarted ? 'Active' : 'ClosedStaffing';
+
+        if (project.status !== newStatus && project.status !== 'Finished') {
+            await tx.run(UPDATE(Projects).set({ status: newStatus }).where({ ID: projectId }));
+            LOG.info('Project status auto-updated', {
+                entity: 'Projects',
+                payload: { projectId, oldStatus: project.status, newStatus }
+            });
+        }
+    } catch (err) {
+        LOG.error('Failed to auto-update project status', {
+            entity: 'Projects',
+            payload: { projectId },
+            reason: err.message,
+            stack: err.stack
+        });
+        throw err;
     }
 }
 
@@ -154,7 +181,10 @@ function rollupProjectDates(positions, reqData) {
         reqData.startDate = new Date(minTimestamp).toISOString().split('T')[0];
         reqData.endDate = new Date(maxTimestamp).toISOString().split('T')[0];
 
-        console.log(`[Date Rollup] Computed boundaries: ${reqData.startDate} -> ${reqData.endDate}`);
+        LOG.debug('Project date boundaries rolled up from positions', {
+            entity: 'Projects',
+            payload: { projectId: reqData.ID, startDate: reqData.startDate, endDate: reqData.endDate }
+        });
     }
 }
 
@@ -174,6 +204,10 @@ async function processProjectSaveValidation(req) {
             project_ID: projectId,
         });
         if (positions && dbPositions.length > positions.length) {
+            LOG.warn('Position deletion blocked for Resource Manager', {
+                entity: 'Projects',
+                payload: { projectId, userId: req.user.id, dbPositionsCount: dbPositions.length, reqPositionsCount: positions.length }
+            });
             return req.error(
                 403,
                 "You do not have permission to delete positions from the project. Contact the Project Manager."
@@ -201,6 +235,10 @@ async function processProjectSaveValidation(req) {
 
     for (const candidate of activeCandidates) {
         if (!candidate.cost || candidate.cost <= 0) {
+            LOG.warn('Project save validation failed: missing or invalid candidate cost', {
+                entity: 'Candidates',
+                payload: { projectId, candidateId: candidate.ID, employeeId: candidate.employee_ID }
+            });
             return req.error(
                 400,
                 "Please specify the Cost for the selected candidate."
@@ -208,31 +246,40 @@ async function processProjectSaveValidation(req) {
         }
     }
 }
+
 /**
  * Validates project start/end dates and Google Chat Webhook URL patterns,
  * then injects runtime calculated monthly duration rollup context.
  */
 async function validateProjectDatesAndWebhooks(req) {
-  const { startDate, endDate, googleChatWebhook } = req.data;
+    const { startDate, endDate, googleChatWebhook, ID: projectId } = req.data;
 
-  if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
-    return req.error(
-      400,
-      "Project start date cannot be later than its end date."
-    );
-  }
+    if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+        LOG.warn('Project date validation failed: start date later than end date', {
+            entity: 'Projects',
+            payload: { projectId, startDate, endDate }
+        });
+        return req.error(
+            400,
+            "Project start date cannot be later than its end date."
+        );
+    }
 
-  if (googleChatWebhook && !googleChatWebhook.startsWith('https://chat.googleapis.com/v1/spaces/')) {
-    return req.error(
-      400,
-      "Please provide a valid Google Chat Webhook URL (must start with https://chat.googleapis.com/v1/spaces/...).",
-      "googleChatWebhook"
-    );
-  }
+    if (googleChatWebhook && !googleChatWebhook.startsWith('https://chat.googleapis.com/v1/spaces/')) {
+        LOG.warn('Project validation failed: invalid Google Chat webhook format', {
+            entity: 'Projects',
+            payload: { projectId, webhook: googleChatWebhook }
+        });
+        return req.error(
+            400,
+            "Please provide a valid Google Chat Webhook URL (must start with https://chat.googleapis.com/v1/spaces/...).",
+            "googleChatWebhook"
+        );
+    }
 
-  if (startDate && endDate) {
-    req.data.duration = calculateDurationInMonths(startDate, endDate);
-  }
+    if (startDate && endDate) {
+        req.data.duration = calculateDurationInMonths(startDate, endDate);
+    }
 }
 
 /**
@@ -242,15 +289,32 @@ async function validateProjectDatesAndWebhooks(req) {
  * @param {String} successMessage - Custom user feedback notification text
  */
 async function updateProjectStatusViaAction(req, status, successMessage) {
-  const updateData = { status };
-  if (status === 'Active') {
-    updateData.isStarted = true;
-  }
+    const projectId = req.data?.ID || (req.params && req.params[0]?.ID);
 
-  await UPDATE(req.subject).with(updateData);
-  req.info(successMessage);
+    try {
+        const updateData = { status };
+        if (status === 'Active') {
+            updateData.isStarted = true;
+        }
+
+        await UPDATE(req.subject).with(updateData);
+
+        LOG.info(`Project status updated via action to ${status}`, {
+            entity: 'Projects',
+            payload: { projectId, targetStatus: status, userId: req.user?.id }
+        });
+
+        req.info(successMessage);
+    } catch (err) {
+        LOG.error('Failed to update project status via action', {
+            entity: 'Projects',
+            payload: { projectId, targetStatus: status },
+            reason: err.message,
+            stack: err.stack
+        });
+        throw err;
+    }
 }
-
 
 module.exports = {
     computeProjectAnalytics,

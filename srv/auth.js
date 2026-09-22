@@ -1,9 +1,10 @@
 const cds = require('@sap/cds');
 const jwt = require("jsonwebtoken");
 const jwksClient = require("jwks-rsa");
-const { getLogger } = require('./utils/logger-service');
-const LOG = getLogger('auth')
 const NodeCache = require("node-cache");
+const { getLogger } = require('./utils/logger-service');
+
+const LOG = getLogger('auth');
 
 // === 1. ИНИЦИАЛИЗАЦИЯ КЭША ===
 const authCache = new NodeCache({ stdTTL: 300 }); // Кэш живет 5 минут (300 секунд)
@@ -15,7 +16,14 @@ const client = jwksClient({
 
 function getKey(header, callback) {
     client.getSigningKey(header.kid, function (err, key) {
-        if (err) return callback(err, null);
+        if (err) {
+            LOG.error('Failed to retrieve signing key from Keycloak JWKS', {
+                reason: err.message,
+                stack: err.stack,
+                payload: { kid: header?.kid }
+            });
+            return callback(err, null);
+        }
         const signingKey = key.publicKey || key.rsaPublicKey;
         callback(null, signingKey);
     });
@@ -50,9 +58,16 @@ const ROLE_MAPPING = {
 function verifyKeycloakToken(token) {
     return new Promise((resolve, reject) => {
         jwt.verify(token, getKey, {}, (err, decoded) => {
-            if (err) return reject(err);
+            if (err) {
+                LOG.warn('Direct Keycloak token verification failed', { reason: err.message });
+                return reject(err);
+            }
             const userEmail = decoded.email || decoded.preferred_username;
-            if (!userEmail) return reject(new Error('Token has no email/preferred_username claim'));
+            if (!userEmail) {
+                const noEmailErr = new Error('Token has no email/preferred_username claim');
+                LOG.warn('Keycloak token missing identity claims', { reason: noEmailErr.message });
+                return reject(noEmailErr);
+            }
             resolve(userEmail);
         });
     });
@@ -60,11 +75,11 @@ function verifyKeycloakToken(token) {
 
 module.exports = (req, res, next) => {
     const authHeader = req.headers.authorization;
-  
+
     // === 1. БЕЗ ТОКЕНА ===
     if (!authHeader) {
         LOG.warn('Request without Authorization header — granting local-dev Admin access', {
-          payload: { path: req.path }
+            payload: { path: req.path, method: req.method }
         });
         req.user = new cds.User({ id: 'local-dev', roles: ['Admin', 'ProjectManager', 'ResourceManager'] });
         return next();
@@ -95,9 +110,16 @@ module.exports = (req, res, next) => {
             }
 
             req.user = new cds.User({ id: decoded.email, roles: roles });
+            LOG.info('Technical user authenticated successfully', {
+                userId: decoded.email,
+                payload: { roles, authType: 'TechBearer' }
+            });
             return next();
         } catch (e) {
-            LOG.warn('Invalid technical token rejected', { reason: e.message });
+            LOG.warn('Invalid technical token rejected', {
+                reason: e.message,
+                payload: { path: req.path }
+            });
             return res.status(401).send("Invalid Tech Token");
         }
     }
@@ -123,6 +145,10 @@ module.exports = (req, res, next) => {
             const cachedUser = authCache.get(quickEmail);
             if (cachedUser) {
                 req.user = new cds.User({ id: cachedUser.id, roles: cachedUser.roles });
+                LOG.debug('User authenticated via memory cache', {
+                    userId: cachedUser.id,
+                    payload: { roles: cachedUser.roles }
+                });
                 return next();
             }
         }
@@ -130,7 +156,10 @@ module.exports = (req, res, next) => {
         // 3.2. ЕСЛИ В КЭШЕ НЕТ — ВЕРИФИЦИРУЕМ ТОКЕН И ИДЕМ В БАЗУ
         jwt.verify(token, getKey, {}, async (err, decoded) => {
             if (err) {
-                LOG.warn('Keycloak token verification failed', { reason: err.message });
+                LOG.warn('Keycloak token verification failed', {
+                    reason: err.message,
+                    payload: { path: req.path }
+                });
                 return res.status(401).send("Invalid Token");
             }
 
@@ -195,10 +224,10 @@ module.exports = (req, res, next) => {
                 }
             } catch (dbErr) {
                 LOG.error('Fallback DB role check failed', {
-                  entity: 'Employees',
-                  payload: { userEmail },
-                  reason: dbErr.message,
-                  stack: dbErr.stack
+                    entity: 'Employees',
+                    payload: { userEmail },
+                    reason: dbErr.message,
+                    stack: dbErr.stack
                 });
             }
 
@@ -209,7 +238,10 @@ module.exports = (req, res, next) => {
                     envHackUsers = JSON.parse(process.env.HACK_USERS);
                 }
             } catch (e) {
-                LOG.error('Failed to parse HACK_USERS env variable', { reason: e.message });
+                LOG.error('Failed to parse HACK_USERS env variable', {
+                    reason: e.message,
+                    stack: e.stack
+                });
             }
 
             if (envHackUsers[userEmail]) {
@@ -226,8 +258,11 @@ module.exports = (req, res, next) => {
                 id: userEmail,
                 roles: finalRoles
             });
-          
-            LOG.info('User authenticated', { userId: userEmail, payload: { roles: finalRoles } });
+
+            LOG.info('User authenticated successfully', {
+                userId: userEmail,
+                payload: { roles: finalRoles }
+            });
             next();
         });
     }

@@ -1,4 +1,6 @@
 const cds = require("@sap/cds");
+const { getLogger } = require('./logger-service');
+const LOG = getLogger('access');
 
 /**
  * Bulk-grants access to multiple positions (for RM) or to the whole project (for DM).
@@ -26,6 +28,12 @@ async function grantBulkPositionAccess(req) {
                 role: 'DM'
             })
         );
+
+        LOG.info('Access granted', {
+            entity: 'PositionAccesses',
+            userId: req.user?.id,
+            payload: { projectId, employeeId: employee_ID, role: targetRole }
+        });
 
         if (existingDM) {
             return req.info("This employee is already a Delivery Manager for this project.");
@@ -119,6 +127,11 @@ async function revokePositionAccess(req) {
     const { PositionAccesses } = cds.entities('my.hrms');
 
     await cds.tx(req).run(DELETE.from(PositionAccesses).where({ ID: access_ID }));
+    LOG.info('Access revoked', {
+        entity: 'PositionAccesses',
+        userId: req.user?.id,
+        payload: { accessId: access_ID }
+    });
     req.info("Access revoked successfully.");
 }
 

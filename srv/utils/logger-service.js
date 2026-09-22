@@ -76,6 +76,7 @@ function getLogger(facility) {
     info: write('info'),
     warn: write('warn'),
     error: write('error'),
+    critical: write('critical'),
     debug: write('debug'),
   };
 }
