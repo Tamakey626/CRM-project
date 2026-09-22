@@ -12,6 +12,7 @@ const {
   resolveAvailableDepartments,
   resolveUserContext
 } = require('./helpers/cds-helpers');
+const { maskSensitiveProjectDataForDM } = require('./helpers/security-masks');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
   computeProjectAnalytics,
@@ -214,9 +215,9 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   });
 
   // ==========================================
-  // РАСЧЕТЫ ДЛЯ ПРОЕКТОВ (Только чтение, OData-строки)
+  // PROJECT LIFECYCLE METRICS & RUNTIME READ EXTENSIONS
   // ==========================================
-  srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
+srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
     await computeProjectAnalytics(projects, req);
 
@@ -228,26 +229,8 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
         });
     }
 
-    const isDM = checkIsDMOnly(req);
-    projects.forEach(p => {
-        p.isDM = isDM;
-        if (isDM) {
-            p.budget = null;
-            p.usedBudget = null;
-            p.totalPaid = null;
-            p.totalWorked = null;
-            p.totalNetProfit = null;
-            p.isSyncEnabled = false;
-            p.isGiveAccessEnabled = false;
-
-            if (p.candidatesList) {
-                p.candidatesList.forEach(c => {
-                    c.isDM = true;
-                    c.cost = null;
-                });
-            }
-        }
-    });
+    // Isolate sensitive data visibility layers via dedicated masking utility
+    maskSensitiveProjectDataForDM(data, req);
   });
 
   srv.after("READ", ["Candidates", "Candidates.drafts"], async (data, req) => {

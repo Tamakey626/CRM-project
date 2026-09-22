@@ -1,4 +1,3 @@
-
 const { checkIsDMOnly } = require('./cds-helpers');
 
 /**
@@ -28,6 +27,38 @@ function maskSensitivePositionDataForDM(data, req) {
   });
 }
 
+/**
+ * Obfuscates corporate project budgets, financial rollups, and nested candidate rates for the DM context.
+ * Inactivates operational control action flags according to organizational boundaries.
+ * @param {Object|Array} data - Project entity records from database stream
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+function maskSensitiveProjectDataForDM(data, req) {
+  const isDM = checkIsDMOnly(req);
+  const projects = Array.isArray(data) ? data : [data];
+
+  projects.forEach(p => {
+    p.isDM = isDM;
+    if (isDM) {
+      p.budget = null;
+      p.usedBudget = null;
+      p.totalPaid = null;
+      p.totalWorked = null;
+      p.totalNetProfit = null;
+      p.isSyncEnabled = false;
+      p.isGiveAccessEnabled = false;
+
+      if (p.candidatesList) {
+        p.candidatesList.forEach(c => {
+          c.isDM = true;
+          c.cost = null;
+        });
+      }
+    }
+  });
+}
+
 module.exports = {
-  maskSensitivePositionDataForDM
+  maskSensitivePositionDataForDM,
+  maskSensitiveProjectDataForDM
 };
