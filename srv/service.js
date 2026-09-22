@@ -41,20 +41,34 @@ const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
     srv.entities;
 
-  // ловит ошибки ЛЮБОГО CRUD во всех entity этого сервиса автоматически
-  const LOG_DB = getLogger('db')
+  const LOG_DB = getLogger('db');
+
   srv.on('error', (err, req) => {
-    const ctx = requestContext.getStore()
-    const uiPage = ctx?.uiPage || deriveUiPage(req)
-    LOG_DB.error(err.message, {
+    const ctx = requestContext.getStore();
+    const uiPage = ctx?.uiPage || deriveUiPage(req);
+
+    const status = err.status || err.statusCode || 500;
+    const isCritical = status >= 500;
+
+    const logPayload = {
       entity: req.target?.name,
-      uiPage: uiPage,
+      uiPage,
       operation: req.event,
       payload: req.data,
       reason: err.message,
       stack: err.stack,
-      userId: req.user?.id,
-    });
+      userId: req.user?.id
+    };
+
+    if (isCritical) {
+      const logCritical = typeof LOG_DB.critical === 'function'
+        ? LOG_DB.critical.bind(LOG_DB)
+        : LOG_DB.error.bind(LOG_DB);
+
+      logCritical(`[SERVER ERROR ${status}] ${err.message}`, logPayload);
+    } else {
+      LOG_DB.warn(`[CLIENT ERROR ${status}] ${err.message}`, logPayload);
+    }
   });
 
   // Запуск фоновой синхронизации со справочниками HRM и других фоновых задач
@@ -75,6 +89,37 @@ const hrServiceHandler = (srv) => {
     }
 
     setInterval(async () => {
+      try {
+        console.log('--- Checking for expired projects ---');
+        const tx = cds.tx();
+        const today = new Date().toISOString().split('T')[0];
+        
+        const expiredProjects = await tx.run(
+          SELECT.from('my.hrms.Projects')
+            .where({ status: 'Active', endDate: { '<': today } })
+        );
+
+        if (expiredProjects.length > 0) {
+          const ids = expiredProjects.map(p => p.ID);
+          await tx.run(
+            UPDATE('my.hrms.Projects')
+              .set({ status: 'Finished' })
+              .where({ ID: { 'in': ids } })
+          );
+
+          LOG_CRON.info(`Auto-finished ${expiredProjects.length} expired projects`, {
+            payload: { projectIds: ids }
+          });
+
+          if (global.io) global.io.emit('data_updated');
+          await tx.commit();
+        }
+      } catch (err) {
+        LOG_CRON.critical('Auto-finish cron job failed', { 
+          reason: err.message, 
+          stack: err.stack 
+        });
+      }
       await checkAndExpirePastProjects(LOG_CRON);
     }, 24 * 60 * 60 * 1000);
   });

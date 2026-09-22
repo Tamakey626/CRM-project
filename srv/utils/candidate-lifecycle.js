@@ -1,4 +1,6 @@
 const cds = require("@sap/cds");
+const { getLogger } = require('./logger-service');
+const LOG = getLogger('candidate-flow');
 
 /**
  * Decoupled Action: Processes original candidate approval sequence, updates
@@ -59,7 +61,10 @@ async function approveCandidate(req) {
         proj,
         rmGoogleId,
         pmGoogleId
-      ).catch(console.error);
+      ).catch(err => LOG.error('Failed to send candidate approved notification', {
+          payload: { candidateId, positionId: candidate.position_ID },
+          reason: err.message
+      }));
     }
 
 
@@ -68,6 +73,11 @@ async function approveCandidate(req) {
         .where({ ID: projectId }));
 
     req.info("Candidate approved successfully.");
+        LOG.info('Candidate approved', {
+        entity: 'Candidates',
+        payload: { candidateId, positionId: candidate.position_ID, projectId }
+    });
+
     if (global.io) {
       global.io.emit('data_updated');
     }
@@ -121,7 +131,10 @@ async function rejectCandidate(req) {
         pos,
         proj,
         rmEmp ? rmEmp.googleId : null
-      ).catch(console.error);
+      ).catch(err => LOG.error('Failed to send candidate rejected notification', {
+        payload: { candidateId, positionId: candidate.position_ID },
+        reason: err.message
+      }));
     }
   }
 
@@ -137,6 +150,10 @@ async function rejectCandidate(req) {
   }
 
   req.info("Candidate rejected. Reason saved.");
+  LOG.info('Candidate rejected', {
+    entity: 'Candidates',
+    payload: { candidateId, positionId: candidate.position_ID, projectId, reason }
+  });
 }
 
 module.exports = {

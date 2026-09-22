@@ -32,11 +32,7 @@ async function proposeNewCandidate(req) {
 
   if (!dbPos) return req.error(404, "Target position not found");
 
-  console.debug("[CandidateFlow] target position", {
-    posId,
-    isDraft,
-    position: dbPos
-  });
+  LOG_CANDIDATE.debug("Target position resolved", { payload: { posId, isDraft, positionId: dbPos?.ID } });
 
   if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
     const currentUserId = (req.user.id || '').toLowerCase();

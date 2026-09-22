@@ -7,7 +7,23 @@ const jwt = require('jsonwebtoken')
 
 const { getLogger } = require('./srv/utils/logger-service')
 const LOG_AUTH = getLogger('auth')
+const LOG_SYS = getLogger('system');
 const { requestContext } = require('./srv/utils/get-request-context');
+
+// Глобальные перехватчики фатальных ошибок
+process.on('unhandledRejection', (reason) => {
+    LOG_SYS.critical('Unhandled Promise Rejection', {
+        reason: reason?.message || reason,
+        stack: reason?.stack,
+    });
+});
+
+process.on('uncaughtException', (err) => {
+    LOG_SYS.critical('Uncaught Exception', {
+        reason: err.message,
+        stack: err.stack,
+    });
+});
 
 // Extend the $fiori-preview for Projects to support 3-level navigation:
 // Projects -> Positions -> Candidates
