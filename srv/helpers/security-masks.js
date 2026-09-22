@@ -58,7 +58,22 @@ function maskSensitiveProjectDataForDM(data, req) {
   });
 }
 
+/**
+ * Injects context visibility flags into candidate entity read streams for Delivery Managers.
+ * @param {Object|Array} data - Candidate entity records from database stream
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+function maskSensitiveCandidateDataForDM(data, req) {
+  const isDM = checkIsDMOnly(req);
+  const cands = Array.isArray(data) ? data : [data];
+
+  for (const c of cands) {
+    c.isDM = isDM;
+  }
+}
+
 module.exports = {
   maskSensitivePositionDataForDM,
-  maskSensitiveProjectDataForDM
+  maskSensitiveProjectDataForDM,
+  maskSensitiveCandidateDataForDM
 };

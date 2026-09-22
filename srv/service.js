@@ -7,12 +7,13 @@ const {
   neutralizeFilter,
   checkIsRMOnly,
   checkAndWithdrawCandidateFromOtherProjects,
-  checkIsDMOnly,
   validateSystemAdminAssignment,
   resolveAvailableDepartments,
   resolveUserContext
 } = require('./helpers/cds-helpers');
-const { maskSensitiveProjectDataForDM } = require('./helpers/security-masks');
+const { maskSensitiveProjectDataForDM,
+  maskSensitiveCandidateDataForDM
+ } = require('./helpers/security-masks');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
   computeProjectAnalytics,
@@ -229,20 +230,18 @@ srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
         });
     }
 
-    // Isolate sensitive data visibility layers via dedicated masking utility
     maskSensitiveProjectDataForDM(data, req);
   });
 
   srv.after("READ", ["Candidates", "Candidates.drafts"], async (data, req) => {
-    const isDM = checkIsDMOnly(req);
     const isRMOnly = checkIsRMOnly(req);
     const cands = Array.isArray(data) ? data : [data];
 
     for (const c of cands) {
-      c.isRM = isRMOnly; 
-      c.isDM = isDM;
+      c.isRM = isRMOnly;
     }
 
+    maskSensitiveCandidateDataForDM(data, req);
   });
 
   // ==========================================
