@@ -61,6 +61,7 @@ service HRService {
         *,
         virtual null as isDM : Boolean,
         virtual null as positionStatus : String(50),
+        virtual null as isGiveAccessEnabled : Boolean,
         case
             when status = 'Draft' then 0
             when status = 'OpenStaffing' then 2
