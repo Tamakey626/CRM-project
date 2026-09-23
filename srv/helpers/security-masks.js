@@ -1,5 +1,5 @@
 const cds = require("@sap/cds");
-const { checkIsDMOnly } = require('./cds-helpers');
+const { checkIsDMOnly, checkIsRMOnly, neutralizeFilter } = require('./cds-helpers');
 
 /**
  * Technical internal helper to ensure data payloads are parsed as iterable matrix streams.
@@ -91,8 +91,6 @@ function maskSensitiveCandidateDataForDM(data, req) {
  * @param {Object} req - SAP CAP native request context matrix
  */
 function applyPositionReadScopeFilter(req) {
-  const { neutralizeFilter } = require('./cds-helpers');
-
   if (_isRestrictedRM(req)) {
     req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}'] or departmentConfig.rmEmail = '${req.user.id}' or exists departmentConfig.stakeholders[email = '${req.user.id}']) and positionStatus != 'Draft'`);
   }
@@ -149,11 +147,42 @@ async function validateProjectUpdatePermission(req) {
   }
 }
 
+/**
+ * Injects context accessibility flags into project records for Resource Managers.
+ * @param {Object|Array} data - Project entity records from database stream
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+function maskProjectControlFlagsForRM(data, req) {
+  const isRMOnly = checkIsRMOnly(req);
+
+  if (isRMOnly) {
+    _ensureArray(data).forEach(p => {
+      p.isStartProjectEnabled = false;
+      p.isFinishProjectEnabled = false;
+    });
+  }
+}
+
+/**
+ * Injects context visibility flags into candidate records for Resource Managers.
+ * @param {Object|Array} data - Candidate entity records from database stream
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+function maskCandidateDataForRM(data, req) {
+  const isRMOnly = checkIsRMOnly(req);
+
+  _ensureArray(data).forEach(c => {
+    c.isRM = isRMOnly;
+  });
+}
+
 module.exports = {
   maskSensitivePositionDataForDM,
   maskSensitiveProjectDataForDM,
   maskSensitiveCandidateDataForDM,
   applyPositionReadScopeFilter,
   validatePositionDeletePermission,
-  validateProjectUpdatePermission
+  validateProjectUpdatePermission,
+  maskProjectControlFlagsForRM,
+  maskCandidateDataForRM
 };

@@ -15,7 +15,8 @@ const { maskSensitiveProjectDataForDM,
   maskSensitiveCandidateDataForDM,
   applyPositionReadScopeFilter,
   validatePositionDeletePermission,
-  validateProjectUpdatePermission
+  validateProjectUpdatePermission,
+  maskProjectControlFlagsForRM
  } = require('./helpers/security-masks');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
@@ -223,18 +224,14 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   // ==========================================
   // PROJECT LIFECYCLE METRICS & RUNTIME READ EXTENSIONS
   // ==========================================
-srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
+  srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
     await computeProjectAnalytics(projects, req);
 
-    const isRMOnly = checkIsRMOnly(req);
-    if (isRMOnly) {
-        projects.forEach(p => {
-            p.isStartProjectEnabled = false;
-            p.isFinishProjectEnabled = false;
-        });
-    }
+    // Isolate action control flags for Resource Manager context
+    maskProjectControlFlagsForRM(data, req);
 
+    // Isolate sensitive data visibility layers via dedicated masking utility
     maskSensitiveProjectDataForDM(data, req);
   });
 
