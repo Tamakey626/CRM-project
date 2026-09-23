@@ -72,8 +72,26 @@ function maskSensitiveCandidateDataForDM(data, req) {
   }
 }
 
+/**
+ * Applies dynamic CQN scope filtering on Position read streams for Resource Managers.
+ * Neutralizes default status filters according to structural domain constraints.
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+function applyPositionReadScopeFilter(req) {
+  const { neutralizeFilter } = require('./cds-helpers');
+
+  if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+    req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}'] or departmentConfig.rmEmail = '${req.user.id}' or exists departmentConfig.stakeholders[email = '${req.user.id}']) and positionStatus != 'Draft'`);
+  }
+
+  if (req.query && req.query.SELECT && req.query.SELECT.where) {
+    neutralizeFilter(req.query.SELECT.where, 'status');
+  }
+}
+
 module.exports = {
   maskSensitivePositionDataForDM,
   maskSensitiveProjectDataForDM,
-  maskSensitiveCandidateDataForDM
+  maskSensitiveCandidateDataForDM,
+  applyPositionReadScopeFilter
 };

@@ -12,7 +12,8 @@ const {
   resolveUserContext
 } = require('./helpers/cds-helpers');
 const { maskSensitiveProjectDataForDM,
-  maskSensitiveCandidateDataForDM
+  maskSensitiveCandidateDataForDM,
+  applyPositionReadScopeFilter
  } = require('./helpers/security-masks');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
@@ -82,14 +83,10 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   // ПРОВЕРКИ ПРАВ (FIELD-LEVEL SECURITY)
   // ==========================================
-    // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
-srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
-    if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}'] or departmentConfig.rmEmail = '${req.user.id}' or exists departmentConfig.stakeholders[email = '${req.user.id}']) and positionStatus != 'Draft'`);
-    }
-    if (req.query && req.query.SELECT && req.query.SELECT.where) {
-      neutralizeFilter(req.query.SELECT.where, 'status');
-    }
+
+  // --- FIELD-LEVEL SECURITY: POSITIONS READ SCOPING ---
+  srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
+    applyPositionReadScopeFilter(req);
   });
 
   srv.before("DELETE", ["Positions", "Positions.drafts"], (req) => {
