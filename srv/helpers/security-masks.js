@@ -89,9 +89,27 @@ function applyPositionReadScopeFilter(req) {
   }
 }
 
+/**
+ * Enforces strict deletion blocks on Position entities for unauthorized Resource Managers.
+ * Logs security alerts to the telemetry subsystem.
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+function validatePositionDeletePermission(req) {
+  if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+    const { getLogger } = require('../utils/logger-service');
+    getLogger('auth').warn('Delete blocked: insufficient permissions', {
+      userId: req.user.id,
+      entity: 'Positions',
+      payload: { attemptedId: req.data?.ID }
+    });
+    return req.error(403, "Forbidden.");
+  }
+}
+
 module.exports = {
   maskSensitivePositionDataForDM,
   maskSensitiveProjectDataForDM,
   maskSensitiveCandidateDataForDM,
-  applyPositionReadScopeFilter
+  applyPositionReadScopeFilter,
+  validatePositionDeletePermission
 };

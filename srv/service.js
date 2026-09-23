@@ -13,7 +13,8 @@ const {
 } = require('./helpers/cds-helpers');
 const { maskSensitiveProjectDataForDM,
   maskSensitiveCandidateDataForDM,
-  applyPositionReadScopeFilter
+  applyPositionReadScopeFilter,
+  validatePositionDeletePermission
  } = require('./helpers/security-masks');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
@@ -134,15 +135,9 @@ const hrServiceHandler = (srv) => {
     applyPositionReadScopeFilter(req);
   });
 
+  // === FIELD-LEVEL SECURITY: POSITIONS DELETE CONTROL ===
   srv.before("DELETE", ["Positions", "Positions.drafts"], (req) => {
-      if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-        getLogger('auth').warn('Delete blocked: insufficient permissions', {
-          userId: req.user.id,
-          entity: 'Positions',
-          payload: { attemptedId: req.data?.ID }
-        });
-        return req.error(403, "Forbidden.");
-      }
+    validatePositionDeletePermission(req);
   });
 
   // 2. Мгновенная блокировка удаления в UI (Draft режим)
