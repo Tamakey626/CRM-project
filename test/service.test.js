@@ -862,6 +862,29 @@ describe('HRService Integration & RBAC Tests', () => {
     })
   })
 
+  /**
+   * TEST 23: Bound Actions - Quick Candidate Inline Editing (quickEditCandidate)
+   */
+  describe('Custom Business Actions: quickEditCandidate Logic', () => {
+    const targetCandidateId = 'c1000000-0000-0000-0000-000000000001'
+    const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.quickEditCandidate`
+
+    test('23.1. Should successfully update candidate financials and dates via inline action parameters', async () => {
+      const payload = {
+        cost: 3400.50,
+        startDate: '2026-06-01',
+        endDate: '2026-12-31'
+      }
+
+      const response = await POST(actionUrl, payload, headers.admin)
+      expect(response.status).toBe(200)
+
+      const result = response.data.value || response.data
+      expect(parseFloat(result.cost)).toBe(3400.50)
+      expect(result.startDate).toBe('2026-06-01')
+    })
+  })
+
   // Close connections to DB and services
   afterAll(async () => {
     await cds.disconnect();
