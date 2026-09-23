@@ -34,7 +34,7 @@
     "jest": "^30.4.2"
   },
   "scripts": {
-    "start": "cds deploy --profile production && cds-serve --profile production",
+    "start": "cds deploy --profile production --auto-undeploy && cds-serve --profile production",
     "build:ui": "cd app/projectmanager && npx @ui5/cli build --dest dist && cd ../resourceradar && npm init -y && npx @ui5/cli build --dest dist && cd ../accessmanager && npm init -y && npx @ui5/cli build --dest dist && cd ../adminmanager && npx @ui5/cli build --dest dist",
     "lint": "eslint . --max-warnings=0",
     "test": "jest",
