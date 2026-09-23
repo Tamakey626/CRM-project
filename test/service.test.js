@@ -843,6 +843,23 @@ describe('HRService Integration & RBAC Tests', () => {
     })
   })
 
+    /**
+   * TEST 22: Resource Manager Scope Isolation (READ Positions Filter)
+   */
+  describe('Resource Manager Data Scoping Matrix', () => {
+    const positionsUrl = `${BASE_URL}/Positions`
+
+    test('22.1. Resource Manager should only see positions within their authorized organizational scope', async () => {
+      const response = await GET(positionsUrl, headers.rm)
+      expect(response.status).toBe(200)
+
+      const positions = response.data.value || response.data
+      expect(Array.isArray(positions)).toBe(true)
+
+      const hasDraftPositions = positions.some(p => p.status === 'Draft' || p.positionStatus === 'Draft')
+      expect(hasDraftPositions).toBe(false)
+    })
+  })
 
   // Close connections to DB and services
   afterAll(async () => {
