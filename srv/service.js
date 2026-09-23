@@ -128,25 +128,26 @@ const hrServiceHandler = (srv) => {
     }, 24 * 60 * 60 * 1000);
   });
 
-// ==========================================
-// ПРОВЕРКИ ПРАВ (FIELD-LEVEL SECURITY)
-// ==========================================
+  // ==========================================
+  // RIGHTS CHECKS (FIELD-LEVEL SECURITY)
+  // ==========================================
 
-// --- FIELD-LEVEL SECURITY: POSITIONS READ SCOPING ---
-srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
-  applyPositionReadScopeFilter(req);
-});
-
-// === FIELD-LEVEL SECURITY: POSITIONS DELETE CONTROL ===
-srv.before("DELETE", ["Positions", "Positions.drafts"], (req) => {
-  validatePositionDeletePermission(req);
-});
-
-srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
-    if (req.query && req.query.SELECT && req.query.SELECT.where) {
-      neutralizeFilter(req.query.SELECT.where, 'positionStatus');
-    }
+  // === FIELD-LEVEL SECURITY: POSITIONS READ SCOPING ===
+  srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
+    applyPositionReadScopeFilter(req);
   });
+
+  // === FIELD-LEVEL SECURITY: POSITIONS DELETE CONTROL ===
+  srv.before("DELETE", ["Positions", "Positions.drafts"], (req) => {
+    validatePositionDeletePermission(req);
+  });
+
+  // === FIELD-LEVEL SECURITY: PROJECTS READ SCOPING ===
+  srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
+      if (req.query && req.query.SELECT && req.query.SELECT.where) {
+        neutralizeFilter(req.query.SELECT.where, 'positionStatus');
+      }
+    });
 
   // === FIELD-LEVEL SECURITY: PROJECTS UPDATE CONTROL ===
   srv.before("UPDATE", "Projects", async (req) => {
@@ -252,7 +253,6 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   srv.before("SAVE", "SystemAdmins", async (req) => {
     await validateSystemAdminAssignment(req);
   });
-
 
   // ==========================================
   // ЭКШЕНЫ (ACTIONS)
