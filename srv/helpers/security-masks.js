@@ -1,4 +1,31 @@
+const cds = require("@sap/cds");
 const { checkIsDMOnly } = require('./cds-helpers');
+
+/**
+ * Technical internal helper to ensure data payloads are parsed as iterable matrix streams.
+ * @param {Object|Array} data - Raw incoming context database stream payload
+ * @returns {Array} Clean unified array schema
+ */
+const _ensureArray = (data) => Array.isArray(data) ? data : [data];
+
+/**
+ * Technical internal helper to validate an isolated Resource Manager role bounds.
+ * @param {Object} req - SAP CAP native request context matrix
+ * @returns {Boolean} Pure restriction state criteria
+ */
+const _isRestrictedRM = (req) => req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin");
+
+/**
+ * Technical internal helper to obfuscate candidate financial attributes for DM context.
+ * @param {Array} candidates - Nested array list of candidate records
+ */
+const _maskCandidates = (candidates) => {
+  if (!candidates) return;
+  _ensureArray(candidates).forEach(c => {
+    c.isDM = true;
+    c.cost = null;
+  });
+};
 
 /**
  * Obfuscates sensitive financial fields and candidate costs if the user context is a Delivery Manager.
@@ -7,9 +34,8 @@ const { checkIsDMOnly } = require('./cds-helpers');
  */
 function maskSensitivePositionDataForDM(data, req) {
   const isDM = checkIsDMOnly(req);
-  const positions = Array.isArray(data) ? data : [data];
 
-  positions.forEach(pos => {
+  _ensureArray(data).forEach(pos => {
     pos.isDM = isDM;
     if (isDM) {
       pos.plannedCost = null;
@@ -17,12 +43,7 @@ function maskSensitivePositionDataForDM(data, req) {
       pos.totalWorked = null;
       pos.totalNetProfit = null;
 
-      if (pos.candidates) {
-        pos.candidates.forEach(c => {
-          c.isDM = true;
-          c.cost = null;
-        });
-      }
+      _maskCandidates(pos.candidates);
     }
   });
 }
@@ -35,9 +56,8 @@ function maskSensitivePositionDataForDM(data, req) {
  */
 function maskSensitiveProjectDataForDM(data, req) {
   const isDM = checkIsDMOnly(req);
-  const projects = Array.isArray(data) ? data : [data];
 
-  projects.forEach(p => {
+  _ensureArray(data).forEach(p => {
     p.isDM = isDM;
     if (isDM) {
       p.budget = null;
@@ -48,12 +68,7 @@ function maskSensitiveProjectDataForDM(data, req) {
       p.isSyncEnabled = false;
       p.isGiveAccessEnabled = false;
 
-      if (p.candidatesList) {
-        p.candidatesList.forEach(c => {
-          c.isDM = true;
-          c.cost = null;
-        });
-      }
+      _maskCandidates(p.candidatesList);
     }
   });
 }
@@ -65,11 +80,9 @@ function maskSensitiveProjectDataForDM(data, req) {
  */
 function maskSensitiveCandidateDataForDM(data, req) {
   const isDM = checkIsDMOnly(req);
-  const cands = Array.isArray(data) ? data : [data];
-
-  for (const c of cands) {
+  _ensureArray(data).forEach(c => {
     c.isDM = isDM;
-  }
+  });
 }
 
 /**
@@ -80,7 +93,7 @@ function maskSensitiveCandidateDataForDM(data, req) {
 function applyPositionReadScopeFilter(req) {
   const { neutralizeFilter } = require('./cds-helpers');
 
-  if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+  if (_isRestrictedRM(req)) {
     req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}'] or departmentConfig.rmEmail = '${req.user.id}' or exists departmentConfig.stakeholders[email = '${req.user.id}']) and positionStatus != 'Draft'`);
   }
 
@@ -95,7 +108,7 @@ function applyPositionReadScopeFilter(req) {
  * @param {Object} req - SAP CAP native request context matrix
  */
 function validatePositionDeletePermission(req) {
-  if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
+  if (_isRestrictedRM(req)) {
     const { getLogger } = require('../utils/logger-service');
     getLogger('auth').warn('Delete blocked: insufficient permissions', {
       userId: req.user.id,
@@ -112,23 +125,15 @@ function validatePositionDeletePermission(req) {
  * @param {Object} req - SAP CAP native request context matrix
  */
 async function validateProjectUpdatePermission(req) {
-  // 1. Administrators and Project Managers bypass structural restrictions
   if (req.user.is("Admin") || req.user.is("ProjectManager")) return;
-  
+
   if (req.user.is("DeliveryManager")) {
     return req.error(403, "Delivery Managers cannot edit project details.");
   }
 
-  // 2. Enforce explicit attribute protection for Resource Managers
   if (req.user.is("ResourceManager")) {
     const { Projects } = cds.entities('my.hrms');
-    const forbiddenFields = [
-      "name",
-      "description",
-      "budget",
-      "duration",
-      "ownerEmail",
-    ];
+    const forbiddenFields = ["name", "description", "budget", "duration", "ownerEmail"];
 
     const dbProject = await SELECT.one.from(Projects).where({ ID: req.data.ID });
     if (!dbProject) return;
