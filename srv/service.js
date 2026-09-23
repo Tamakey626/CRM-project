@@ -14,7 +14,8 @@ const {
 const { maskSensitiveProjectDataForDM,
   maskSensitiveCandidateDataForDM,
   applyPositionReadScopeFilter,
-  validatePositionDeletePermission
+  validatePositionDeletePermission,
+  validateProjectUpdatePermission
  } = require('./helpers/security-masks');
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
@@ -152,36 +153,10 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
       neutralizeFilter(req.query.SELECT.where, 'positionStatus');
     }
   });
+
+  // === FIELD-LEVEL SECURITY: PROJECTS UPDATE CONTROL ===
   srv.before("UPDATE", "Projects", async (req) => {
-    // Админы и PM могут менять всё, пропускаем их
-    if (req.user.is("Admin") || req.user.is("ProjectManager")) return;
-    if (req.user.is("DeliveryManager")) {
-      return req.error(403, "Delivery Managers cannot edit project details.");
-    }
-
-    // Ограничения исключительно для Resource Manager
-    if (req.user.is("ResourceManager")) {
-      const forbiddenFields = [
-        "name",
-        "description",
-        "budget",
-        "duration",
-        "ownerEmail",
-      ];
-      const dbProject = await SELECT.one
-        .from(Projects)
-        .where({ ID: req.data.ID });
-      if (!dbProject) return;
-
-      for (let field of forbiddenFields) {
-        if (field in req.data && req.data[field] !== dbProject[field]) {
-              return req.error(
-                403,
-                `You are not allowed to modify project field (${field}). Only a Project Manager can do this.`
-              );
-        }
-      }
-    }
+    await validateProjectUpdatePermission(req);
   });
 
   // ==========================================

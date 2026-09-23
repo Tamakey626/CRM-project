@@ -106,10 +106,49 @@ function validatePositionDeletePermission(req) {
   }
 }
 
+/**
+ * Validates project update request payloads against strict field-level authorization matrices.
+ * Prevents unauthorized changes to core attributes from restricted management roles.
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+async function validateProjectUpdatePermission(req) {
+  // 1. Administrators and Project Managers bypass structural restrictions
+  if (req.user.is("Admin") || req.user.is("ProjectManager")) return;
+  
+  if (req.user.is("DeliveryManager")) {
+    return req.error(403, "Delivery Managers cannot edit project details.");
+  }
+
+  // 2. Enforce explicit attribute protection for Resource Managers
+  if (req.user.is("ResourceManager")) {
+    const { Projects } = cds.entities('my.hrms');
+    const forbiddenFields = [
+      "name",
+      "description",
+      "budget",
+      "duration",
+      "ownerEmail",
+    ];
+
+    const dbProject = await SELECT.one.from(Projects).where({ ID: req.data.ID });
+    if (!dbProject) return;
+
+    for (const field of forbiddenFields) {
+      if (field in req.data && req.data[field] !== dbProject[field]) {
+        return req.error(
+          403,
+          `You are not allowed to modify project field (${field}). Only a Project Manager can do this.`
+        );
+      }
+    }
+  }
+}
+
 module.exports = {
   maskSensitivePositionDataForDM,
   maskSensitiveProjectDataForDM,
   maskSensitiveCandidateDataForDM,
   applyPositionReadScopeFilter,
-  validatePositionDeletePermission
+  validatePositionDeletePermission,
+  validateProjectUpdatePermission
 };
