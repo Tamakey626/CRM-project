@@ -45,8 +45,6 @@ entity Positions : managed {
     @Core.Computed
     status              : String enum { Draft; Open; In_review = 'In review'; Filled; Cancelled } default 'Draft';
     project             : Association to Projects;
-    @cds.persistence.skip
-    parserCell : String(20);
     plannedCost         : Decimal(15,2);
     startDate           : Date;
     endDate             : Date;
