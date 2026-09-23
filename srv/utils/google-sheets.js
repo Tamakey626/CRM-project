@@ -1,5 +1,7 @@
 const cds = require("@sap/cds");
 const { parsePnLData } = require('../pnl-parser');
+const { getLogger } = require('./logger-service');
+const LOG = getLogger('google-sheets');
 const { calculateDurationInMonths } = require('../helpers/cds-helpers');
 
 // Google Sheets cache for 3 minutes
@@ -20,10 +22,13 @@ async function _fetchRawGoogleData(googleSheetLink) {
   let parsedUrl;
   try {
     parsedUrl = new URL(googleSheetLink);
-  } catch (e) {
-    console.error(`[Sync] Invalid Google Sheet URL: ${googleSheetLink}`, e.message);
-    throw new Error("Invalid URL format. Please check the Google Sheet URL field.");
-  }
+  }  catch (e) {
+      LOG.error('Invalid Google Sheet URL', {
+          payload: { googleSheetLink },
+          reason: e.message
+      });
+      throw new Error("Invalid URL format. Please check the Google Sheet URL field.");
+    }
 
   const match = parsedUrl.pathname.match(/\/d\/([a-zA-Z0-9-_]+)/);
   if (!match) throw new Error("Could not find spreadsheet ID in the URL.");
@@ -48,6 +53,10 @@ async function _fetchRawGoogleData(googleSheetLink) {
       scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
     });
   } catch (err) {
+      LOG.critical('Failed to parse GOOGLE_CREDENTIALS', {
+          payload: { credentials: process.env.GOOGLE_CREDENTIALS },
+          reason: err.message
+      });
     console.error(`[Sync] Failed to parse GOOGLE_CREDENTIALS: ${err.message}`);
     throw new Error("Failed to parse GOOGLE_CREDENTIALS. Ensure the variable contains valid JSON.");
   }
@@ -178,6 +187,12 @@ async function executeGoogleSync(projectId, req = null) {
 
   } catch (err) {
     if (!req) await tx.rollback();
+    LOG.error('Google Sync execution failed', {
+        entity: 'Positions',
+        payload: { projectId },
+        reason: err.message,
+        stack: err.stack
+    });
     throw err;
   }
 }
@@ -191,6 +206,7 @@ async function fetchGoogleSheetData(project) {
   const cacheKey = `pnl_${project.googleSheetLink}`;
   const cachedSheet = sheetCache.get(cacheKey);
   if (cachedSheet) {
+    LOG.debug('Google Sheets cache hit', { payload: { projectId: project.ID } });
     console.log(`[Google Cache Hit] Returning cached P&L for project ${project.ID}`);
     return cachedSheet;
   }
@@ -353,6 +369,12 @@ async function importPositionsFromPnL(req) {
     req.info(`Successfully imported positions: ${positionsToImport.length}`);
 
   } catch (e) {
+    LOG.error('Failed to import positions from P&L', {
+        entity: 'Positions',
+        payload: { projectId, selectedPositionsCount: selectedPositions?.length },
+        reason: e.message,
+        stack: e.stack
+    });
     return req.error(500, e.message);
   }
 }
