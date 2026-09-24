@@ -1,5 +1,4 @@
 const cds = require("@sap/cds");
-const { syncEmployees } = require("./hrm-sync");
 const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
 const { getLogger } = require('./utils/logger-service');
 
@@ -26,8 +25,7 @@ const {
   autoUpdateProjectStatus,
   processProjectSaveValidation,
   validateProjectDatesAndWebhooks,
-  updateProjectStatusViaAction,
-  checkAndExpirePastProjects
+  updateProjectStatusViaAction
 } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
 const {
