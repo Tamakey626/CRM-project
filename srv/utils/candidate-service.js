@@ -120,7 +120,60 @@ async function processCandidateHrmProfileLink(req) {
   }
 }
 
+/**
+ * Fast inline editing of candidate financial costs and date boundaries.
+ * @param {Object} req - SAP CAP native request context matrix
+ * @returns {Promise<Object>} Updated candidate entry row for Fiori SideEffects
+ */
+async function processQuickCandidateInlineEdit(req) {
+  const { Candidates } = cds.entities('my.hrms');
+  const rowId = req.params[req.params.length - 1].ID;
+  const { cost, startDate, endDate } = req.data;
+
+  const safeCost = parseFloat(cost) || 0;
+
+  await UPDATE(Candidates)
+    .set({
+      cost: safeCost,
+      startDate: startDate,
+      endDate: endDate
+    })
+    .where({ ID: rowId });
+
+  req.info("Candidate details updated successfully!");
+
+  return await SELECT.one.from(Candidates).where({ ID: rowId });
+}
+
+/**
+ * Programmatically removes a candidate from a position and cascades project status updates.
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+async function processCandidateRemoval(req) {
+  const { Candidates, Positions } = cds.entities('my.hrms');
+  const candidateId = req.params[req.params.length - 1].ID;
+
+  const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
+  if (!candidate) return req.error(404, "Candidate not found.");
+
+  const posId = candidate.position_ID;
+
+  await DELETE.from(Candidates).where({ ID: candidateId });
+
+  if (posId) {
+    const pos = await SELECT.one.from(Positions).where({ ID: posId });
+    if (pos && pos.project_ID) {
+      const { autoUpdateProjectStatus } = require('./project-calculators');
+      await autoUpdateProjectStatus(pos.project_ID, req);
+    }
+  }
+
+  req.info("Candidate removed from the position.");
+}
+
 module.exports = {
   proposeNewCandidate,
-  processCandidateHrmProfileLink
+  processCandidateHrmProfileLink,
+  processQuickCandidateInlineEdit,
+  processCandidateRemoval
 };

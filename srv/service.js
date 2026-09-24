@@ -28,7 +28,12 @@ const {
   checkAndExpirePastProjects
 } = require('./utils/project-calculators');
 const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
-const { proposeNewCandidate, processCandidateHrmProfileLink } = require('./utils/candidate-service');
+const {
+  proposeNewCandidate,
+  processCandidateHrmProfileLink,
+  processQuickCandidateInlineEdit,
+  processCandidateRemoval
+} = require('./utils/candidate-service');
 const {
   computePositionsRuntimeExtensions,
   processPositionCancellation,
@@ -439,47 +444,11 @@ const hrServiceHandler = (srv) => {
   });
 
   srv.on("quickEditCandidate", [Candidates, Candidates.drafts], async (req) => {
-    // Получаем ID кандидата из параметров запроса
-    const rowId = req.params[req.params.length - 1].ID;
-    const { cost, startDate, endDate } = req.data;
-
-    // Обезопасим себя от null/undefined, если нужно
-    const safeCost = parseFloat(cost) || 0;
-
-    // Обновляем запись в базе данных
-    await UPDATE(Candidates)
-      .set({
-        cost: safeCost,
-        startDate: startDate,
-        endDate: endDate
-      })
-      .where({ ID: rowId });
-
-    req.info("Candidate details updated successfully!");
-
-    // Обязательно возвращаем обновленную строку, чтобы UI применил SideEffects
-    const updatedRow = await SELECT.one.from(Candidates).where({ ID: rowId });
-    return updatedRow;
+    return await processQuickCandidateInlineEdit(req);
   });
 
   srv.on("removeCandidate", [Candidates, Candidates.drafts], async (req) => {
-    const candidateId = req.params[req.params.length - 1].ID;
-
-    const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
-    if (!candidate) return req.error(404, "Candidate not found.");
-
-    const posId = candidate.position_ID;
-
-    await DELETE.from(Candidates).where({ ID: candidateId });
-
-    if (posId) {
-      const pos = await SELECT.one.from(Positions).where({ ID: posId });
-      if (pos && pos.project_ID) {
-        await autoUpdateProjectStatus(pos.project_ID, req);
-      }
-    }
-
-    req.info("Candidate removed from the position.");
+    return await processCandidateRemoval(req);
   });
 
   srv.on("quickEditFinance", "PositionMonthlyFinance", async (req) => {
