@@ -18,6 +18,8 @@ const { maskSensitiveProjectDataForDM,
   validateProjectUpdatePermission,
   maskProjectControlFlagsForRM
  } = require('./helpers/security-masks');
+const { handleServiceError } = require('./helpers/error-handler');
+
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
   computeProjectAnalytics,
@@ -43,41 +45,14 @@ const {
   processPositionRequestCancellation
 } = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
-const { deriveUiPage } = require('./utils/get-ui-context');
-const { requestContext } = require('./utils/get-request-context');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
     srv.entities;
 
-  const LOG_DB = getLogger('db');
-
+  // === GLOBAL SERVICE ERROR LOGGING INTERCEPTOR ===
   srv.on('error', (err, req) => {
-    const ctx = requestContext.getStore();
-    const uiPage = ctx?.uiPage || deriveUiPage(req);
-
-    const status = err.status || err.statusCode || 500;
-    const isCritical = status >= 500;
-
-    const logPayload = {
-      entity: req.target?.name,
-      uiPage,
-      operation: req.event,
-      payload: req.data,
-      reason: err.message,
-      stack: err.stack,
-      userId: req.user?.id
-    };
-
-    if (isCritical) {
-      const logCritical = typeof LOG_DB.critical === 'function'
-        ? LOG_DB.critical.bind(LOG_DB)
-        : LOG_DB.error.bind(LOG_DB);
-
-      logCritical(`[SERVER ERROR ${status}] ${err.message}`, logPayload);
-    } else {
-      LOG_DB.warn(`[CLIENT ERROR ${status}] ${err.message}`, logPayload);
-    }
+    handleServiceError(err, req);
   });
 
   // Запуск фоновой синхронизации со справочниками HRM и других фоновых задач
