@@ -50,6 +50,10 @@ const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
     srv.entities;
 
+  // ==========================================
+  // INFRASTRUCTURE & CORE TELEMETRY
+  // ==========================================
+
   // === GLOBAL SERVICE ERROR LOGGING INTERCEPTOR ===
   srv.on('error', (err, req) => {
     handleServiceError(err, req);
