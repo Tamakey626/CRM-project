@@ -59,53 +59,30 @@ const hrServiceHandler = (srv) => {
     handleServiceError(err, req);
   });
 
-  // Запуск фоновой синхронизации со справочниками HRM и других фоновых задач
+  // === BACKGROUND UTILITIES & CORE SERVICE INITIALIZATION ===
   cds.once('served', async () => {
     const LOG_SYNC = getLogger('hrm-sync');
-    const LOG_CRON = getLogger('cron')
+    const LOG_CRON = getLogger('cron');
 
-    if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HRM_SYNC === 'true') {
-      LOG_SYNC.info('Starting HRM sync');
-      try {
-        await syncEmployees();
-        LOG_SYNC.info('HRM sync completed successfully');
-      } catch (err) {
-        LOG_SYNC.error('HRM sync failed', { reason: err.message, stack: err.stack });
-      }
-    } else {
-      LOG_SYNC.info('Local dev mode: skipping HRM sync, using mock CSV data');
-    }
+    const { runHrmDirectorySync, processProjectExpiration } = require('./helpers/cds-served-helpers');
+    const { syncEmployees } = require("./hrm-sync");
+    const { checkAndExpirePastProjects } = require("./utils/project-calculators");
 
+    // 1. Run sync check on startup
+    await runHrmDirectorySync(syncEmployees, LOG_SYNC);
+
+    // 2. Establish 24-hour Interval for Expired Projects
     setInterval(async () => {
       try {
         console.log('--- Checking for expired projects ---');
         const tx = cds.tx();
         const today = new Date().toISOString().split('T')[0];
-        
-        const expiredProjects = await tx.run(
-          SELECT.from('my.hrms.Projects')
-            .where({ status: 'Active', endDate: { '<': today } })
-        );
 
-        if (expiredProjects.length > 0) {
-          const ids = expiredProjects.map(p => p.ID);
-          await tx.run(
-            UPDATE('my.hrms.Projects')
-              .set({ status: 'Finished' })
-              .where({ ID: { 'in': ids } })
-          );
-
-          LOG_CRON.info(`Auto-finished ${expiredProjects.length} expired projects`, {
-            payload: { projectIds: ids }
-          });
-
-          if (global.io) global.io.emit('data_updated');
-          await tx.commit();
-        }
+        await processProjectExpiration(tx, Projects, today, LOG_CRON);
       } catch (err) {
-        LOG_CRON.critical('Auto-finish cron job failed', { 
-          reason: err.message, 
-          stack: err.stack 
+        LOG_CRON.critical('Auto-finish cron job failed', {
+          reason: err.message,
+          stack: err.stack
         });
       }
       await checkAndExpirePastProjects(LOG_CRON);
