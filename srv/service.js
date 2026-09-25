@@ -117,39 +117,40 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   // POSITION SECURITY FIELD-LEVEL ACCESS CONTROL
   // ==========================================
+
+  // === FIELD-LEVEL SECURITY: POSITIONS UPDATE CONTROL ===
   srv.before("UPDATE", "Positions", async (req) => {
-// 1. Сначала отсекаем Delivery Manager (твой код)
     if (req.user.is("DeliveryManager")) {
       return req.error(403, "Delivery Managers are not allowed to edit positions.");
     }
 
-    // 2. Затем передаем управление логике из dev-ветки (для RM, PM и Admin)
     await processPositionUpdateValidation(req);
   });
 
-  // --- ПРОВЕРКА ПРАВ: ЗАПРЕТ УДАЛЕНИЯ ПОЗИЦИЙ ДЛЯ RM ---
+  // === FIELD-LEVEL SECURITY: PROJECTS SAVE CONTROL ===
   srv.before("SAVE", "Projects", async (req) => {
     await processProjectSaveValidation(req);
   });
 
   // ==========================================
-  // ПРОВЕРКИ ПРАВ: ЗАЩИТА КНОПОК И ФИНАНСОВ
+  // RIGHTS CHECKS: BUTTONS & FINANCE PROTECTION
   // ==========================================
 
-  // Финансовая таблица доступна только PM и Admin
+  // === FIELD-LEVEL SECURITY: POSITION MONTHLY FINANCE MODIFICATION CONTROL ===
   srv.before(["CREATE", "UPDATE", "DELETE"], "PositionMonthlyFinance", async (req) => {
     if (!req.user.is("ProjectManager") && !req.user.is("Admin")) {
       return req.error(403, "Only Project Manager or Admin can edit the finance table.");
     }
   });
 
-  // Кнопка быстрого редактирования финансов
+  // === FIELD-LEVEL SECURITY: QUICK EDIT FINANCE ACTION CONTROL ===
   srv.before("quickEditFinance", "PositionMonthlyFinance", async (req) => {
     if (!req.user.is("ProjectManager") && !req.user.is("Admin")) {
       return req.error(403, "Only Project Manager or Admin can use quick finance edit.");
     }
   });
 
+  // === CANDIDATE LIFE PROFILE UTILITY INTERCEPTOR ===
   srv.on("openHrmProfile", [Candidates, Candidates.drafts], async (req) => {
     return await processCandidateHrmProfileLink(req);
   });
