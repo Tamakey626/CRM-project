@@ -374,7 +374,6 @@ const hrServiceHandler = (srv) => {
     return await proposeNewCandidate(req);
   });
 
-
   srv.on("addPosition", async (req) => {
     return await proposeNewPosition(req);
   });

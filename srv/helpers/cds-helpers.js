@@ -165,6 +165,16 @@ function resolveUserContext(req) {
   };
 }
 
+/**
+ * Safely extracts unique entity ID from either parameter array or data payload context
+ * @param {object} req - SAP CAP native request context matrix
+ * @returns {string|null} Resolved unique record identifier
+ */
+function extractRequestContextId(req) {
+  if (!req) return null;
+  return req.params?.at(-1)?.ID || req.data?.ID || null;
+}
+
 module.exports = {
   neutralizeFilter,
   calculateDurationInMonths,
@@ -174,5 +184,6 @@ module.exports = {
   checkAndWithdrawCandidateFromOtherProjects,
   validateSystemAdminAssignment,
   resolveAvailableDepartments,
-  resolveUserContext
+  resolveUserContext,
+  extractRequestContextId
 };

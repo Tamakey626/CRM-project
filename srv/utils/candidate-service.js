@@ -1,5 +1,8 @@
 const cds = require("@sap/cds");
 const { getLogger } = require('./logger-service');
+const { extractRequestContextId } = require('../helpers/cds-helpers');
+const { autoUpdateProjectStatus } = require('./project-calculators');
+
 const LOG_CANDIDATE = getLogger('candidate-flow');
 
 /**
@@ -8,21 +11,17 @@ const LOG_CANDIDATE = getLogger('candidate-flow');
  */
 async function proposeNewCandidate(req) {
   LOG_CANDIDATE.debug("addCandidate request processed", {
-    payload: {
-      params: req.params,
-      data: req.data,
-      target: req.target?.name,
-      userId: req.user?.id
-    }
+    payload: { params: req.params, data: req.data, target: req.target?.name, userId: req.user?.id }
   });
+
   const { Positions, Candidates } = cds.entities('my.hrms');
   const tx = cds.tx(req);
 
-  const posId = (req.params && req.params.length > 0) ? req.params[req.params.length - 1].ID : req.data.position_ID;
+  const posId = req.params?.at(-1)?.ID || req.data.position_ID;
   if (!posId) return req.error(400, "Position ID is missing");
 
   const isDraft = req.target?.name?.includes('drafts') || req.context?.event?.includes('drafts');
-  const PosEntity = isDraft ? cds.entities('my.hrms').Positions.drafts : Positions;
+  const PosEntity = isDraft ? Positions.drafts : Positions;
 
   let dbPos = await tx.run(SELECT.one.from(PosEntity).where({ ID: posId }));
 
@@ -43,7 +42,6 @@ async function proposeNewCandidate(req) {
     }
   }
 
-
   const approvedCands = await tx.run(SELECT.from(Candidates).where({ position_ID: posId, status: "Approved" }));
   if (approvedCands.length >= 2) {
     return req.error(422, "Position is already filled (has an approved candidate).");
@@ -54,7 +52,6 @@ async function proposeNewCandidate(req) {
 
   const candId = cds.utils.uuid();
   const isActive = dbPos.IsActiveEntity ?? true;
-
 
   await tx.run(INSERT.into(Candidates).entries({
     ID: candId,
@@ -67,9 +64,8 @@ async function proposeNewCandidate(req) {
     endDate: endDate || null
   }));
 
-  const insertedCandidate = await tx.run(
-    SELECT.one.from(Candidates).where({ ID: candId })
-  );
+  const insertedCandidate = await tx.run(SELECT.one.from(Candidates).where({ ID: candId }));
+
   console.debug("[CandidateFlow] candidate inserted", {
     candidateId: candId,
     positionId: posId,
@@ -80,7 +76,6 @@ async function proposeNewCandidate(req) {
 
   await tx.run(UPDATE(Positions).set({ status: "In review" }).where({ ID: posId }));
 
-  const { autoUpdateProjectStatus } = require('./project-calculators');
   if (dbPos.project_ID) {
     await autoUpdateProjectStatus(dbPos.project_ID, req);
   }
@@ -104,13 +99,10 @@ async function proposeNewCandidate(req) {
  */
 async function processCandidateHrmProfileLink(req) {
   const { Candidates } = cds.entities('my.hrms');
-  const candidateId = req.params?.at(-1)?.ID || req.data.ID;
+  const candidateId = extractRequestContextId(req);
   if (!candidateId) return req.error(400, "Candidate ID not found");
 
-  const data = await SELECT.one.from(Candidates)
-    .columns('employee.profileLink')
-    .where({ ID: candidateId });
-
+  const data = await SELECT.one.from(Candidates).columns('employee.profileLink').where({ ID: candidateId });
   const link = data?.employee?.profileLink;
 
   if (link) {
@@ -127,21 +119,13 @@ async function processCandidateHrmProfileLink(req) {
  */
 async function processQuickCandidateInlineEdit(req) {
   const { Candidates } = cds.entities('my.hrms');
-  const rowId = req.params[req.params.length - 1].ID;
+  const rowId = extractRequestContextId(req);
   const { cost, startDate, endDate } = req.data;
-
   const safeCost = parseFloat(cost) || 0;
 
-  await UPDATE(Candidates)
-    .set({
-      cost: safeCost,
-      startDate: startDate,
-      endDate: endDate
-    })
-    .where({ ID: rowId });
+  await UPDATE(Candidates).set({ cost: safeCost, startDate: startDate, endDate: endDate }).where({ ID: rowId });
 
   req.info("Candidate details updated successfully!");
-
   return await SELECT.one.from(Candidates).where({ ID: rowId });
 }
 
@@ -150,20 +134,17 @@ async function processQuickCandidateInlineEdit(req) {
  * @param {Object} req - SAP CAP native request context matrix
  */
 async function processCandidateRemoval(req) {
-  const { Candidates, Positions } = cds.entities('my.hrms');
-  const candidateId = req.params[req.params.length - 1].ID;
-
+  const { Positions, Candidates } = cds.entities('my.hrms');
+  const candidateId = extractRequestContextId(req);
   const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
   if (!candidate) return req.error(404, "Candidate not found.");
 
   const posId = candidate.position_ID;
-
   await DELETE.from(Candidates).where({ ID: candidateId });
 
   if (posId) {
     const pos = await SELECT.one.from(Positions).where({ ID: posId });
     if (pos && pos.project_ID) {
-      const { autoUpdateProjectStatus } = require('./project-calculators');
       await autoUpdateProjectStatus(pos.project_ID, req);
     }
   }
