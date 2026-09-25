@@ -97,6 +97,7 @@ entity Employees : managed {
     grade                 : String(50);
     profileLink           : String(1000);
     googleId              : String(100);
+    photoFile             : String(500);
 }
 
 entity Locations {
@@ -166,6 +167,12 @@ entity AllocationWarnings : managed {
 entity ProductionCalendar : managed {
     key yearMonth : String; // Формат 'YYYY-MM'
     normHours : Decimal(5,2);
+}
+
+entity ChatThreads {
+    key spaceId     : String(100);
+    key threadKey   : String(200);
+    createdAt       : Timestamp @cds.on.insert: $now;
 }
 
 entity AppLogs {

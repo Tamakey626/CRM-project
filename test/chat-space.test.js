@@ -1,4 +1,4 @@
-const { parseChatSpaceId } = require('../srv/utils/chat-space');
+const { parseChatSpaceId, chatSpaceUrl } = require('../srv/utils/chat-space');
 
 describe('parseChatSpaceId', () => {
   test.each([
@@ -15,5 +15,16 @@ describe('parseChatSpaceId', () => {
 
   test.each([null, '', '   ', 'https://malicious-domain.com', 'not a space id'])('rejects %p', input => {
     expect(parseChatSpaceId(input)).toBeNull();
+  });
+});
+
+describe('chatSpaceUrl', () => {
+  test('builds a Google Chat link from a stored space id', () => {
+    expect(chatSpaceUrl('spaces/AAQAry0rUkA')).toBe('https://chat.google.com/room/AAQAry0rUkA');
+  });
+
+  test('returns null when there is no valid space', () => {
+    expect(chatSpaceUrl(null)).toBeNull();
+    expect(chatSpaceUrl('https://malicious-domain.com')).toBeNull();
   });
 });

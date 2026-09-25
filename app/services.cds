@@ -267,14 +267,30 @@ annotate service.Projects with @(
             Label: 'Project Name'
         },
         {
+            $Type : 'UI.DataFieldWithUrl',
+            Value : googleSheetLabel,
+            Url   : googleSheetLink,
+            Label : 'Google Sheet',
+            @HTML5.LinkTarget : '_blank',
+            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] }, { $Eq: [ { $Path: 'IsActiveEntity' }, false ] } ] } }
+        },
+        {
             Value: googleSheetLink,
             Label: 'Google Sheet URL',
-            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] } ] } }
+            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] }, { $Eq: [ { $Path: 'IsActiveEntity' }, true ] } ] } }
+        },
+        {
+            $Type : 'UI.DataFieldWithUrl',
+            Value : googleChatWebhook,
+            Url   : googleChatSpaceUrl,
+            Label : 'Google Chat Space',
+            @HTML5.LinkTarget : '_blank',
+            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] }, { $Eq: [ { $Path: 'IsActiveEntity' }, false ] } ] } }
         },
         {
             Value: googleChatWebhook,
             Label: 'Google Chat Space',
-            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] } ] } }
+            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] }, { $Eq: [ { $Path: 'IsActiveEntity' }, true ] } ] } }
         }
     ]},
 
@@ -787,7 +803,9 @@ annotate service.Candidates with @(
         TypeName      : 'Candidate',
         TypeNamePlural: 'Candidates',
         Title         : {Value: employee.fullName},
-        Description   : {Value: status}
+        Description   : {Value: status},
+        ImageUrl      : photoUrl,
+        TypeImageUrl  : 'sap-icon://person-placeholder'
     },
 
     UI.HeaderFacets              : [{

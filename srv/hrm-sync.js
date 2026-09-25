@@ -1,5 +1,6 @@
 const cds = require("@sap/cds");
 const { getLogger } = require('./utils/logger-service');
+const { extractPhotoFile } = require('./utils/hrm-photos');
 
 const KEYCLOAK_HOST = "https://keycloak.innowise.com";
 const HRM_HOST = "https://hrm.innowise.com";
@@ -7,7 +8,6 @@ const LOG = getLogger('hrm-sync')
 const CLIENT_ID = "innowise-group";
 const USERNAME = process.env.HRM_USERNAME;
 const PASSWORD = process.env.HRM_PASSWORD;
-// Без таймаута зависший запрос к HRM/Keycloak молча останавливал синхронизацию
 const REQUEST_TIMEOUT_MS = 60 * 1000;
 
 async function getAccessToken() {
@@ -66,7 +66,8 @@ async function getOfficesMap(token) {
 // --- НОВАЯ ФУНКЦИЯ ДЛЯ СЛОВАРЕЙ (Грейды и Должности) ---
 async function getDictionariesMaps(token) {
   LOG.info("Downloading dictionaries (jobTitle, grades)");
-  const url = `${HRM_HOST}/api/dictionaries/api/v2/dictionaries`;
+  const filter = encodeURIComponent(JSON.stringify({ name: ['jobTitle', 'professionalLevel'] }));
+  const url = `${HRM_HOST}/api/dictionaries/api/v2/dictionaries?filter=${filter}`;
 
   const response = await fetch(url, {
     method: "GET",
@@ -133,69 +134,88 @@ async function syncEmployees() {
     const officeMap = await getOfficesMap(token);
     const { jobTitlesMap, gradesMap } = await getDictionariesMaps(token);
 
-    const allEmployeesMap = new Map(); 
+    const size = 100;
+    const concurrency = Math.max(1, Number(process.env.HRM_SYNC_CONCURRENCY) || 4);
+    const statuses = ['ACTUAL'];
+    const byStatus = Object.fromEntries(statuses.map(st => [st, { employees: new Map(), fetched: 0, pages: 0, totalPages: null }]));
 
-    // Вспомогательная функция для выгрузки по конкретному статусу
-    async function fetchByStatus(status) {
-      let page = 0;
-      const size = 100;
-      let hasMore = true;
+    async function fetchPage(status, page) {
+      // Сортировка id,asc согласно инструкции
+      const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=${page}&size=${size}&sort=id,asc`;
 
-      LOG.info(`Fetching employees with status ${status}`);
-      
-      while (hasMore) {
-        // Сортировка id,asc согласно инструкции
-        const searchUrl = `${HRM_HOST}/api/employee-management/api/v1/employees/v2/search?page=${page}&size=${size}&sort=id,asc`;
+      const payload = {
+        dismissalStatus: { equals: status }
+      };
 
-        const payload = {
-          lifecycleStatuses: [status]
-        };
+      const response = await fetch(searchUrl, {
+        method: 'POST',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      });
 
-        const response = await fetch(searchUrl, {
-          method: 'POST',
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify(payload)
+      if (!response.ok) {
+        const errText = await response.text();
+        LOG.error(`Error fetching employees (page ${page})`, {
+          payload: { status, page, httpStatus: response.status, body: errText }
         });
-
-        if (!response.ok) {
-          const errText = await response.text();
-          LOG.error(`Error fetching employees (page ${page})`, {
-            payload: { status, page, httpStatus: response.status, body: errText }
-          });
-          throw new Error(`[HRM Sync] Error fetching ${status} (Page ${page}): ${response.status} - ${errText}`);
-        }
-
-        const data = await response.json();
-        const employees = data.content || [];
-
-        if (employees.length > 0) {
-          for (const emp of employees) {
-            allEmployeesMap.set(emp.id, emp);
-          }
-        }
-        
-        const loaded = allEmployeesMap.size;
-        const progress = data.totalPages ? ` (page ${page + 1}/${data.totalPages}, ${loaded}/${data.totalElements ?? '?'} employees)` : ` (${loaded} employees so far)`;
-        LOG.info(`Page ${page} processed${progress}`, { payload: { status, page, count: employees.length, totalPages: data.totalPages, totalElements: data.totalElements } });
-       
-        // Проверяем, есть ли следующая страница
-        if (employees.length < size) {
-          hasMore = false;
-        } else {
-          page++;
-        }
+        throw new Error(`[HRM Sync] Error fetching ${status} (Page ${page}): ${response.status} - ${errText}`);
       }
+
+      const data = await response.json();
+      const employees = data.content || [];
+      const state = byStatus[status];
+      for (const emp of employees) {
+        state.employees.set(emp.id, emp);
+      }
+      state.fetched += employees.length;
+      state.pages++;
+
+      const pages = data.totalPages ? `${state.pages}/${data.totalPages}` : `${state.pages}`;
+      const total = data.totalElements != null ? `/${data.totalElements}` : '';
+      LOG.info(`${status}: page ${pages}, ${state.fetched}${total} employees`);
+      return data;
     }
 
-    // 3. Выгружаем данные в 2 итерации, как того требуют правила ИТ-отдела
-    await fetchByStatus('ACTUAL');
-    // await fetchByStatus('DELETED');
+    async function runPool(tasks) {
+      let next = 0;
+      let failed = false;
+      const worker = async () => {
+        while (!failed && next < tasks.length) {
+          const task = tasks[next++];
+          try {
+            await task();
+          } catch (e) {
+            failed = true;
+            throw e;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) }, worker));
+    }
 
-    const allEmployees = Array.from(allEmployeesMap.values());
+    LOG.info(`Fetching employees (${statuses.join(', ')}; ${concurrency} parallel requests)`);
+
+    const firstPages = await Promise.all(statuses.map(st => fetchPage(st, 0)));
+    const remaining = [];
+    firstPages.forEach((data, i) => {
+      const status = statuses[i];
+      byStatus[status].totalPages = data.totalPages || 1;
+      for (let page = 1; page < byStatus[status].totalPages; page++) {
+        remaining.push(() => fetchPage(status, page));
+      }
+    });
+    await runPool(remaining);
+
+    for (const status of statuses) {
+      LOG.info(`${status}: ${byStatus[status].fetched} employees fetched in ${byStatus[status].pages} pages`);
+    }
+
+    const allEmployees = Array.from(byStatus.ACTUAL.employees.values());
+
 
     LOG.info(`Total unique employees downloaded: ${allEmployees.length}`);
 
@@ -208,6 +228,28 @@ async function syncEmployees() {
   } catch (error) {
     LOG.error('HRM synchronization failed', { reason: error.message, stack: error.stack });
   }
+}
+
+const REFERENCING_ENTITIES = ['Candidates', 'EmployeeAllocations', 'PositionAccesses', 'SystemAdmins'];
+
+function chunk(ids, size = 500) {
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += size) chunks.push(ids.slice(i, i + size));
+  return chunks;
+}
+
+async function findReferencedEmployees(tx, db, ids) {
+  const referenced = new Set();
+  if (ids.length === 0) return referenced;
+  const entities = db.entities('my.hrms');
+  for (const name of REFERENCING_ENTITIES) {
+    if (!entities[name]) continue;
+    for (const part of chunk(ids)) {
+      const rows = await tx.run(SELECT.distinct.from(entities[name]).columns('employee_ID').where({ employee_ID: { in: part } }));
+      rows.forEach(r => referenced.add(r.employee_ID));
+    }
+  }
+  return referenced;
 }
 
 // --- ФУНКЦИЯ СОХРАНЕНИЯ СОТРУДНИКОВ ---
@@ -248,7 +290,8 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap) 
       isProjectManager: isPM,
       isResourceManager: isRM,
       grade: gradeName,
-      profileLink: hrmProfileUrl
+      profileLink: hrmProfileUrl,
+      photoFile: extractPhotoFile(emp.employeeAdditionalInfo?.linkProfilePictureMini || emp.employeeAdditionalInfo?.linkProfilePicture)
     };
   });
 
@@ -256,42 +299,37 @@ async function saveToDataBase(hrmEmployees, officeMap, jobTitlesMap, gradesMap) 
 
   const tx = db.tx();
   try {
-    // 1. Собираем ID всех актуальных сотрудников, пришедших из HRM
-    const incomingActualIds = entries.map(e => e.ID);
+    const actualEntries = entries.filter(e => e.lifecycleStatus === 'ACTUAL');
+    const localEmployees = await tx.run(SELECT.from(Employees).columns('ID', 'lifecycleStatus'));
 
-    // 2. Получаем ID всех сотрудников, которые СЕЙЧАС числятся ACTUAL в нашей базе
-    const localActuals = await tx.run(
-      SELECT.from(Employees).columns('ID').where({ lifecycleStatus: 'ACTUAL' })
-    );
-    const localActualIds = localActuals.map(e => e.ID);
+    // Вычисляем "мертвые души" (есть у нас, но уже нет в свежей выгрузке HRM)
+    const incomingActualIds = new Set(actualEntries.map(e => e.ID));
+    const ghosts = localEmployees.filter(e => !incomingActualIds.has(e.ID));
 
-    // 3. Вычисляем "мертвые души" (есть у нас, но уже нет в свежей выгрузке HRM)
-    const ghostIds = localActualIds.filter(id => !incomingActualIds.includes(id));
+    const referencedIds = await findReferencedEmployees(tx, db, ghosts.map(e => e.ID));
+    const toRemove = ghosts.filter(e => !referencedIds.has(e.ID)).map(e => e.ID);
+    const toDeactivate = ghosts.filter(e => referencedIds.has(e.ID) && e.lifecycleStatus === 'ACTUAL').map(e => e.ID);
 
-    // 4. Если нашли уволенных - меняем им статус в нашей базе
-    if (ghostIds.length > 0) {
-      await tx.run(
-        UPDATE(Employees)
-          .set({ lifecycleStatus: 'DELETED' })
-          .where({ ID: { in: ghostIds } })
-      );
-      LOG.info(`Marked ${ghostIds.length} employees as DELETED (missing from HRM feed)`, {
-        payload: { ghostIds }
-      });
-      console.log(`[HRM Sync] Обнаружено и скрыто уволенных сотрудников: ${ghostIds.length}`);
+    for (const ids of chunk(toRemove)) {
+      await tx.run(DELETE.from(Employees).where({ ID: { in: ids } }));
+    }
+    for (const ids of chunk(toDeactivate)) {
+      await tx.run(UPDATE(Employees).set({ lifecycleStatus: 'DELETED' }).where({ ID: { in: ids } }));
     }
 
-    // 5. Стандартный UPSERT для всех работающих (ACTUAL) сотрудников
-    await tx.run(UPSERT.into(Employees).entries(entries));
+    if (actualEntries.length > 0) {
+      await tx.run(UPSERT.into(Employees).entries(actualEntries));
+    }
 
     await tx.commit();
-    LOG.info(`${entries.length} ACTUAL employee records upserted successfully`);
-    console.log(`[HRM Sync] ${entries.length} записей ACTUAL успешно обновлены в базе.`);
+    LOG.info(`Employees saved: ${actualEntries.length} ACTUAL, ${toRemove.length} no longer in HRM removed, ${toDeactivate.length} kept as DELETED (referenced by candidates, allocations or accesses)`, {
+      payload: { removed: toRemove, deactivated: toDeactivate }
+    });
   } catch (error) {
     await tx.rollback();
     LOG.error('HRM sync: failed to save employees to database', {
       entity: 'Employees',
-      payload: entries,       
+      payload: { count: entries.length },
       reason: error.message,
       stack: error.stack
     });
@@ -311,7 +349,7 @@ async function saveLocations(officeMap) {
   try {
     await tx.run(UPSERT.into(Locations).entries(entries));
     await tx.commit();
-    console.log(`[HRM Sync] ${entries.length} unique locations updated.`);
+    LOG.info(`${entries.length} unique locations updated`);
   } catch (error) {
     await tx.rollback();
     LOG.error('Failed to save locations to database', {
@@ -336,11 +374,11 @@ async function saveGrades(gradesMap) {
   try {
     await tx.run(UPSERT.into(Grades).entries(entries));
     await tx.commit();
-    console.log(`[HRM Sync] ${entries.length} unique grades updated.`);
+    LOG.info(`${entries.length} unique grades updated`);
   } catch (error) {
     await tx.rollback();
-    LOG.error('Failed to save locations to database', {
-      entity: 'Locations',
+    LOG.error('Failed to save grades to database', {
+      entity: 'Grades',
       payload: entries,
       reason: error.message,
       stack: error.stack
@@ -350,4 +388,6 @@ async function saveGrades(gradesMap) {
 
 module.exports = {
   syncEmployees,
+  getAccessToken,
+  HRM_HOST,
 };

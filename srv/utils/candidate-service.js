@@ -2,10 +2,6 @@ const cds = require("@sap/cds");
 const { getLogger } = require('./logger-service');
 const LOG_CANDIDATE = getLogger('candidate-flow');
 
-/**
- * Notifies the project PM in Google Chat that an RM proposed a candidate.
- * Runs after commit, so it reads active entities in its own transaction.
- */
 async function notifyPmAboutProposedCandidate(posId, projectId, employeeId) {
   if (!projectId) return;
   const { Positions, Projects, Employees } = cds.entities('my.hrms');

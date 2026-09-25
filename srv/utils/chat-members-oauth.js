@@ -6,13 +6,9 @@ const { parseChatSpaceId } = require('./chat-space');
 
 const LOG = getLogger('chat-members');
 
-// PM разово даёт согласие на этот скоуп; токеном PM добавляем RM-ов в спейс проекта.
-// access_type=online: refresh-токен не выдаётся, access-токен не сохраняется и не логируется.
 const MEMBERSHIPS_SCOPE = 'https://www.googleapis.com/auth/chat.memberships';
 const STATE_TTL_MS = 10 * 60 * 1000;
 
-// state -> { ticket, pmEmail, spaceId, emails, codeVerifier, expiresAt }
-// state секретный (уходит в Google), ticket публичный — по нему фронтенд узнаёт свой результат.
 const pendingAuthorizations = new Map();
 
 function isConfigured() {
@@ -22,7 +18,6 @@ function isConfigured() {
 }
 
 function createOAuthClient() {
-    // Клиент из googleapis, чтобы Chat API получал auth-клиент своей же версии библиотеки
     return new google.auth.OAuth2(
         process.env.GOOGLE_OAUTH_CLIENT_ID,
         process.env.GOOGLE_OAUTH_CLIENT_SECRET,
@@ -42,10 +37,6 @@ async function readOne(entity, where) {
         || (entity.drafts ? cds.db.run(SELECT.one.from(entity.drafts).where(where)) : null);
 }
 
-/**
- * Collects the project space and the RM e-mails for the positions the PM is about to send.
- * Returns { skip, message } when there is nothing to do, otherwise { spaceId, emails }.
- */
 async function collectTargets(pmEmail, positionIds) {
     const { Positions, Projects } = cds.entities('my.hrms');
     const positions = (await Promise.all(positionIds.map(ID => readOne(Positions, { ID })))).filter(Boolean);
@@ -72,9 +63,6 @@ async function collectTargets(pmEmail, positionIds) {
     return { spaceId, emails };
 }
 
-/**
- * Step 1: builds the Google consent URL for the PM (state + PKCE).
- */
 async function startAuthorization(pmEmail, positionIds) {
     if (!isConfigured()) {
         LOG.warn('Google OAuth client is not configured, RMs will not be added to the chat');
@@ -138,7 +126,6 @@ async function addMember(userChat, spaceId, email) {
     } catch (e) {
         const { status, details } = describeApiError(e);
         if (status === 409) {
-            // Уже в спейсе: ID для тега берёт бот своим токеном
             await resolveGoogleId(spaceId, email);
             return { email, status: 'already' };
         }
@@ -156,10 +143,6 @@ function takePending(state) {
     return pending && pending.expiresAt >= Date.now() ? pending : null;
 }
 
-/**
- * Step 2: Google redirect. Exchanges the code for the PM's access token, adds the RMs,
- * then drops the token. Never throws; returns { ticket, results } or { ticket, error }.
- */
 async function completeAuthorization({ code, state, error }) {
     const pending = takePending(state);
     if (!pending) return { error: 'Authorization request is invalid or expired. Please try again.' };
