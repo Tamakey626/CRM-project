@@ -96,6 +96,7 @@ entity Employees : managed {
     department            : String(100);
     grade                 : String(50);
     profileLink           : String(1000);
+    googleId              : String(100);
 }
 
 entity Locations {

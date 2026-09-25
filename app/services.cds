@@ -273,7 +273,7 @@ annotate service.Projects with @(
         },
         {
             Value: googleChatWebhook,
-            Label: 'Google Chat Webhook URL',
+            Label: 'Google Chat Space',
             @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] } ] } }
         }
     ]},
@@ -458,16 +458,6 @@ annotate service.Positions with @(
         { Value: isDM, ![@UI.Hidden] : true },
         {
             $Type : 'UI.DataFieldForAction',
-            Action: 'HRService.sendRequest',
-            Label : 'Send Request',
-            InvocationGrouping: #ChangeSet,
-            @UI.Hidden: {$edmJson: {$Or: [
-            {$Eq: [{$Path: 'project/isRM'}, true]}, 
-            {$Eq: [{$Path: 'project/isDM'}, true]}
-        ]}}
-        },
-        {
-            $Type : 'UI.DataFieldForAction',
             Action: 'HRService.cancelRequest',
             Label : 'Cancel Request',
             InvocationGrouping: #ChangeSet,
@@ -554,16 +544,6 @@ annotate service.Positions with @(
             Criticality: criticality,
             ![@UI.Importance] : #High,
             @HTML5.CssDefaults : {width : '10%'}
-        },
-        {
-            $Type : 'UI.DataFieldForAction',
-            Action: 'HRService.sendRequest',
-            Label : 'Send Request',
-            InvocationGrouping: #ChangeSet,
-            @UI.Hidden: {$edmJson: {$Or: [
-            {$Eq: [{$Path: 'project/isRM'}, true]}, 
-            {$Eq: [{$Path: 'project/isDM'}, true]}
-        ]}}
         },
         {
             $Type : 'UI.DataFieldForAction',
