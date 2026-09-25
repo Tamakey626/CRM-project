@@ -181,3 +181,93 @@ entity AppLogs {
     errorReason     : String(2000);
     stack           : LargeString;
 }
+
+// ==========================================
+// РАДАР РЕСУРСОВ (Resource Radar)
+// ==========================================
+
+entity RadarAssignments {
+    key ID              : UUID;
+    personProjectKey    : String(255); // Уникальный ключ (person||project)
+    department          : String(100);
+    departmentAsPlanned : String(100);
+    rmEmail             : String(255);
+    person              : String(255);
+    employee            : String(255);
+    project             : String(255);
+    pm                  : String(255);
+    role                : String(100);
+    level               : String(50);
+    startDate           : Date;
+    endDate             : Date;
+    untilSource         : String(50);  // declared, estimated-from-load и т.д.
+    pmEndDate           : Date;
+    state               : String(50);  // OK, LOAD_AFTER_END, END_DATE_PAST
+    says                : String(1000); // Человекочитаемое объяснение статуса
+    lastBookedMonth     : String(20);
+    filePlannedTo       : String(20);
+    planFormat          : String(20);
+    fileId              : String(255);
+    planName            : String(255);
+    months              : Composition of many RadarAssignmentMonths on months.assignment = $self;
+}
+
+entity RadarAssignmentMonths {
+    key ID          : UUID;
+    assignment      : Association to RadarAssignments;
+    monthLabel      : String(20); // '2026-09'
+    fte             : Decimal(5,2);
+    workedPlanH     : Decimal(10,2);
+    paidPlanH       : Decimal(10,2);
+}
+
+entity RadarPeople {
+    key personKey           : String(255);
+    person                  : String(255);
+    alsoWrittenAs           : String(255);
+    role                    : String(100);
+    level                   : String(50);
+    department              : String(255);
+    planUpdated             : DateTime;
+    projectsOnRecord        : Integer;
+    earliestEndOnRecord     : Date;
+    months                  : Composition of many RadarPeopleMonths on months.person = $self;
+}
+
+entity RadarPeopleMonths {
+    key ID          : UUID;
+    person          : Association to RadarPeople;
+    monthLabel      : String(20);
+    fte             : Decimal(5,2);
+    workedPlanH     : Decimal(10,2);
+    paidPlanH       : Decimal(10,2);
+}
+
+entity RadarChanges {
+    key changeId        : Integer;
+    changedAt           : Timestamp;
+    personProjectKey    : String(255);
+    person              : String(255);
+    project             : String(255);
+    department          : String(100);
+    pm                  : String(255);
+    type                : String(50); // hours_changed, assignment_added
+    metric              : String(50); // workedPlanH, paidPlanH
+    month               : String(20);
+    prevVal             : Decimal(10,2);
+    nextVal             : Decimal(10,2);
+    delta               : Decimal(10,2);
+    material            : Boolean;
+}
+
+entity RadarFindings {
+    key ID          : UUID;
+    type            : String(50);
+    severity        : String(50);
+    fixOwner        : String(50);
+    pmName          : String(255);
+    subject         : String(255);
+    detail          : LargeString;
+    planName        : String(255);
+    fileId          : String(255);
+}

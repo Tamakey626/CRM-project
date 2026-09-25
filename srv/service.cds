@@ -14,6 +14,25 @@ type PnLPreview {
 ]
 service HRService {
 
+    @readonly
+    entity RadarAssignments as projection on my.RadarAssignments;
+    
+    @readonly
+    entity RadarAssignmentMonths as projection on my.RadarAssignmentMonths;
+
+    @readonly
+    entity RadarPeople as projection on my.RadarPeople;
+
+    @readonly
+    entity RadarChanges as projection on my.RadarChanges;
+
+    @readonly
+    entity RadarFindings as projection on my.RadarFindings;
+
+    // Экшен для запуска парсера вручную
+    @Core.OperationAvailable: true
+    action syncRadar() returns String;
+
     entity ProjectStatuses as projection on my.ProjectStatuses;
     entity PositionStatuses as projection on my.PositionStatuses;
     entity PositionAccesses as projection on my.PositionAccesses;

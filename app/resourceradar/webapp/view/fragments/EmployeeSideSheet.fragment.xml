@@ -1,127 +1,84 @@
 <core:FragmentDefinition
     xmlns="sap.m"
-    xmlns:core="sap.ui.core"
-    xmlns:f="sap.f">
+    xmlns:core="sap.ui.core">
     
     <Dialog
         id="employeeSideSheet"
-        contentWidth="540px"
+        contentWidth="620px"
         contentHeight="100%"
         horizontalScrolling="false"
+        showHeader="false"
         initialFocus="btnCloseSideSheet">
         
-        <!-- НАДЕЖНАЯ ШАПКА ДИАЛОГА -->
-        <customHeader>
-            <Bar>
-                <contentLeft>
-                    <Title text="{radarModel>/selectedEmployee/role}" level="H5" class="sapUiTinyMarginBegin" />
-                </contentLeft>
-                <contentRight>
-                    <Button id="btnCloseSideSheet" icon="sap-icon://decline" type="Transparent" press=".onCloseSideSheet" tooltip="Close" />
-                </contentRight>
-            </Bar>
-        </customHeader>
+        <HBox justifyContent="End" class="sapUiTinyMarginTop sapUiSmallMarginEnd">
+            <Button id="btnCloseSideSheet" text="Close" type="Transparent" press=".onCloseSideSheet" />
+        </HBox>
 
         <content>
-            <VBox class="sapUiMediumMargin">
+            <VBox class="sapUiMediumMarginBeginEnd sapUiMediumMarginBottom">
                 
-                <!-- 1. ШАПКА: ИМЯ И АЛИАСЫ -->
-                <Title text="{radarModel>/selectedEmployee/name}" level="H2" class="sapUiTinyMarginBottom"/>
+                <!-- 1. ШАПКА СОТРУДНИКА -->
+                <VBox class="sapUiSmallMarginBottom">
+                    <Text text="{radarModel>/selectedEmployee/roleLevelText}" visible="{= ${radarModel>/selectedEmployee/roleLevelText}.length > 0 }" class="radarRoleCaps sapUiTinyMarginBottom" wrapping="true" />
+                    <Title text="{radarModel>/selectedEmployee/person}" level="H1" titleStyle="H1" wrapping="true" />
+                    <Text text="{radarModel>/selectedEmployee/aliasesText}" visible="{= ${radarModel>/selectedEmployee/hasAliases} === true }" class="sapThemeHintText sapUiTinyMarginTop" wrapping="true" />
+                </VBox>
                 
-                <FormattedText 
-                    htmlText="Also written as &lt;b&gt;{radarModel>/selectedEmployee/aliasesText}&lt;/b&gt; on another plan. Both spellings are added into this one row, because totalling them separately would have hidden the over-allocation below." 
-                    visible="{= ${radarModel>/selectedEmployee/aliasesText}.length > 0 }" 
-                    class="sapUiSmallMarginBottom" />
-
-                <!-- Разделитель -->
-                <core:HTML content="&lt;hr style='border:none; border-top:1px solid #e0e0e0; margin:1.2rem 0;'/&gt;" />
-
+                <core:HTML content="&lt;hr class='radarDivider'/&gt;" />
+                
                 <!-- 2. ГРАФИК ЗАГРУЗКИ ПО МЕСЯЦАМ -->
                 <VBox class="sapUiSmallMarginBottom">
-                    <Label text="LOAD ACROSS EVERY PROJECT" design="Bold" class="sapUiTinyMarginBottom" />
-                    <Text text="DASHED LINE = 1.0 FTE, THAT MONTH'S NORM" class="sapUiTinyMarginBottom" />
+                    <HBox justifyContent="SpaceBetween" alignItems="Center" class="sapUiTinyMarginBottom">
+                        <Text text="LOAD ACROSS EVERY PROJECT" class="radarSectionHeader" />
+                        <Text text="DASHED LINE = 1.0 FTE" class="radarSubHeader" />
+                    </HBox>
                     
-                    <!-- SVG ГИСТОГРАММА -->
-                    <core:HTML content="{radarModel>/selectedEmployee/chartSvgHtml}" class="sapUiSmallMarginTopBottom" />
+                    <core:HTML content="{radarModel>/selectedEmployee/chartSvgHtml}" />
 
-                    <!-- ЛЕГЕНДА ПРОЕКТОВ (КОМПАКТНАЯ С ПЕРЕНОСОМ СТРОК) -->
                     <HBox items="{radarModel>/selectedEmployee/uniqueProjects}" wrap="Wrap" alignItems="Center" class="sapUiSmallMarginTop">
-                        <HBox alignItems="Center" class="sapUiSmallMarginEnd sapUiTinyMarginBottom">
-                            <core:HTML content="&lt;span style='display:inline-block; width:10px; height:10px; background-color:{radarModel>color}; border-radius:2px; margin-right:6px; flex-shrink:0;'&gt;&lt;/span&gt;" />
-                            <Text text="{radarModel>name}" wrapping="true" />
+                        <HBox alignItems="Center" class="radarProjectChip sapUiTinyMarginEnd sapUiTinyMarginBottom">
+                            <core:HTML content="&lt;span style='display:inline-block; width:10px; height:10px; background-color:{radarModel>color}; border-radius:50%; margin-right:6px; flex-shrink:0;'&gt;&lt;/span&gt;" />
+                            <Text text="{radarModel>name}" class="radarProjectChipText" wrapping="true" />
                         </HBox>
                     </HBox>
                 </VBox>
 
-                <!-- Разделитель -->
-                <core:HTML content="&lt;hr style='border:none; border-top:1px solid #e0e0e0; margin:1.2rem 0;'/&gt;" />
+                <core:HTML content="&lt;hr class='radarDivider'/&gt;" />
 
-                <!-- 3. СЧЁТЧИКИ НАЗНАЧЕНИЙ -->
-                <Label text="{radarModel>/selectedEmployee/activeAssignmentsCount} ASSIGNMENTS WITH HOURS AHEAD" design="Bold" class="sapUiTinyMarginBottom" />
-                
-                <FormattedText 
-                    htmlText="&lt;b&gt;{radarModel>/selectedEmployee/projCount}&lt;/b&gt; projects on record in total. The other &lt;b&gt;{= ${radarModel>/selectedEmployee/projCount} - ${radarModel>/selectedEmployee/activeAssignmentsCount} }&lt;/b&gt; have no hours booked from this month on, so they sit on &lt;b&gt;Finished or stale&lt;/b&gt; rather than here." 
-                    class="sapUiSmallMarginBottom" />
+                <!-- 3. ЗАГОЛОВОК СПИСКА ПРОЕКТОВ -->
+                <Text text="{radarModel>/selectedEmployee/activeAssignmentsCount} ASSIGNMENT WITH HOURS AHEAD" class="radarSectionHeader sapUiTinyMarginBottom" />
+                <Text text="{radarModel>/selectedEmployee/projectsOnRecord} projects on record in total. Finished projects are hidden from this view." class="sapThemeHintText sapUiMediumMarginBottom" />
 
-                <!-- 4. КАРТОЧКИ АКТИВНЫХ НАЗНАЧЕНИЙ -->
-                <VBox items="{radarModel>/selectedEmployee/assignments}" class="sapUiTinyMarginTop">
-                    <f:Card class="sapUiSmallMarginBottom">
-                        <f:content>
-                            <VBox class="sapUiSmallMarginTop sapUiMediumMarginBeginEnd sapUiMediumMarginBottom">
-                                <HBox justifyContent="SpaceBetween" alignItems="Start" class="sapUiTinyMarginBottom">
-                                    <VBox>
-                                        <Title text="{radarModel>project/name}" level="H4" wrapping="true" class="sapUiTinyMarginTop" />
-                                        <Text text="PM {radarModel>project/ownerEmail}" class="sapUiTinyMarginTop" />
-                                    </VBox>
-                                    <VBox alignItems="End" class="sapUiTinyMarginTop">
-                                        <Label text="{= ${radarModel>hasNoEndDate} ? ${radarModel>lastMonth} : ${path: 'radarModel>endDate', formatter: '.formatter.formatDate'} }" design="Bold" />
-                                        <Text text="UNTIL" />
-                                    </VBox>
-                                </HBox>
-
-                                <HBox class="sapUiTinyMarginTopBottom">
-                                    <ObjectStatus 
-                                        text="{= ${radarModel>hasNoEndDate} ? 'ESTIMATED FROM HOURS' : 'PM SET IT' }" 
-                                        state="{= ${radarModel>hasNoEndDate} ? 'Warning' : 'Success' }" 
-                                        inverted="true" 
-                                        class="sapUiTinyMarginEnd" />
-                                    
-                                    <ObjectStatus 
-                                        text="{= ${radarModel>hasNoEndDate} ? 'NO END DATE COLUMN' : 'DATE ON PLAN ' + ${path: 'radarModel>endDate', formatter: '.formatter.formatDate'} }" 
-                                        state="None" 
-                                        inverted="true" />
-                                </HBox>
-
-                                <MessageStrip 
-                                    text="{= ${radarModel>hasNoEndDate} ? 'No end date set. Hours run to ' + ${radarModel>lastMonth} + ', so that is the estimate.' : 'End date and booked hours agree.' }" 
-                                    type="{= ${radarModel>hasNoEndDate} ? 'Warning' : 'Success' }" 
-                                    showIcon="false" 
-                                    class="sapUiSmallMarginTopBottom" />
-
-                                <HBox justifyContent="SpaceBetween" class="sapUiTinyMarginTopBottom">
-                                    <Text text="{radarModel>bookedHours}h left from this month on" />
-                                    <Text text="Plan touched 9 days ago" />
-                                </HBox>
-
-                                <Link text="{radarModel>project/name} - Project Resource Plan" class="sapUiTinyMarginTop" />
+                <!-- 4. КАРТОЧКИ ПРОЕКТОВ -->
+                <VBox items="{radarModel>/selectedEmployee/assignments}">
+                    <VBox class="radarCard">
+                        <HBox justifyContent="SpaceBetween" alignItems="Start">
+                            <VBox>
+                                <Text text="{radarModel>project}" class="radarCardTitle" wrapping="true" />
+                                <Text text="PM {radarModel>pm}" class="sapThemeHintText sapUiTinyMarginTop" />
                             </VBox>
-                        </f:content>
-                    </f:Card>
-                </VBox>
+                            <VBox alignItems="End">
+                                <Text text="{path: 'radarModel>endDate', formatter: '.formatter.formatDate'}" class="radarCardDate" />
+                                <Text text="UNTIL" class="radarRoleCaps sapUiTinyMarginTop" />
+                            </VBox>
+                        </HBox>
 
-                <!-- 5. ОГРАНИЧЕНИЯ ДАННЫХ -->
-                <Panel expandable="false" class="sapUiMediumMarginTop">
-                    <VBox class="sapUiContentPadding">
-                        <Title text="What this cannot tell you" level="H4" class="sapUiTinyMarginBottom" />
-                        <FormattedText htmlText="&lt;ul style='margin:0; padding-left:1.2rem;'&gt;&lt;li style='margin-bottom:0.5rem;'&gt;Nothing about where inside the final month. &amp;quot;Until 30 June&amp;quot; could be full load to the 30th or two hours on the 2nd. Open the plan.&lt;/li&gt;&lt;li style='margin-bottom:0.5rem;'&gt;Only projects that keep a plan file. No plan row is not the same as free.&lt;/li&gt;&lt;li&gt;No money. Rates, salary and margin are not in a resource plan.&lt;/li&gt;&lt;/ul&gt;" />
-                    </VBox>
-                </Panel>
+                        <HBox class="sapUiSmallMarginTopBottom" wrap="Wrap">
+                            <!-- Красивое форматирование статуса -->
+                            <ObjectStatus 
+                                text="{path: 'radarModel>untilSource', formatter: '.formatter.formatUntilSource'}" 
+                                state="{= ${radarModel>untilSource} === 'estimated-from-load' || ${radarModel>untilSource} === 'declared-stale' ? 'Warning' : 'Success' }" 
+                                inverted="true" 
+                                class="sapUiTinyMarginEnd" />
+                        </HBox>
+
+                        <MessageStrip text="{radarModel>says}" type="{= ${radarModel>state} === 'OK' ? 'Success' : 'Warning' }" showIcon="false" showCloseButton="false" class="sapUiSmallMarginBottom" />
+
+                        <!-- Динамическое название плана из колонки Plan -->
+                        <Link text="{= ${radarModel>planName} ? ${radarModel>planName} : ('Project ' + ${radarModel>project} + ' - Resource Plan') }" press=".onPlanLinkPress" class="sapUiTinyMarginTop" />                    </VBox>
+                </VBox>
 
             </VBox>
         </content>
-
-        <endButton>
-            <Button text="Close" press=".onCloseSideSheet" />
-        </endButton>
     </Dialog>
 </core:FragmentDefinition>
