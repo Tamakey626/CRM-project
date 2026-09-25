@@ -24,7 +24,6 @@ concurrency:
 jobs:
   deploy:
     runs-on: self-hosted
-    environment: ${{ inputs.target_env }}
     env:
       APP_DIR: /home/adm650/Outsource-calc
       APP_SERVICE: app-${{ inputs.target_env }}
