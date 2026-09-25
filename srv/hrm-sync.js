@@ -7,6 +7,8 @@ const LOG = getLogger('hrm-sync')
 const CLIENT_ID = "innowise-group";
 const USERNAME = process.env.HRM_USERNAME;
 const PASSWORD = process.env.HRM_PASSWORD;
+// Без таймаута зависший запрос к HRM/Keycloak молча останавливал синхронизацию
+const REQUEST_TIMEOUT_MS = 60 * 1000;
 
 async function getAccessToken() {
   LOG.info("Requesting token from KeyCloak");
@@ -20,6 +22,7 @@ async function getAccessToken() {
 
   const response = await fetch(tokenUrl, {
     method: "POST",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: params,
   });
@@ -39,6 +42,7 @@ async function getOfficesMap(token) {
 
   const response = await fetch(officesUrl, {
     method: "GET",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: {
       "Authorization": `Bearer ${token}`
     }
@@ -66,6 +70,7 @@ async function getDictionariesMaps(token) {
 
   const response = await fetch(url, {
     method: "GET",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: {
       "Authorization": `Bearer ${token}`,
       "Accept": "application/json"
@@ -117,6 +122,7 @@ async function getDictionariesMaps(token) {
 // --- ГЛАВНАЯ ФУНКЦИЯ СИНХРОНИЗАЦИИ ---
 async function syncEmployees() {
   LOG.info('Starting HRM synchronization');
+  const startedAt = Date.now();
   
   try {
     // 1. Получаем токен внутри функции
@@ -147,6 +153,7 @@ async function syncEmployees() {
 
         const response = await fetch(searchUrl, {
           method: 'POST',
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${token}`
@@ -171,7 +178,9 @@ async function syncEmployees() {
           }
         }
         
-        LOG.info(`Page ${page} processed`, { payload: { status, page, count: employees.length } });
+        const loaded = allEmployeesMap.size;
+        const progress = data.totalPages ? ` (page ${page + 1}/${data.totalPages}, ${loaded}/${data.totalElements ?? '?'} employees)` : ` (${loaded} employees so far)`;
+        LOG.info(`Page ${page} processed${progress}`, { payload: { status, page, count: employees.length, totalPages: data.totalPages, totalElements: data.totalElements } });
        
         // Проверяем, есть ли следующая страница
         if (employees.length < size) {
@@ -195,7 +204,7 @@ async function syncEmployees() {
     await saveGrades(gradesMap);
     await saveToDataBase(allEmployees, officeMap, jobTitlesMap, gradesMap);
 
-    LOG.info('HRM synchronization finished successfully');
+    LOG.info(`HRM synchronization finished successfully in ${Math.round((Date.now() - startedAt) / 1000)}s`);
   } catch (error) {
     LOG.error('HRM synchronization failed', { reason: error.message, stack: error.stack });
   }

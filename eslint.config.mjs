@@ -20,6 +20,7 @@ export default [
         MutationObserver: "readonly",
         console: "readonly",
         fetch: "readonly",
+        AbortSignal: "readonly",
         sap: "readonly"
       }
     },

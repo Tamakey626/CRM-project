@@ -136,6 +136,7 @@
                       "text": "Send Request",
                       "press": "projectmanager.ext.controller.SendRequestAction.onSendRequest",
                       "requiresSelection": true,
+                      "position": { "placement": "Before", "anchor": "DataFieldForAction::HRService.cancelRequest" },
                       "visible": "{= ${userInfo>/isRM} !== true && ${userInfo>/isDM} !== true }"
                     }
                   }
@@ -226,6 +227,7 @@
                       "text": "Send Request",
                       "press": "projectmanager.ext.controller.SendRequestAction.onSendRequest",
                       "requiresSelection": true,
+                      "position": { "placement": "Before", "anchor": "DataFieldForAction::HRService.cancelRequest" },
                       "visible": "{= ${isRM} !== true && ${userInfo>/isDM} !== true }"
                     }
                   }
