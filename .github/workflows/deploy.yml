@@ -1,4 +1,4 @@
-name: Deploy to Production
+name: Deploy
 
 on:
   workflow_dispatch:
@@ -11,39 +11,87 @@ on:
         options:
           - dev
           - prod
+      confirm_prod:
+        description: 'For prod only: type "prod" to confirm'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: deploy-${{ inputs.target_env }}
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: self-hosted
+    env:
+      APP_DIR: /home/adm650/Outsource-calc
+      APP_SERVICE: app-${{ inputs.target_env }}
 
     steps:
+      - name: Allow prod only from main
+        if: ${{ inputs.target_env == 'prod' && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Prod can only be deployed from main (current ref: ${GITHUB_REF_NAME})"
+          exit 1
+
+      - name: Require prod confirmation
+        if: ${{ inputs.target_env == 'prod' && inputs.confirm_prod != 'prod' }}
+        run: |
+          echo "::error::To deploy to prod, type \"prod\" in the confirmation field"
+          exit 1
+
       - name: Checkout Code
         uses: actions/checkout@v4
 
       - name: Sync Files to Server
         run: |
-          rsync -a --exclude='.git' --exclude='certbot' ./ /home/adm650/Outsource-calc/
+          rsync -a --exclude='.git' --exclude='certbot' --exclude='nginx.conf' ./ "$APP_DIR/"
+          for dir in app srv db test; do
+            rsync -a --delete --exclude='dist/' --exclude='node_modules/' "./$dir/" "$APP_DIR/$dir/"
+          done
+          rsync -a --inplace nginx.conf "$APP_DIR/nginx.conf"
 
-      - name: 🛠 Build and Deploy DEV
-        if: ${{ github.event.inputs.target_env == 'dev' }}
+      - name: Backup PROD DB
+        if: ${{ inputs.target_env == 'prod' }}
         run: |
-          cd /home/adm650/Outsource-calc
-          docker compose up -d --build app-dev
-          docker compose up -d --no-deps grafana
-          docker compose up -d --no-deps nginx
-
-      - name: 🚀 Backup DB, Build and Deploy PROD
-        if: ${{ github.event.inputs.target_env == 'prod' }}
-        run: |
-          cd /home/adm650/Outsource-calc
+          cd "$APP_DIR"
           mkdir -p backups
-          
           BACKUP_FILE="backups/prod_db_$(date +%Y%m%d_%H%M%S).dump"
           echo "Backing up production database to $BACKUP_FILE ..."
           docker exec outsource-staff-manager-prod-db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -F c' > "$BACKUP_FILE"
-          
           find backups -name "prod_db_*.dump" -type f -mtime +7 -delete
-          
-          docker compose up -d --build app-prod
-          docker compose up -d --no-deps grafana
-          docker compose up -d --no-deps nginx
+
+      - name: Build ${{ inputs.target_env }} image
+        run: |
+          cd "$APP_DIR"
+          docker compose build "$APP_SERVICE"
+
+      - name: Restart ${{ inputs.target_env }} only
+        run: |
+          cd "$APP_DIR"
+          docker compose up -d "$APP_SERVICE"
+
+      - name: Wait until ${{ inputs.target_env }} responds
+        run: |
+          cd "$APP_DIR"
+          for i in $(seq 1 60); do
+            if docker compose exec -T "$APP_SERVICE" node -e "fetch('http://localhost:4004/index.html').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"; then
+              echo "$APP_SERVICE is up"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$APP_SERVICE did not respond within 5 minutes"
+          docker compose logs --tail=200 "$APP_SERVICE"
+          exit 1
+
+      - name: Ensure shared services and reload nginx
+        run: |
+          cd "$APP_DIR"
+          docker compose up -d --no-deps --no-recreate grafana nginx
+          docker compose exec -T nginx nginx -t
+          docker compose exec -T nginx nginx -s reload
+
+      - name: Remove dangling images
+        run: docker image prune -f
