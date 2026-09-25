@@ -11,6 +11,11 @@ on:
         options:
           - dev
           - prod
+      confirm_prod:
+        description: 'For prod only: type "prod" to confirm'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: deploy-${{ inputs.target_env }}
@@ -29,6 +34,12 @@ jobs:
         if: ${{ inputs.target_env == 'prod' && github.ref != 'refs/heads/main' }}
         run: |
           echo "::error::Prod can only be deployed from main (current ref: ${GITHUB_REF_NAME})"
+          exit 1
+
+      - name: Require prod confirmation
+        if: ${{ inputs.target_env == 'prod' && inputs.confirm_prod != 'prod' }}
+        run: |
+          echo "::error::To deploy to prod, type \"prod\" in the confirmation field"
           exit 1
 
       - name: Checkout Code
