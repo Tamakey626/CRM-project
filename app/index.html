@@ -263,16 +263,18 @@
                         user.getEmail = function () { return keycloak.tokenParsed.email || ""; };
                         user.getInitials = function () { return calculatedInitials; };
                     }
-                    
-                    sap.ushell.Container.logout = function () {
+                    var appLogout = function () {
+                        var wasKeycloak = currentAuthType === 'KEYCLOAK';
                         sessionStorage.clear();
-                        if (currentAuthType === 'KEYCLOAK') {
-                            keycloak.logout();
+                        if (wasKeycloak) {
+                            keycloak.logout({ redirectUri: window.location.origin + '/index.html' });
                         } else {
                             window.location.reload();
                         }
-                        return Promise.resolve();
+                        return new Promise(function () {});
                     };
+                    sap.ushell.Container.defaultLogout = appLogout;
+                    sap.ushell.Container.logout = appLogout;
 
                     sap.ushell.Container.createRenderer().placeAt("content");
                 });

@@ -168,6 +168,12 @@ entity ProductionCalendar : managed {
     normHours : Decimal(5,2);
 }
 
+entity ChatThreads {
+    key spaceId     : String(100);
+    key threadKey   : String(200);
+    createdAt       : Timestamp @cds.on.insert: $now;
+}
+
 entity AppLogs {
     key ID          : UUID;
     timestamp       : Timestamp @cds.on.insert: $now;

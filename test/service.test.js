@@ -662,6 +662,8 @@ describe('HRService Integration & RBAC Tests', () => {
       expect(checkResponse.status).toBe(200)
       expect(checkResponse.data.duration).toBe(7)
       expect(checkResponse.data.googleChatWebhook).toBe('spaces/AAQArUhsi5M')
+      expect(checkResponse.data.googleSheetLabel).toBe('spreadsheets/1Fp1gTuq…TmsJh4')
+      expect(checkResponse.data.googleChatSpaceUrl).toBe('https://chat.google.com/room/AAQArUhsi5M')
     })
   })
 

@@ -6,8 +6,6 @@ const { parseChatSpaceId } = require('./utils/chat-space');
 
 const LOG = getLogger('notifications');
 
-// Бот (сервисный аккаунт) только пишет сообщения и читает участников спейсов, где он состоит.
-// RM-ов в спейс добавляет PM своим токеном — см. utils/chat-members-oauth.js.
 const BOT_SCOPE = 'https://www.googleapis.com/auth/chat.bot';
 
 function createChatClient(scopes) {
@@ -49,8 +47,6 @@ function describeApiError(e) {
     };
 }
 
-// Уведомления отправляются fire-and-forget, когда транзакция запроса уже закрыта,
-// поэтому обращения к БД идут в собственной корневой транзакции.
 function runInOwnTx(query) {
     return cds.db.tx(tx => tx.run(query));
 }
@@ -65,13 +61,6 @@ async function cacheGoogleId(email, numericId) {
     }
 }
 
-/**
- * Returns the numeric Google user ID used for `<users/{id}>` mentions.
- * 1. Cached value from Employees.googleId.
- * 2. spaces.members.get with the e-mail as member alias (bot token; works once the user is in the space).
- * A resolved ID is cached so the API is not hit again for this user.
- * Returns null if the user is not in the space — the mention then falls back to `*email*`.
- */
 async function resolveGoogleId(spaceId, email, cachedId) {
     if (cachedId) return cachedId;
     if (!spaceId || !email || !chat) return null;
@@ -125,10 +114,10 @@ const RATE_LIMIT_MS = 600;
 const delay = ms => new Promise(res => setTimeout(res, ms));
 
 async function postChatMessage(spaceId, text, threadKey) {
-    if (!spaceId) return;
+    if (!spaceId) return false;
     if (!chat) {
         LOG.error('Google Chat client is not initialized. Cannot send message.', { payload: { spaceId, threadKey } });
-        return;
+        return false;
     }
 
     try {
@@ -141,12 +130,37 @@ async function postChatMessage(spaceId, text, threadKey) {
         LOG.debug('Google Chat message sent successfully', {
             payload: { spaceId, threadKey }
         });
+        return true;
     } catch (e) {
         LOG.error('Google Chat API request failed', {
             payload: { spaceId, threadKey, text: text.substring(0, 200) },
             reason: describeApiError(e).details
         });
+        return false;
     }
+}
+
+async function isThreadKnown(spaceId, threadKey) {
+    const { ChatThreads } = cds.entities('my.hrms');
+    return Boolean(await runInOwnTx(SELECT.one.from(ChatThreads).where({ spaceId, threadKey })));
+}
+
+async function rememberThread(spaceId, threadKey) {
+    try {
+        const { ChatThreads } = cds.entities('my.hrms');
+        await runInOwnTx(UPSERT.into(ChatThreads).entries({ spaceId, threadKey }));
+    } catch (dbErr) {
+        LOG.warn('Could not remember Google Chat thread', { payload: { spaceId, threadKey }, reason: dbErr.message });
+    }
+}
+
+async function postToDepartmentThread(spaceId, threadKey, header, details) {
+    if (!(await isThreadKnown(spaceId, threadKey))) {
+        if (!(await postChatMessage(spaceId, header, threadKey))) return;
+        await rememberThread(spaceId, threadKey);
+        await delay(RATE_LIMIT_MS);
+    }
+    await postChatMessage(spaceId, details, threadKey);
 }
 
 async function sendCandidateAddedNotification(pmEmail, employee, position, project, pmGoogleId) {
@@ -206,15 +220,12 @@ async function sendProjectChatNotification(project, rmGroups) {
         }
     }
 
-    // Один резолв на RM за рассылку, даже если у него позиции в нескольких отделах
     const mentionsByEmail = new Map();
 
     for (const [dept, posList] of Object.entries(deptGroups)) {
         const threadKey = `PROJECT_${project.ID}_DEPT_${dept.replace(/\s+/g, '_')}`;
 
         const header = `🚀 *${project.name}* - Staffing updates for *${dept}* department`;
-        await postChatMessage(spaceId, header, threadKey);
-        await delay(RATE_LIMIT_MS);
 
         for (const p of posList) {
             if (!mentionsByEmail.has(p.rmEmail)) {
@@ -229,7 +240,7 @@ async function sendProjectChatNotification(project, rmGroups) {
         ).join('\n');
 
         const details = `Attention ${rmMentions}:\n\n${rolesList}\n\n<${projectLink}|Open in Staff Manager>`;
-        await postChatMessage(spaceId, details, threadKey);
+        await postToDepartmentThread(spaceId, threadKey, header, details);
         await delay(RATE_LIMIT_MS);
     }
 

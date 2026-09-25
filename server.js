@@ -11,8 +11,6 @@ const { requestContext } = require('./srv/utils/get-request-context');
 const { verifyKeycloakToken } = require('./srv/auth');
 const chatMembersOAuth = require('./srv/utils/chat-members-oauth');
 
-// Страница, на которую Google возвращает PM. После консента Google окно теряет window.opener
-// (COOP), поэтому результат передаётся в приложение через BroadcastChannel того же origin.
 function renderChatCallbackPage(result) {
     const payload = JSON.stringify({ type: 'osm-chat-members', ...result }).replace(/</g, '\\u003c');
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>OSM Bot</title></head>
@@ -30,10 +28,6 @@ function renderChatCallbackPage(result) {
 
 const chatAuthClient = new OAuth2Client();
 
-// OSM Bot развёрнут как Google Workspace add-on: Google подписывает каждый запрос
-// ID-токеном сервисного аккаунта add-on'а, audience = HTTP endpoint URL.
-//   GOOGLE_CHAT_ENDPOINT_URL    — "HTTP endpoint URL" из настроек Chat API
-//   GOOGLE_CHAT_SERVICE_ACCOUNT — "Service Account Email" (service-<project>@gcp-sa-gsuiteaddons...)
 async function verifyChatRequest(req) {
     const audience = process.env.GOOGLE_CHAT_ENDPOINT_URL;
     const serviceAccount = process.env.GOOGLE_CHAT_SERVICE_ACCOUNT;
@@ -55,7 +49,6 @@ async function verifyChatRequest(req) {
 }
 
 function chatReply(event, text) {
-    // Add-on events carry the Chat payload under `chat` and expect a hostAppDataAction response
     return event.chat
         ? { hostAppDataAction: { chatDataAction: { createMessageAction: { message: { text } } } } }
         : { text };
@@ -122,7 +115,6 @@ cds.on('bootstrap', app => {
         res.status(401).json({ error: 'Invalid username or password' });
     });
 
-    // Шаг 1: PM нажал "Send Request" — выдаём ссылку на консент Google (chat.memberships)
     app.post('/api/chat-members/authorize', async (req, res) => {
         const authHeader = req.headers.authorization || '';
         if (!authHeader.startsWith('Bearer ')) {
@@ -134,7 +126,6 @@ cds.on('bootstrap', app => {
         try {
             email = await verifyKeycloakToken(authHeader.slice(7));
         } catch {
-            // 403, не 401: перехватчик fetch в index.html на 401 сбрасывает сессию и перезагружает страницу
             return res.status(403).json({ error: 'Invalid token' });
         }
 
@@ -151,7 +142,6 @@ cds.on('bootstrap', app => {
         }
     });
 
-    // Шаг 2: Google возвращает PM сюда; токеном PM добавляем RM-ов в спейс
     app.get('/oauth2/chat-callback', async (req, res) => {
         const param = name => (typeof req.query[name] === 'string' ? req.query[name] : undefined);
         const result = await chatMembersOAuth.completeAuthorization({
@@ -162,7 +152,6 @@ cds.on('bootstrap', app => {
         res.set('Cache-Control', 'no-store').type('html').send(renderChatCallbackPage(result));
     });
 
-    // Google Chat HTTP endpoint (OSM Bot)
     app.post('/chat-events', async (req, res) => {
         try {
             await verifyChatRequest(req);

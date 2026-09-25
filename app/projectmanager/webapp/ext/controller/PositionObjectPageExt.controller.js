@@ -11,6 +11,9 @@ sap.ui.define([
     return ControllerExtension.extend("projectmanager.ext.controller.PositionObjectPageExt", {
 
         override: {
+            onExit: function () {
+                if (this._oCanvasObserver) this._oCanvasObserver.disconnect();
+            },
             onInit: function () {
                 this.base.getView().setModel(
                     new JSONModel({ busy: false, months: [] }),
@@ -121,17 +124,21 @@ sap.ui.define([
         },
 
         _waitForCanvas: function (sId, fnCallback) {
-            var el = document.getElementById(sId);
-            if (el) { fnCallback(); return; }
+            if (this._oCanvasObserver) {
+                this._oCanvasObserver.disconnect();
+                this._oCanvasObserver = null;
+            }
+            if (document.getElementById(sId)) { fnCallback(); return; }
 
             var observer = new MutationObserver(function () {
                 if (document.getElementById(sId)) {
                     observer.disconnect();
+                    if (this._oCanvasObserver === observer) this._oCanvasObserver = null;
                     fnCallback();
                 }
-            });
+            }.bind(this));
+            this._oCanvasObserver = observer;
             observer.observe(document.body, { childList: true, subtree: true });
-            setTimeout(function () { observer.disconnect(); }, 8000);
         },
 
         _renderCharts: function (aRows) {

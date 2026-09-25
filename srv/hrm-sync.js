@@ -7,7 +7,6 @@ const LOG = getLogger('hrm-sync')
 const CLIENT_ID = "innowise-group";
 const USERNAME = process.env.HRM_USERNAME;
 const PASSWORD = process.env.HRM_PASSWORD;
-// Без таймаута зависший запрос к HRM/Keycloak молча останавливал синхронизацию
 const REQUEST_TIMEOUT_MS = 60 * 1000;
 
 async function getAccessToken() {
@@ -193,7 +192,7 @@ async function syncEmployees() {
 
     // 3. Выгружаем данные в 2 итерации, как того требуют правила ИТ-отдела
     await fetchByStatus('ACTUAL');
-    // await fetchByStatus('DELETED');
+    await fetchByStatus('DELETED');
 
     const allEmployees = Array.from(allEmployeesMap.values());
 

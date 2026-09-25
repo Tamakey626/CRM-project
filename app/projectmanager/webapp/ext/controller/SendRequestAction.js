@@ -8,11 +8,6 @@ sap.ui.define([
 ], function (MessageBox, MessageToast, Dialog, Text, Button) {
     "use strict";
 
-    // "Send Request" с добавлением RM-ов в Google Chat спейс проекта:
-    // 1. по клику сразу открываем окно (иначе браузер заблокирует pop-up);
-    // 2. сервер выдаёт ссылку на консент Google, PM подтверждает (один раз, дальше мгновенно);
-    // 3. сервер токеном PM добавляет RM-ов в спейс и присылает итог через BroadcastChannel;
-    // 4. вызываем стандартный sendRequest — бот пишет в тред и уже может тегнуть RM-ов.
     var ACTION = "HRService.sendRequest";
     var CHANNEL = "osm-chat-members";
     var WAIT_TIMEOUT_MS = 3 * 60 * 1000;
@@ -169,7 +164,6 @@ sap.ui.define([
                 })
                 .catch(function (e) {
                     closePopup(popup);
-                    // invokeAction сам показывает ошибки сервера; здесь только лог
                     console.warn("Send Request failed", e);
                 });
         }

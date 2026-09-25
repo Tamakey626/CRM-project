@@ -29,7 +29,6 @@ async function flush() {
   const batch = buffer.splice(0, buffer.length);
   try {
     const db = await cds.connect.to('db');
-    // Успешный flush не печатаем: каждые 2 секунды он забивал консоль и прятал рабочие логи
     await db.run(INSERT.into('my.hrms.AppLogs').entries(batch));
   } catch (e) {
     console.error('Log flush failed, falling back to stdout', e.message, batch);

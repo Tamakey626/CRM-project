@@ -76,6 +76,8 @@ service HRService {
         candidatesList : Association to many ProjectCandidates on candidatesList.projectId = $self.ID,
         projectFinance : Association to many ProjectMonthlyFinance on projectFinance.project_ID = $self.ID,
         virtual null as isRM : Boolean,
+        virtual null as googleSheetLabel : String,
+        virtual null as googleChatSpaceUrl : String,
         virtual 1 as editControl : Integer,
     } actions {
         @Core.OperationAvailable: in.isStartProjectEnabled
