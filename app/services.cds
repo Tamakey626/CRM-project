@@ -803,7 +803,9 @@ annotate service.Candidates with @(
         TypeName      : 'Candidate',
         TypeNamePlural: 'Candidates',
         Title         : {Value: employee.fullName},
-        Description   : {Value: status}
+        Description   : {Value: status},
+        ImageUrl      : photoUrl,
+        TypeImageUrl  : 'sap-icon://person-placeholder'
     },
 
     UI.HeaderFacets              : [{

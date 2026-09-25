@@ -10,6 +10,7 @@ const LOG_SYS = getLogger('system');
 const { requestContext } = require('./srv/utils/get-request-context');
 const { verifyKeycloakToken } = require('./srv/auth');
 const chatMembersOAuth = require('./srv/utils/chat-members-oauth');
+const hrmPhotos = require('./srv/utils/hrm-photos');
 
 function renderChatCallbackPage(result) {
     const payload = JSON.stringify({ type: 'osm-chat-members', ...result }).replace(/</g, '\\u003c');
@@ -113,6 +114,13 @@ cds.on('bootstrap', app => {
         }
 
         res.status(401).json({ error: 'Invalid username or password' });
+    });
+
+    app.get(hrmPhotos.PHOTO_PATH, async (req, res) => {
+        const token = typeof req.query.token === 'string' ? req.query.token : null;
+        const photo = token && await hrmPhotos.loadPhoto(token);
+        if (!photo) return res.status(404).end();
+        res.set({ 'Content-Type': photo.contentType, 'Cache-Control': 'private, max-age=3600' }).send(photo.body);
     });
 
     app.post('/api/chat-members/authorize', async (req, res) => {
