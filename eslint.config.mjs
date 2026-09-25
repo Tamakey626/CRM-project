@@ -7,7 +7,7 @@ export default [
       "**/gen/**",
       "**/dist/**",
       "**/libs/**",
-      "**/gen/**",
+      "**/sapui5/**",
       "**/.cds/**",
       "**/node_modules/**"
     ]

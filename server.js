@@ -2,13 +2,64 @@ const cds = require('@sap/cds')
 const express = require('express')
 const path = require('path')
 const jwt = require('jsonwebtoken')
-// const { verifyKeycloakToken } = require('./srv/auth')
-// const googleOAuth = require('./srv/google-oauth')
+const { OAuth2Client } = require('google-auth-library')
 
 const { getLogger } = require('./srv/utils/logger-service')
 const LOG_AUTH = getLogger('auth')
 const LOG_SYS = getLogger('system');
 const { requestContext } = require('./srv/utils/get-request-context');
+const { verifyKeycloakToken } = require('./srv/auth');
+const chatMembersOAuth = require('./srv/utils/chat-members-oauth');
+
+// Страница, на которую Google возвращает PM. После консента Google окно теряет window.opener
+// (COOP), поэтому результат передаётся в приложение через BroadcastChannel того же origin.
+function renderChatCallbackPage(result) {
+    const payload = JSON.stringify({ type: 'osm-chat-members', ...result }).replace(/</g, '\\u003c');
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>OSM Bot</title></head>
+<body style="font-family:Arial,sans-serif;padding:24px;color:#333">
+<p>${result.error ? 'Google authorization was not completed.' : 'Done! You can close this window.'}</p>
+<script>
+(function () {
+    var data = ${payload};
+    try { new BroadcastChannel('osm-chat-members').postMessage(data); } catch (e) {}
+    try { if (window.opener) window.opener.postMessage(data, window.location.origin); } catch (e) {}
+    setTimeout(function () { window.close(); }, 300);
+})();
+</script></body></html>`;
+}
+
+const chatAuthClient = new OAuth2Client();
+
+// OSM Bot развёрнут как Google Workspace add-on: Google подписывает каждый запрос
+// ID-токеном сервисного аккаунта add-on'а, audience = HTTP endpoint URL.
+//   GOOGLE_CHAT_ENDPOINT_URL    — "HTTP endpoint URL" из настроек Chat API
+//   GOOGLE_CHAT_SERVICE_ACCOUNT — "Service Account Email" (service-<project>@gcp-sa-gsuiteaddons...)
+async function verifyChatRequest(req) {
+    const audience = process.env.GOOGLE_CHAT_ENDPOINT_URL;
+    const serviceAccount = process.env.GOOGLE_CHAT_SERVICE_ACCOUNT;
+    if (!audience || !serviceAccount) {
+        throw new Error('GOOGLE_CHAT_ENDPOINT_URL or GOOGLE_CHAT_SERVICE_ACCOUNT is not set');
+    }
+
+    const authHeader = req.headers.authorization || '';
+    const idToken = authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7)
+        : req.body?.authorizationEventObject?.systemIdToken;
+    if (!idToken) throw new Error('Missing ID token');
+
+    const ticket = await chatAuthClient.verifyIdToken({ idToken, audience });
+    const payload = ticket.getPayload();
+    if (!payload?.email_verified || payload.email !== serviceAccount) {
+        throw new Error(`Unexpected token subject: ${payload?.email}`);
+    }
+}
+
+function chatReply(event, text) {
+    // Add-on events carry the Chat payload under `chat` and expect a hostAppDataAction response
+    return event.chat
+        ? { hostAppDataAction: { chatDataAction: { createMessageAction: { message: { text } } } } }
+        : { text };
+}
 
 // Глобальные перехватчики фатальных ошибок
 process.on('unhandledRejection', (reason) => {
@@ -71,66 +122,66 @@ cds.on('bootstrap', app => {
         res.status(401).json({ error: 'Invalid username or password' });
     });
 
-    // Есть ли у текущего сотрудника уже привязанный googleId (для скрытия кнопки Connect).
-    // app.get('/auth/google/status', async (req, res) => {
-    //     const authHeader = req.headers.authorization;
-    //     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    //         return res.status(401).json({ error: 'Missing Bearer token' });
-    //     }
-    //     try {
-    //         const email = await verifyKeycloakToken(authHeader.split(' ')[1]);
-    //         const emp = await cds.db.run(
-    //             SELECT.one.from('my.hrms.Employees').where({ email })
-    //         );
+    // Шаг 1: PM нажал "Send Request" — выдаём ссылку на консент Google (chat.memberships)
+    app.post('/api/chat-members/authorize', async (req, res) => {
+        const authHeader = req.headers.authorization || '';
+        if (!authHeader.startsWith('Bearer ')) {
+            LOG_AUTH.info('Chat members authorization skipped: not a Google (Keycloak) session');
+            return res.json({ skip: true, message: 'Adding RMs to Google Chat requires Google sign-in.' });
+        }
 
-    //         if (!emp) {
-    //             return res.json({ connected: true });
-    //         }
+        let email;
+        try {
+            email = await verifyKeycloakToken(authHeader.slice(7));
+        } catch {
+            // 403, не 401: перехватчик fetch в index.html на 401 сбрасывает сессию и перезагружает страницу
+            return res.status(403).json({ error: 'Invalid token' });
+        }
 
-    //         res.json({ connected: !!(emp && emp.googleId) });
-    //     } catch (e) {
-    //         console.error('[Google OAuth status error]', e.message);
-    //         res.status(401).json({ error: 'Invalid token' });
-    //     }
-    // });
+        const positionIds = Array.isArray(req.body?.positionIds)
+            ? req.body.positionIds.filter(id => typeof id === 'string').slice(0, 200)
+            : [];
+        if (!positionIds.length) return res.status(400).json({ error: 'positionIds is required' });
 
-    // // Шаг 1: аутентифицированный сотрудник просит ссылку на Google-консент.
-    // app.get('/auth/google/connect', async (req, res) => {
-    //     const authHeader = req.headers.authorization;
-    //     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    //         return res.status(401).json({ error: 'Missing Bearer token' });
-    //     }
-    //     try {
-    //         const email = await verifyKeycloakToken(authHeader.split(' ')[1]);
-    //         res.json({ url: googleOAuth.buildAuthUrl(email) });
-    //     } catch (e) {
-    //         console.error('[Google OAuth connect error]', e.message);
-    //         res.status(401).json({ error: 'Invalid token' });
-    //     }
-    // });
+        try {
+            res.json(await chatMembersOAuth.startAuthorization(email, positionIds));
+        } catch (e) {
+            LOG_AUTH.error('Failed to start Google Chat members authorization', { userId: email, reason: e.message });
+            res.status(500).json({ error: 'Failed to start Google authorization' });
+        }
+    });
 
-    // // Шаг 2: Google возвращает браузер сюда после согласия пользователя.
-    // app.get('/oauth2callback', async (req, res) => {
-    //     const { code, state, error } = req.query;
-    //     if (error) {
-    //         return res.redirect(`/connect-google.html?status=error&reason=${encodeURIComponent(error)}`);
-    //     }
-    //     try {
-    //         const { googleId, email } = await googleOAuth.handleCallback(code, state);
-    //         const updatedRows = await cds.db.run(
-    //             UPDATE('my.hrms.Employees').set({ googleId }).where({ email })
-    //         );
+    // Шаг 2: Google возвращает PM сюда; токеном PM добавляем RM-ов в спейс
+    app.get('/oauth2/chat-callback', async (req, res) => {
+        const param = name => (typeof req.query[name] === 'string' ? req.query[name] : undefined);
+        const result = await chatMembersOAuth.completeAuthorization({
+            code: param('code'),
+            state: param('state'),
+            error: param('error')
+        });
+        res.set('Cache-Control', 'no-store').type('html').send(renderChatCallbackPage(result));
+    });
 
-    //         if (updatedRows === 0) {
-    //             return res.redirect(`/connect-google.html?status=error&reason=${encodeURIComponent('Сотрудник не найден в базе данных. Сначала добавьте его в систему.')}`);
-    //         }
+    // Google Chat HTTP endpoint (OSM Bot)
+    app.post('/chat-events', async (req, res) => {
+        try {
+            await verifyChatRequest(req);
+        } catch (e) {
+            LOG_AUTH.warn('Rejected Google Chat event', { reason: e.message });
+            return res.status(401).json({ error: 'Unauthorized' });
+        }
 
-    //         res.redirect('/connect-google.html?status=success');
-    //     } catch (e) {
-    //         console.error('[Google OAuth callback error]', e.message);
-    //         res.redirect(`/connect-google.html?status=error&reason=${encodeURIComponent(e.message)}`);
-    //     }
-    // });
+        const event = req.body || {};
+        const addedSpace = event.chat?.addedToSpacePayload?.space?.name
+            || (event.type === 'ADDED_TO_SPACE' && event.space?.name);
+
+        if (addedSpace) {
+            return res.status(200).json(chatReply(event,
+                `Hi! I am an OSM Bot\nTo link this chat to a project, copy this ID and paste it into the Google Chat Space field:\n*${addedSpace}*`
+            ));
+        }
+        return res.status(200).json({});
+    });
 
     const MANIFEST = {
         "_version": "1.9.0",

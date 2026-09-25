@@ -169,7 +169,7 @@ annotate my.Projects with {
     startDate       @title: 'Start Date';
     endDate         @title: 'End Date';
     googleSheetLink @title: 'Google Sheet URL' @assert.format: '^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9-_]+.*$';
-    googleChatWebhook @title: 'Google Chat Webhook';
+    googleChatWebhook @title: 'Google Chat Space';
     isAutoParser    @title: 'Automatic Parser';
 };
 
