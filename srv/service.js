@@ -18,6 +18,7 @@ const { maskSensitiveProjectDataForDM,
   maskProjectControlFlagsForRM
  } = require('./helpers/security-masks');
 const { handleServiceError } = require('./helpers/error-handler');
+const { handleProjectPnLPreview } = require('./helpers/pnl-helpers');
 
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
 const {
@@ -214,7 +215,7 @@ const hrServiceHandler = (srv) => {
   });
 
   // ==========================================
-  // ЭКШЕНЫ (ACTIONS)
+  // ACTIONS
   // ==========================================
 
   srv.on("cancelRequest", [Positions, Positions.drafts], async (req) => {
@@ -237,31 +238,12 @@ const hrServiceHandler = (srv) => {
     return await processPositionCancellation(req);
   });
 
-  // 1. ПРЕВЬЮ ПОЗИЦИЙ ДЛЯ МОДАЛЬНОГО ОКНА
+  // === PNL SPREADSHEET PREVIEW UTILITY INTERCEPTOR ===
   srv.on("previewPnL", "Projects", async (req) => {
-    const projectId = req.params[req.params.length - 1].ID;
-    const project = await SELECT.one.from(Projects).where({ ID: projectId });
-
-    if (!project || !project.googleSheetLink) {
-      return req.error(400, "Please add a Google Sheet link to the project and save it first.");
-    }
-
-    try {
-      const parsedData = await fetchGoogleSheetData(project, cds.tx(req));
-      if (!parsedData || !parsedData.positions) return [];
-
-      // Возвращаем облегченный список для отрисовки в UI
-      return parsedData.positions.map(p => ({
-        title: p.position,
-        grade: p.grade,
-        department: p.department
-      }));
-    } catch (e) {
-      return req.error(500, "Error parsing spreadsheet: " + e.message);
-    }
+    return await handleProjectPnLPreview(req, Projects, fetchGoogleSheetData);
   });
 
-  // 2. ВЫБОРОЧНЫЙ ИМПОРТ
+  // === PNL SPREADSHEET SELECTIVE IMPORT INTERCEPTOR ===
   srv.on("syncPnL", "Projects", async (req) => {
     return await importPositionsFromPnL(req);
   });
@@ -297,7 +279,6 @@ const hrServiceHandler = (srv) => {
         result.criticality = updatedProject.criticality;
       }
     }
-    
     return result;
   });
 
