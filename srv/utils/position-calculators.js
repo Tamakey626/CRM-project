@@ -359,6 +359,7 @@ async function proposeNewPosition(req) {
             IsActiveEntity: isActive,
             project: { ID: proj.ID },
             title: title,
+            department_ID: posDept ? posDept.ID : null,
             departmentConfig_ID: deptId,
             tasks: tasks,
             requirements: requirements,
