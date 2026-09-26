@@ -216,22 +216,8 @@
         async function launchFiori(email) {
             document.getElementById('custom-login-overlay').style.display = 'none';
 
-            // if (currentAuthType === 'KEYCLOAK') {
-            //     try {
-            //         const statusRes = await window.fetch('/auth/google/status');
-            //         if (statusRes.ok) {
-            //             const statusData = await statusRes.json();
-            //             if (statusData.connected === false) {
-            //                 window.location.href = '/connect-google.html';
-            //                 return; 
-            //             }
-            //         }
-            //     } catch (e) {
-            //         console.warn("Could not verify Google connection status, proceeding...", e);
-            //     }
-            // }
-
             let isAdmin = false;
+            let photoUrl = null;
 
             try {
                 const res = await window.fetch('/odata/v4/hr/getUserInfo()');
@@ -239,6 +225,7 @@
                     const data = await res.json();
                     const info = data.value || data;
                     isAdmin = !!info.isAdmin;
+                    photoUrl = info.photoUrl || null;
                 }
             } catch (e) {
                 isAdmin = false;
@@ -278,68 +265,24 @@
                         user.getEmail = function () { return keycloak.tokenParsed.email || ""; };
                         user.getInitials = function () { return calculatedInitials; };
                     }
-                    
-                    sap.ushell.Container.logout = function () {
+                    var appLogout = function () {
+                        var wasKeycloak = currentAuthType === 'KEYCLOAK';
                         sessionStorage.clear();
-                        if (currentAuthType === 'KEYCLOAK') {
-                            keycloak.logout();
+                        if (wasKeycloak) {
+                            keycloak.logout({ redirectUri: window.location.origin + '/index.html' });
                         } else {
                             window.location.reload();
                         }
-                        return Promise.resolve();
+                        return new Promise(function () {});
                     };
+                    if (photoUrl) {
+                        user.getImage = function () { return photoUrl; };
+                    }
+
+                    sap.ushell.Container.defaultLogout = appLogout;
+                    sap.ushell.Container.logout = appLogout;
 
                     sap.ushell.Container.createRenderer().placeAt("content");
-
-                    // var oRenderer = sap.ushell.Container.getRenderer("fiori2");
-                    // if (oRenderer) {
-                    //     if (currentAuthType === 'KEYCLOAK') {
-                    //         window.fetch('/auth/google/status')
-                    //             .then(res => res.ok ? res.json() : { connected: false })
-                    //             .then(data => {
-                    //                 const isConnected = data.connected;
-                                    
-                    //                 oRenderer.addActionButton("sap.ushell.ui.launchpad.ActionItem", {
-                    //                     id: "googleChatStatusBtn",
-                    //                     text: isConnected ? "Google Chat: Connected" : "Google Chat: Disconnected",
-                    //                     icon: isConnected ? "sap-icon://sys-enter-2" : "sap-icon://error",
-                    //                     press: function () {
-                    //                         if (!isConnected) {
-                    //                             window.open('/connect-google.html', '_blank');
-                    //                         }
-                    //                     }
-                    //                 }, true, false);
-
-                    //                 var colorStyle = document.createElement('style');
-                    //                 colorStyle.innerHTML = `
-                    //                     #googleChatStatusBtn-img,
-                    //                     [id*="googleChatStatusBtn"] .sapUiIcon,
-                    //                     [id*="googleChatStatusBtn"] .sapMLIBIcon {
-                    //                         color: ${isConnected ? '#2b7c2b' : '#bb0000'} !important;
-                    //                     }
-                    //                 `;
-                    //                 document.head.appendChild(colorStyle);
-                    //             })
-                    //             .catch(e => console.warn("Menu extension failed", e));
-                    //     }
-                    //     else {
-                    //         oRenderer.addActionButton("sap.ushell.ui.launchpad.ActionItem", {
-                    //             id: "googleChatStatusBtn",
-                    //             text: "Google Chat: Disabled (Tech User)",
-                    //             icon: "sap-icon://error"
-                    //         }, true, false);
-
-                    //         var colorStyle = document.createElement('style');
-                    //         colorStyle.innerHTML = `
-                    //             #googleChatStatusBtn-img,
-                    //             [id*="googleChatStatusBtn"] .sapUiIcon,
-                    //             [id*="googleChatStatusBtn"] .sapMLIBIcon {
-                    //                 color: #bb0000 !important;
-                    //             }
-                    //         `;
-                    //         document.head.appendChild(colorStyle);
-                    //     }
-                    // }
                 });
             });
         }

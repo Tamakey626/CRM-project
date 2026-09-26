@@ -175,16 +175,16 @@ async function processPositionCancellation(req) {
 }
 
 /**
- * Internal Helper: Buffers and dispatches grouped email and Google Chat
+ * Internal Helper: Buffers and dispatches Google Chat
  * notifications safely using cds.spawn to avoid closed transaction traps.
  */
 function _bufferAndDispatchNotifications(req, pos, proj, Employees) {
-  req.context._emailQueue = req.context._emailQueue || new Map();
+  req.context._notificationQueue = req.context._notificationQueue || new Map();
   const key = `${pos.responsible}|${proj.ID}`;
 
   // 1. Initialize buffered layout bucket for target RM if missing
-  if (!req.context._emailQueue.has(key)) {
-    req.context._emailQueue.set(key, {
+  if (!req.context._notificationQueue.has(key)) {
+    req.context._notificationQueue.set(key, {
       rmEmail: pos.responsible,
       project: proj,
       positions: []
@@ -192,30 +192,21 @@ function _bufferAndDispatchNotifications(req, pos, proj, Employees) {
   }
 
   // 2. Queue position context snapshot
-  req.context._emailQueue.get(key).positions.push(pos);
+  req.context._notificationQueue.get(key).positions.push(pos);
 
   // 3. Defer processing using cds.spawn to handle asynchronous decoupled DB contexts
-  if (!req.context._emailTimeout) {
-    const { sendGroupedEmailNotification, sendProjectChatNotification } = require('../notifications');
+  if (!req.context._notificationTimeout) {
+    const { sendProjectChatNotification } = require('../notifications');
 
-    req.context._emailTimeout = setTimeout(() => {
-      const groups = Array.from(req.context._emailQueue.values());
-      req.context._emailQueue.clear();
-      delete req.context._emailTimeout;
+    req.context._notificationTimeout = setTimeout(() => {
+      const groups = Array.from(req.context._notificationQueue.values());
+      req.context._notificationQueue.clear();
+      delete req.context._notificationTimeout;
 
-     cds.spawn({ every: 0 }, async (tx) => {
+      cds.spawn({ every: 0 }, async (tx) => {
         const chatProjects = new Map();
 
         for (const group of groups) {
-          // Safe dispatch async email sequence
-          sendGroupedEmailNotification(group.rmEmail, group.positions, group.project)
-            .catch(err => LOG.error('Grouped email notification failed', {
-                            entity: 'Positions',
-                            payload: { rmEmail: group.rmEmail, projectId: group.project.ID },
-                            reason: err.message,
-                            stack: err.stack
-                        }));
-
           // Aggregate structural metadata layouts for combined Google Chat message
           if (!chatProjects.has(group.project.ID)) {
             chatProjects.set(group.project.ID, { project: group.project, rmGroups: [] });

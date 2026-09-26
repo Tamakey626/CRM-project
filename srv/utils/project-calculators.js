@@ -3,6 +3,8 @@ const { getLogger } = require('./logger-service');
 
 const LOG = getLogger('projects');
 const { calculateDurationInMonths } = require('../helpers/cds-helpers');
+const { parseChatSpaceId, chatSpaceUrl } = require('./chat-space');
+const { formatSheetLabel } = require('./sheet-link');
 
 /**
  * Recalculates analytical project financials and budget bounds during runtime READ hook context execution.
@@ -12,6 +14,12 @@ async function computeProjectAnalytics(projects, req) {
     const isRMOnly = require('../helpers/cds-helpers').checkIsRMOnly(req);
 
     for (const project of projects) {
+        if (project.googleSheetLink !== undefined) {
+            project.googleSheetLabel = formatSheetLabel(project.googleSheetLink);
+        }
+        if (project.googleChatWebhook !== undefined) {
+            project.googleChatSpaceUrl = chatSpaceUrl(project.googleChatWebhook);
+        }
         project.isRM = isRMOnly;
         project.editControl = isRMOnly ? 1 : 3;
         project.usedBudget = 0;
@@ -265,16 +273,20 @@ async function validateProjectDatesAndWebhooks(req) {
         );
     }
 
-    if (googleChatWebhook && !googleChatWebhook.startsWith('https://chat.googleapis.com/v1/spaces/')) {
-        LOG.warn('Project validation failed: invalid Google Chat webhook format', {
-            entity: 'Projects',
-            payload: { projectId, webhook: googleChatWebhook }
-        });
-        return req.error(
-            400,
-            "Please provide a valid Google Chat Webhook URL (must start with https://chat.googleapis.com/v1/spaces/...).",
-            "googleChatWebhook"
-        );
+    if (googleChatWebhook !== undefined) {
+        const spaceId = parseChatSpaceId(googleChatWebhook);
+        if (!spaceId) {
+            LOG.warn('Project validation failed: invalid Google Chat space', {
+                entity: 'Projects',
+                payload: { projectId, webhook: googleChatWebhook }
+            });
+            return req.error(
+                400,
+                "Please provide a valid Google Chat space ID (spaces/AAAA...) or a link to the space.",
+                "googleChatWebhook"
+            );
+        }
+        req.data.googleChatWebhook = spaceId;
     }
 
     if (startDate && endDate) {

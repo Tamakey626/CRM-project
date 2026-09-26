@@ -12,11 +12,11 @@
     "@sap/cds-dk": "^8",
     "@sap/xssec": "^4.13.0",
     "express": "^4",
+    "google-auth-library": "^11.1.0",
     "googleapis": "^173.0.0",
     "jsonwebtoken": "^9.0.3",
     "jwks-rsa": "^4.0.1",
     "node-cache": "^5.1.2",
-    "nodemailer": "^9.0.3",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "socket.io": "^4.8.3"
@@ -27,6 +27,7 @@
     "@sap/cds-fiori": "^2.3.0",
     "@sap/xsenv": "^5",
     "@sap/xssec": "^4",
+    "@ui5/cli": "^4.0.70",
     "axios": "^1.19.0",
     "cds-plugin-ui5": "^0.17.0",
     "eslint": "^9.39.5",
@@ -35,7 +36,7 @@
   },
   "scripts": {
     "start": "cds deploy --profile production --auto-undeploy && cds-serve --profile production",
-    "build:ui": "cd app/projectmanager && npx @ui5/cli build --dest dist && cd ../resourceradar && npm init -y && npx @ui5/cli build --dest dist && cd ../accessmanager && npm init -y && npx @ui5/cli build --dest dist && cd ../adminmanager && npx @ui5/cli build --dest dist",
+    "build:ui": "cd app/projectmanager && npx @ui5/cli build --dest dist && cd ../resourceradar && npx @ui5/cli build --dest dist && cd ../accessmanager && npx @ui5/cli build --dest dist && cd ../adminmanager && npx @ui5/cli build --dest dist",
     "lint": "eslint . --max-warnings=0",
     "test": "jest",
     "test:ci": "jest --ci --passWithNoTests --forceExit"

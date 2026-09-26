@@ -129,6 +129,19 @@
               "variantManagement": "None",
               "initialLoad": "Enabled",
               "liveMode": true,
+              "controlConfiguration": {
+                "/Positions/@com.sap.vocabularies.UI.v1.LineItem": {
+                  "actions": {
+                    "SendRequestWithChat": {
+                      "text": "Send Request",
+                      "press": "projectmanager.ext.controller.SendRequestAction.onSendRequest",
+                      "requiresSelection": true,
+                      "position": { "placement": "Before", "anchor": "DataFieldForAction::HRService.cancelRequest" },
+                      "visible": "{= ${userInfo>/isRM} !== true && ${userInfo>/isDM} !== true }"
+                    }
+                  }
+                }
+              },
               "views": {      
                 "showCounts": true,
                 "paths": [
@@ -207,6 +220,19 @@
           "options": {
             "settings": {
               "editableHeaderContent": false,
+              "controlConfiguration": {
+                "positions/@com.sap.vocabularies.UI.v1.LineItem#PosObjPage": {
+                  "actions": {
+                    "SendRequestWithChat": {
+                      "text": "Send Request",
+                      "press": "projectmanager.ext.controller.SendRequestAction.onSendRequest",
+                      "requiresSelection": true,
+                      "position": { "placement": "Before", "anchor": "DataFieldForAction::HRService.cancelRequest" },
+                      "visible": "{= ${isRM} !== true && ${userInfo>/isDM} !== true }"
+                    }
+                  }
+                }
+              },
               "contextPath": "/Projects",
               "navigation": {
                 "positions": {
