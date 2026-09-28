@@ -68,9 +68,11 @@ describe('startAuthorization', () => {
     await expect(oauth.startAuthorization(PM, ['pos1'])).resolves.toMatchObject({ skip: true });
   });
 
-  test('skips when the user is not the project owner', async () => {
-    const result = await oauth.startAuthorization('someone@innowise.com', ['pos1']);
-    expect(result).toMatchObject({ skip: true, message: expect.stringMatching(/owner/) });
+  test('works for a user who is not the project owner', async () => {
+    const result = await oauth.startAuthorization('someone@innowise.com', ['pos1', 'pos3']);
+    expect(result.url).toContain('accounts.google.com');
+    const pending = oauth._pendingAuthorizations.get(stateOf(result.url));
+    expect(pending.emails).toEqual(['rm.one@innowise.com', 'rm.two@innowise.com']);
   });
 
   test('skips when the project has no chat space', async () => {
