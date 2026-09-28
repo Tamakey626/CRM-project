@@ -2,6 +2,7 @@
     xmlns="sap.m"
     xmlns:core="sap.ui.core">
     
+    <!-- Modal dialog container serving as an off-canvas side sheet -->
     <Dialog
         id="employeeSideSheet"
         contentWidth="620px"
@@ -10,6 +11,7 @@
         showHeader="false"
         initialFocus="btnCloseSideSheet">
         
+        <!-- Header action bar with close button -->
         <HBox justifyContent="End" class="sapUiTinyMarginTop sapUiSmallMarginEnd">
             <Button id="btnCloseSideSheet" text="Close" type="Transparent" press=".onCloseSideSheet" />
         </HBox>
@@ -17,7 +19,7 @@
         <content>
             <VBox class="sapUiMediumMarginBeginEnd sapUiMediumMarginBottom">
                 
-                <!-- 1. ШАПКА СОТРУДНИКА -->
+                <!-- Employee identity header displaying role, name, and aliases -->
                 <VBox class="sapUiSmallMarginBottom">
                     <Text text="{radarModel>/selectedEmployee/roleLevelText}" visible="{= ${radarModel>/selectedEmployee/roleLevelText}.length > 0 }" class="radarRoleCaps sapUiTinyMarginBottom" wrapping="true" />
                     <Title text="{radarModel>/selectedEmployee/person}" level="H1" titleStyle="H1" wrapping="true" />
@@ -26,7 +28,7 @@
                 
                 <core:HTML content="&lt;hr class='radarDivider'/&gt;" />
                 
-                <!-- 2. ГРАФИК ЗАГРУЗКИ ПО МЕСЯЦАМ -->
+                <!-- Interactive SVG workload distribution chart tracking multi-project FTE -->
                 <VBox class="sapUiSmallMarginBottom">
                     <HBox justifyContent="SpaceBetween" alignItems="Center" class="sapUiTinyMarginBottom">
                         <Text text="LOAD ACROSS EVERY PROJECT" class="radarSectionHeader" />
@@ -35,6 +37,7 @@
                     
                     <core:HTML content="{radarModel>/selectedEmployee/chartSvgHtml}" />
 
+                    <!-- Dynamic legend mapping projects to chart segment colors -->
                     <HBox items="{radarModel>/selectedEmployee/uniqueProjects}" wrap="Wrap" alignItems="Center" class="sapUiSmallMarginTop">
                         <HBox alignItems="Center" class="radarProjectChip sapUiTinyMarginEnd sapUiTinyMarginBottom">
                             <core:HTML content="&lt;span style='display:inline-block; width:10px; height:10px; background-color:{radarModel>color}; border-radius:50%; margin-right:6px; flex-shrink:0;'&gt;&lt;/span&gt;" />
@@ -45,13 +48,15 @@
 
                 <core:HTML content="&lt;hr class='radarDivider'/&gt;" />
 
-                <!-- 3. ЗАГОЛОВОК СПИСКА ПРОЕКТОВ -->
+                <!-- Active assignments counter and subtext description -->
                 <Text text="{radarModel>/selectedEmployee/activeAssignmentsCount} ASSIGNMENT WITH HOURS AHEAD" class="radarSectionHeader sapUiTinyMarginBottom" />
                 <Text text="{radarModel>/selectedEmployee/projectsOnRecord} projects on record in total. Finished projects are hidden from this view." class="sapThemeHintText sapUiMediumMarginBottom" />
 
-                <!-- 4. КАРТОЧКИ ПРОЕКТОВ -->
+                <!-- Iterative loop rendering individual project assignment cards -->
                 <VBox items="{radarModel>/selectedEmployee/assignments}">
                     <VBox class="radarCard">
+                        
+                        <!-- Card header detailing project name, manager, and end date -->
                         <HBox justifyContent="SpaceBetween" alignItems="Start">
                             <VBox>
                                 <Text text="{radarModel>project}" class="radarCardTitle" wrapping="true" />
@@ -63,8 +68,8 @@
                             </VBox>
                         </HBox>
 
+                        <!-- Highlighted badge identifying the source mechanism of the end date -->
                         <HBox class="sapUiSmallMarginTopBottom" wrap="Wrap">
-                            <!-- Красивое форматирование статуса -->
                             <ObjectStatus 
                                 text="{path: 'radarModel>untilSource', formatter: '.formatter.formatUntilSource'}" 
                                 state="{= ${radarModel>untilSource} === 'estimated-from-load' || ${radarModel>untilSource} === 'declared-stale' ? 'Warning' : 'Success' }" 
@@ -72,10 +77,12 @@
                                 class="sapUiTinyMarginEnd" />
                         </HBox>
 
+                        <!-- Contextual message strip evaluating alignment between planned dates and loaded hours -->
                         <MessageStrip text="{radarModel>says}" type="{= ${radarModel>state} === 'OK' ? 'Success' : 'Warning' }" showIcon="false" showCloseButton="false" class="sapUiSmallMarginBottom" />
 
-                        <!-- Динамическое название плана из колонки Plan -->
-                        <Link text="{= ${radarModel>planName} ? ${radarModel>planName} : ('Project ' + ${radarModel>project} + ' - Resource Plan') }" press=".onPlanLinkPress" class="sapUiTinyMarginTop" />                    </VBox>
+                        <!-- Deep link navigating to the origin Google Sheets resource plan -->
+                        <Link text="{= ${radarModel>planName} ? ${radarModel>planName} : ('Project ' + ${radarModel>project} + ' - Resource Plan') }" press=".onPlanLinkPress" class="sapUiTinyMarginTop" />                    
+                    </VBox>
                 </VBox>
 
             </VBox>

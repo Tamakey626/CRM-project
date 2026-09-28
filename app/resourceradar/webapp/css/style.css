@@ -1,127 +1,135 @@
-/* --- ТИПОГРАФИКА РАДАРА --- */
+/* ==========================================================================
+   1. GLOBAL TYPOGRAPHY & TEXT STYLES
+   ========================================================================== */
 
-.employeeName {
+/* Primary identifier text (e.g., Person Name, Project Title) */
+.employeeName,
+.radarCardTitle {
     font-size: 1.15rem !important;
     font-weight: bold !important;
     color: #1d2d3e !important;
     line-height: 1.2 !important;
 }
 
+/* Secondary identifier text (without bold emphasis) */
 .employeeName2 {
     font-size: 1.15rem !important;
     color: #1d2d3e !important;
     line-height: 1.2 !important;
 }
 
-.employeeRole {
+/* Sub-text for secondary context (e.g., Job Role, PM Name) */
+.employeeRole,
+.tablePmText,
+.tableLastMonthText {
     font-size: 0.85rem !important;
     color: #6a6d70 !important;
     margin-top: 2px !important;
 }
+
+/* Uppercase tracking text for section headers and distinct roles */
+.radarRoleCaps,
+.radarSectionHeader,
+.groupHeaderTitle {
+    font-size: 0.75rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.05em !important;
+    color: #64748B !important;
+}
+
+/* Sub-headers and descriptive text supporting section headers */
+.radarSubHeader,
+.groupHeaderDesc {
+    font-size: 0.75rem !important;
+    color: #64748B !important;
+}
+
+/* General explanatory text below tab headers */
+.comingFreeDescription {
+    font-size: 1.05rem !important;
+    font-weight: 500 !important;
+    color: #374151 !important;
+}
+
+/* Bold tabular data values (e.g., Dates, Hours Left) */
+.tableUntilText,
+.tableHoursLeftText,
+.radarCardDate {
+    font-size: 0.95rem !important;
+    font-weight: 700 !important;
+    color: #111827 !important;
+}
+
+/* Semi-bold tabular text used for project names and general cells */
+.tableProjectText,
+.tableWhatMovedText {
+    font-size: 0.95rem !important;
+    font-weight: 600 !important;
+    color: #374151 !important;
+}
+
+/* ==========================================================================
+   2. FTE & METRICS FORMATTING (MY PEOPLE TAB)
+   ========================================================================== */
 
 .fteLarge {
     font-size: 1.15rem !important;
     font-weight: 700 !important;
 }
 
-/* Жестко задаем отступ слева, чтобы часы никогда не прилипали к FTE */
+/* Strict left margin ensures planned hours never overlap FTE values */
 .hoursSmall {
     font-size: 0.85rem !important;
     color: #7b7d80 !important;
     margin-left: 8px !important;
 }
 
-/* --- ДИНАМИЧЕСКИЕ ЦВЕТА ЧЕРЕЗ DATA-АТРИБУТЫ --- */
+/* Dynamic data-attribute colors indicating over-allocation or missing billing */
 span[data-isover="true"] {
-    color: #bb0000 !important; /* Красный FTE */
+    color: #bb0000 !important;
 }
 
 span[data-unbilled="true"] {
-    color: #e69a17 !important; /* Оранжевые часы */
+    color: #e69a17 !important;
 }
 
+/* Red warning background applied to cells exceeding 1.0 FTE */
 div[data-overbg="true"] {
-    background-color: #fceceb !important; /* Нежно-красная заливка HBox */
+    background-color: #fceceb !important;
     padding: 6px 0 !important;
     border-radius: 4px;
 }
 
+/* Distinct pill badge indicating sustained over-allocation across months */
 .overFtePill {
+    display: inline-block;
     border: 1px solid #b08535;
+    background-color: #fffaf0;
     color: #b08535 !important;
     border-radius: 4px;
     padding: 3px 8px;
     font-size: 0.85rem !important;
-    white-space: nowrap !important;
-    background-color: #fffaf0;
     font-weight: 600;
-    display: inline-block;
+    white-space: nowrap !important;
 }
 
+/* Ensure dynamic column resizing on the primary matrix */
 #myPeopleTable {
     table-layout: auto !important;
 }
 
-/* --- СТИЛИ БОКОВОЙ ПАНЕЛИ (САЙДШИТ) --- */
+/* ==========================================================================
+   3. KPI CARDS (DASHBOARD HEADER)
+   ========================================================================== */
 
-/* Капс для должности (BUSINESS ANALYST JUNIOR) */
-.radarRoleCaps {
-    font-size: 0.75rem !important;
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    color: #6a6d70 !important;
-    font-weight: 600;
+/* Clean out SAP standard list padding */
+.radarKpiList {
+    padding: 0 !important;
+    background: transparent !important;
 }
 
-/* Заголовки секций (LOAD ACROSS EVERY PROJECT) */
-.radarSectionHeader {
-    font-size: 0.85rem !important;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    color: #555 !important;
-    font-weight: 600;
-}
-
-/* Подзаголовки (DASHED LINE...) */
-.radarSubHeader {
-    font-size: 0.75rem !important;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #888 !important;
-}
-
-/* Тонкий разделитель на всю ширину */
-.radarDivider {
-    border: none;
-    border-top: 1px solid #ebebeb;
-    margin: 1.5rem 0 1rem 0;
-}
-
-/* Дизайн плотной карточки проекта */
-.radarCard {
-    border: 1px solid #e0e0e0;
-    border-radius: 8px;
-    padding: 1.25rem;
-    background: #ffffff;
-    margin-bottom: 1rem;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-}
-
-.radarCardTitle {
-    font-size: 1.2rem !important;
-    font-weight: bold !important;
-    color: #1d2d3e !important;
-}
-
-.radarCardDate {
-    font-size: 1.1rem !important;
-    font-weight: bold !important;
-    color: #1d2d3e !important;
-}
-
-/* --- ИНТЕРАКТИВНЫЕ KPI КАРТОЧКИ --- */
-
-/* Превращаем элемент списка в красивую карточку */
+/* Elevate standard list items into interactive interactive cards */
 .radarKpiCard {
     border: 1px solid #e0e0e0 !important;
     border-radius: 8px !important;
@@ -133,69 +141,78 @@ div[data-overbg="true"] {
     cursor: pointer;
 }
 
-/* Мягкая тень при наведении */
 .radarKpiCard:hover {
     box-shadow: 0 4px 12px rgba(0,0,0,0.08);
     border-color: #c0c0c0 !important;
 }
 
-/* Красивое состояние при клике (вместо синего фона) */
+/* Override Fiori active click state (removes blue background and side borders) */
 .radarKpiCard.sapMLIBActive {
     background-color: #f7f9fa !important;
     border-color: #b0c4d9 !important;
-    transform: scale(0.98); /* Эффект легкого вдавливания */
+    transform: scale(0.98);
     box-shadow: none !important;
 }
 
-/* Убираем синюю полоску, которую Fiori добавляет слева к активным элементам списка */
 .radarKpiCard::before, 
 .radarKpiCard::after {
     display: none !important;
 }
 
-/* Убираем лишние отступы у невидимого списка */
-.radarKpiList {
-    padding: 0 !important;
-    background: transparent !important;
-}
-
-/* --- СТИЛИ ДЛЯ ВКЛАДКИ WHAT MOVED --- */
+/* ==========================================================================
+   4. DELTA INDICATORS (WHAT MOVED TAB)
+   ========================================================================== */
 
 .deltaPositive {
-    color: #107e3e !important; /* Зеленый/Бирюзовый */
+    color: #107e3e !important;
     font-weight: bold !important;
     font-size: 0.95rem;
 }
 
 .deltaNegative {
-    color: #bb0000 !important; /* Красный */
+    color: #bb0000 !important;
     font-weight: bold !important;
     font-size: 0.95rem;
 }
 
-/* --- СТИЛИ ДИАЛОГОВОГО ОКНА СОТРУДНИКА --- */
+/* ==========================================================================
+   5. TABLE ROW HIGHLIGHTS & GROUP HEADERS
+   ========================================================================== */
 
-.radarSectionHeader {
+/* Warning background for conflicted or stale plans (Coming Free / Dates to Fix) */
+.comingFreeRowStale,
+.datesToFixRow {
+    background-color: #FFFBEB !important;
+}
+
+/* Gray styling for custom grouping rows separating categories */
+.datesToFixGroupHeader {
+    background-color: #F1F5F9 !important;
+    border-top: 1px solid #E2E8F0 !important;
+    border-bottom: 1px solid #E2E8F0 !important;
+}
+
+/* Prevents ObjectStatus badges from collapsing vertically in tight columns */
+.howWeKnowStatus {
     font-weight: 700 !important;
     font-size: 0.75rem !important;
     letter-spacing: 0.05em !important;
-    color: #4B5563 !important;
-    text-transform: uppercase;
+    white-space: nowrap !important;
+    display: inline-block !important;
 }
 
-.radarSubHeader {
-    font-size: 0.7rem !important;
-    color: #9CA3AF !important;
-    font-weight: 600 !important;
-}
+/* ==========================================================================
+   6. EMPLOYEE SIDE SHEET (MODAL DIALOG)
+   ========================================================================== */
 
+/* Thin horizontal rule dividing sections */
 .radarDivider {
     border: none;
     border-top: 1px solid #E5E7EB;
     margin: 1.25rem 0;
 }
 
-/* Чипсы легенды проектов */
+/* Pill design for legend items mapped to SVG chart colors */
 .radarProjectChip {
     background-color: #F3F4F6 !important;
     border: 1px solid #E5E7EB !important;
@@ -209,7 +226,7 @@ div[data-overbg="true"] {
     color: #374151 !important;
 }
 
-/* Карточка проекта */
+/* Box container for individual assignment records */
 .radarCard {
     background: #FFFFFF !important;
     border: 1px solid #E5E7EB !important;
@@ -217,29 +234,4 @@ div[data-overbg="true"] {
     padding: 1rem !important;
     margin-bottom: 1rem !important;
     box-shadow: 0 1px 3px rgba(0,0,0,0.03) !important;
-}
-
-.radarCardTitle {
-    font-weight: 700 !important;
-    font-size: 1.05rem !important;
-    color: #111827 !important;
-}
-
-.radarCardDate {
-    font-weight: 700 !important;
-    font-size: 0.95rem !important;
-    color: #1F2937 !important;
-}
-
-/* --- КРУПНЫЙ ШРИФТ ДЛЯ ТАБЛИЦЫ WHAT MOVED --- */
-
-.tableProjectText {
-    font-size: 0.95rem !important; /* Увеличенный размер шрифта */
-    font-weight: 600 !important; /* Полужирный акцент */
-    color: #374151 !important;
-}
-
-.tableWhatMovedText {
-    font-size: 0.95rem !important; /* Увеличенный размер шрифта */
-    color: #1F2937 !important;
 }
