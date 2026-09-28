@@ -4,8 +4,9 @@ sap.ui.define([
     "sap/m/MessageToast",
     "sap/m/Dialog",
     "sap/m/Text",
-    "sap/m/Button"
-], function (MessageBox, MessageToast, Dialog, Text, Button) {
+    "sap/m/Button",
+    "sap/ui/core/Element"
+], function (MessageBox, MessageToast, Dialog, Text, Button, Element) {
     "use strict";
 
     var ACTION = "HRService.sendRequest";
@@ -121,7 +122,23 @@ sap.ui.define([
         }
     }
 
+    function clearSelection(contexts) {
+        var binding = contexts[0] && contexts[0].getBinding();
+        if (!binding) return;
+        Element.registry.filter(function (control) {
+            return control.isA("sap.ui.mdc.Table") && control.getRowBinding && control.getRowBinding() === binding;
+        }).forEach(function (table) { table.clearSelection(); });
+    }
+
     return {
+        isEnabled: function (oContext, aSelectedContexts) {
+            var selected = aSelectedContexts || [];
+            if (!selected.length) return false;
+            return Promise.all(selected.map(function (ctx) { return ctx.requestProperty("isSendRequestEnabled"); }))
+                .then(function (flags) { return flags.some(function (flag) { return flag === true; }); })
+                .catch(function () { return false; });
+        },
+
         onSendRequest: function (oContext, aSelectedContexts) {
             var editFlow = this.editFlow;
             var selected = aSelectedContexts || [];
@@ -159,7 +176,7 @@ sap.ui.define([
                             contexts: contexts,
                             invocationGrouping: "ChangeSet",
                             label: "Send Request"
-                        });
+                        }).then(function () { clearSelection(contexts); });
                     });
                 })
                 .catch(function (e) {

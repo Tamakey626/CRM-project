@@ -135,6 +135,7 @@
                     "SendRequestWithChat": {
                       "text": "Send Request",
                       "press": "projectmanager.ext.controller.SendRequestAction.onSendRequest",
+                      "enabled": "projectmanager.ext.controller.SendRequestAction.isEnabled",
                       "requiresSelection": true,
                       "position": { "placement": "Before", "anchor": "DataFieldForAction::HRService.cancelRequest" },
                       "visible": "{= ${userInfo>/isRM} !== true && ${userInfo>/isDM} !== true }"
@@ -226,6 +227,7 @@
                     "SendRequestWithChat": {
                       "text": "Send Request",
                       "press": "projectmanager.ext.controller.SendRequestAction.onSendRequest",
+                      "enabled": "projectmanager.ext.controller.SendRequestAction.isEnabled",
                       "requiresSelection": true,
                       "position": { "placement": "Before", "anchor": "DataFieldForAction::HRService.cancelRequest" },
                       "visible": "{= ${isRM} !== true && ${userInfo>/isDM} !== true }"
