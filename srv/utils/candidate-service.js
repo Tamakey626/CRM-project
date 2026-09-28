@@ -152,9 +152,58 @@ async function processCandidateRemoval(req) {
   req.info("Candidate removed from the position.");
 }
 
+/**
+ * Validates candidate draft updates by comparing employee and position locations.
+ * Emits soft warnings on UI and data telemetry updates via web-sockets upon mismatch.
+ * @param {Object} req - SAP CAP native request context matrix
+ */
+async function processCandidateDraftUpdateValidation(req) {
+  const { cost, employee_ID } = req.data;
+  if (cost === undefined && employee_ID === undefined) return;
+
+  const candId = extractRequestContextId(req);
+  if (!candId) return;
+
+  const tx = cds.tx(req);
+
+  // Fix for N+1 problem
+  const cand = await tx.run(
+    SELECT.one.from(req.target)
+      .columns(c => {
+        c.employee_ID,
+        c.position(p => {
+          p.location
+        })
+      })
+      .where({ ID: candId })
+  );
+
+  if (!cand || !cand.position) return;
+
+  const targetEmployeeId = employee_ID || cand.employee_ID;
+  if (!targetEmployeeId) return;
+
+  const { Employees } = cds.entities('my.hrms');
+  const emp = await tx.run(SELECT.one.from(Employees).where({ ID: targetEmployeeId }));
+  if (!emp) return;
+
+  const posLocation = cand.position.location;
+  if (!posLocation || posLocation.toLowerCase() === 'any' || emp.location === posLocation) return;
+
+  req.warn({
+    message: `Employee location (${emp.location}) does not match project location (${posLocation})`,
+    target: "employee_ID",
+  });
+
+  if (global.io) {
+    global.io.emit("data_updated");
+  }
+}
+
 module.exports = {
   proposeNewCandidate,
   processCandidateHrmProfileLink,
   processQuickCandidateInlineEdit,
-  processCandidateRemoval
+  processCandidateRemoval,
+  processCandidateDraftUpdateValidation
 };

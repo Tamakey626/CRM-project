@@ -33,7 +33,8 @@ const {
   proposeNewCandidate,
   processCandidateHrmProfileLink,
   processQuickCandidateInlineEdit,
-  processCandidateRemoval
+  processCandidateRemoval,
+  processCandidateDraftUpdateValidation
 } = require('./utils/candidate-service');
 const {
   computePositionsRuntimeExtensions,
@@ -46,7 +47,7 @@ const {
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
 
 const hrServiceHandler = (srv) => {
-  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
+  const { Candidates, Projects, Positions, PositionMonthlyFinance } =
     srv.entities;
 
   // ==========================================
@@ -319,57 +320,12 @@ const hrServiceHandler = (srv) => {
     if (global.io) global.io.emit('data_updated');
   });
 
+  // === FIELD-LEVEL SECURITY: CANDIDATE DRAFTS MOVEMENT CONTROL ===
   srv.before("UPDATE", "Candidates.drafts", async (req) => {
-    const { cost, employee_ID } = req.data;
-    if (cost === undefined && employee_ID === undefined) return;
-
-    const candId =
-      req.data.ID ||
-      (req.params && req.params.length > 0
-        ? req.params[req.params.length - 1].ID
-        : null);
-    if (!candId) return;
-
-    const cand = await SELECT.one.from(req.target).where({ ID: candId });
-    if (!cand) return;
-
-    const posId = cand.position_ID;
-    if (!posId) return;
-
-    let pos = await SELECT.one.from(Positions.drafts).where({ ID: posId });
-    if (!pos) pos = await SELECT.one.from(Positions).where({ ID: posId });
-    if (!pos) return;
-
-    let proj = await SELECT.one
-      .from(Projects.drafts)
-      .where({ ID: pos.project_ID });
-    if (!proj)
-      proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
-    if (!proj) return;
-
-    const currentEmpId =
-      employee_ID !== undefined ? employee_ID : cand.employee_ID;
-    if (currentEmpId) {
-      const emp = await SELECT.one.from(Employees).where({ ID: currentEmpId });
-
-      if (
-        emp &&
-        pos.location &&
-        pos.location !== "any" &&
-        pos.location !== emp.location
-      ) {
-        req.warn({
-          message: `Employee location (${emp.location}) does not match project location (${pos.location})`,
-          target: "employee_ID",
-        });
-      }
-    }
-    if (global.io) {
-      global.io.emit('data_updated');
-    }
+    return await processCandidateDraftUpdateValidation(req);
   });
 
-  // === Lifecycles and Candidate Propositions ===
+  // === LIFECYCLES AND CANDIDATE PROPOSITIONS ===
   srv.on("addCandidate", async (req) => {
     return await proposeNewCandidate(req);
   });
