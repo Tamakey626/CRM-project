@@ -34,6 +34,7 @@ entity ProjectStatuses {
 entity Positions : managed {
     key ID              : UUID;
     title               : String(255);
+    department          : Association to PositionDepartments;
     departmentConfig    : Association to DepartmentStakeholders;
     tasks               : LargeString;
     requirements        : LargeString;
@@ -93,7 +94,6 @@ entity Employees : managed {
     location              : String(100);
     isProjectManager      : Boolean default false;
     isResourceManager     : Boolean default false;
-    department            : String(100);
     grade                 : String(50);
     profileLink           : String(1000);
     googleId              : String(100);

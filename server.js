@@ -85,7 +85,12 @@ cds.on('bootstrap', app => {
 
     app.post('/api/tech-login', (req, res) => {
         const { username, password } = req.body;
-
+        
+        if (username === process.env.TECH_ADMIN_USER && password === process.env.TECH_ADMIN_PASS) {
+            const token = jwt.sign({ email: username, role: 'Admin'}, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
+            LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'Admin' } })
+            return res.json({ token });
+        }
         // Проверяем Project Manager
         if (username === process.env.TECH_PM_USER && password === process.env.TECH_PM_PASS) {
             const token = jwt.sign({ email: username, role: 'PM' }, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
@@ -107,11 +112,6 @@ cds.on('bootstrap', app => {
             return res.json({ token });
         }
 
-        if (username === process.env.TECH_ADMIN_USER && password === process.env.TECH_ADMIN_PASSWORD) {
-            const token = jwt.sign({ email: username, role: 'Admin'}, process.env.TECH_JWT_SECRET, { expiresIn: '12h' });
-            LOG_AUTH.info('Technical login succeeded', { userId: username, payload: { role: 'Admin' } })
-            return res.json({ token });
-        }
 
         res.status(401).json({ error: 'Invalid username or password' });
     });

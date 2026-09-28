@@ -9,7 +9,6 @@
             <Column><Text text="Name" /></Column>
             <Column><Text text="Position" /></Column>
             <Column><Text text="Grade" /></Column>
-            <Column><Text text="Department" /></Column>
             <Column><Text text="Location" /></Column>
             <Column><Text text="Cost" /></Column>
             <Column><Text text="Start Date" /></Column>
@@ -22,7 +21,6 @@
                     <Text text="{employeeName}" />
                     <Text text="{positionTitle}" />
                     <Text text="{grade}" />
-                    <Text text="{department}" />
                     <Text text="{location}" />
                     <Text text="{cost}" />
                     <Text text="{startDate}" />

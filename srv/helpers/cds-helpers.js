@@ -124,15 +124,13 @@ async function resolveAvailableDepartments(req) {
   const user = req.user;
   const userEmail = user.id;
 
-  // 1. For Admin return all unique departments from Employees table
   if (user.is("Admin")) {
     const allDepts = await cds.db.run(
-      SELECT.distinct.from("my.hrms.Employees").columns("department")
+      SELECT.distinct.from("my.hrms.DepartmentStakeholders").columns("department") 
     );
     return allDepts.map(d => d.department).filter(Boolean);
   }
 
-  // 2. For RM look up assigned departments in DepartmentStakeholders by rmEmail
   if (user.is("ResourceManager")) {
     const rmDepts = await cds.db.run(
       SELECT.from("my.hrms.DepartmentStakeholders")
@@ -143,26 +141,17 @@ async function resolveAvailableDepartments(req) {
     return rmDepts.map(d => d.department).filter(Boolean);
   }
 
-  // 3. For PM or other roles return an empty array
   return [];
 }
 
 /**
- * Resolves configuration and authorization flags for the currently authenticated user session.
- * @param {Object} req - SAP CAP native request context matrix
- * @returns {Object} Matrix of role-based accessibility parameters
+ * Safely extracts unique entity ID from either parameter array or data payload context
+ * @param {object} req - SAP CAP native request context matrix
+ * @returns {string|null} Resolved unique record identifier
  */
-function resolveUserContext(req) {
-  const isRM = checkIsRMOnly(req);
-  const isAdmin = req.user.is("Admin");
-  const isDM = checkIsDMOnly(req);
-
-  return {
-    isRM: isRM,
-    canCreate: !isRM && !isDM,
-    isAdmin: isAdmin,
-    isDM: isDM
-  };
+function extractRequestContextId(req) {
+  if (!req) return null;
+  return req.params?.at(-1)?.ID || req.data?.ID || null;
 }
 
 module.exports = {
@@ -174,5 +163,5 @@ module.exports = {
   checkAndWithdrawCandidateFromOtherProjects,
   validateSystemAdminAssignment,
   resolveAvailableDepartments,
-  resolveUserContext
+  extractRequestContextId
 };
