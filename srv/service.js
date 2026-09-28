@@ -28,7 +28,9 @@ const {
   validateProjectDatesAndWebhooks,
   updateProjectStatusViaAction
 } = require('./utils/project-calculators');
-const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
+const {
+  processQuickFinanceInlineEdit
+} = require('./utils/finance-recalculator');
 const {
   proposeNewCandidate,
   processCandidateHrmProfileLink,
@@ -357,20 +359,9 @@ const hrServiceHandler = (srv) => {
     return await processCandidateRemoval(req);
   });
 
+  // === FINANCIAL SLOTS INLINE OPERATION INTERCEPTOR ===
   srv.on("quickEditFinance", "PositionMonthlyFinance", async (req) => {
-    const rowId = req.params[req.params.length - 1].ID;
-    const { paid, worked, netProfit } = req.data;
-
-    await UPDATE(PositionMonthlyFinance)
-      .set({ paid: parseFloat(paid) || 0, worked: parseFloat(worked) || 0, netProfit: parseFloat(netProfit) || 0 })
-      .where({ ID: rowId });
-
-    const updatedRow = await SELECT.one.from(PositionMonthlyFinance).where({ ID: rowId });
-
-    await performQuickFinanceRecalculation(updatedRow, req);
-
-    req.info("Finance record updated successfully!");
-    return updatedRow;
+    return await processQuickFinanceInlineEdit(req, PositionMonthlyFinance);
   });
 }
 
