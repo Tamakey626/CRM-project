@@ -45,8 +45,6 @@ const {
   processPositionRequestCancellation
 } = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
-const { deriveUiPage } = require('./utils/get-ui-context');
-const { requestContext } = require('./utils/get-request-context');
 const { photoPath } = require('./utils/hrm-photos');
 
 const hrServiceHandler = (srv) => {
