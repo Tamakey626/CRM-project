@@ -142,31 +142,6 @@ entity SystemAdmins : managed {
     employee     : Association to Employees;
 }
 
-entity EmployeeAllocations : managed {
-    key ID : UUID;
-    employee : Association to Employees;
-    project : Association to Projects;
-    position : Association to Positions;
-    yearMonth : String; // Формат 'YYYY-MM'
-    bookedHours : Decimal(10,2);
-    fte : Decimal(5,2);
-    startDate : Date;
-    endDate : Date;
-    hasNoEndDate : Boolean;
-    parserRawName : String; // Для сохранения алиасов из Google Sheets
-}
-
-entity AllocationWarnings : managed {
-    key ID : UUID;
-    allocation : Association to EmployeeAllocations;
-    message : String;
-}
-
-entity ProductionCalendar : managed {
-    key yearMonth : String; // Формат 'YYYY-MM'
-    normHours : Decimal(5,2);
-}
-
 entity AppLogs {
     key ID          : UUID;
     timestamp       : Timestamp @cds.on.insert: $now;
@@ -182,13 +157,9 @@ entity AppLogs {
     stack           : LargeString;
 }
 
-// ==========================================
-// РАДАР РЕСУРСОВ (Resource Radar)
-// ==========================================
-
 entity RadarAssignments {
     key ID              : UUID;
-    personProjectKey    : String(255); // Уникальный ключ (person||project)
+    personProjectKey    : String(255);
     department          : String(100);
     departmentAsPlanned : String(100);
     rmEmail             : String(255);
@@ -200,10 +171,10 @@ entity RadarAssignments {
     level               : String(50);
     startDate           : Date;
     endDate             : Date;
-    untilSource         : String(50);  // declared, estimated-from-load и т.д.
+    untilSource         : String(50); 
     pmEndDate           : Date;
-    state               : String(50);  // OK, LOAD_AFTER_END, END_DATE_PAST
-    says                : String(1000); // Человекочитаемое объяснение статуса
+    state               : String(50);
+    says                : String(1000);
     lastBookedMonth     : String(20);
     filePlannedTo       : String(20);
     planFormat          : String(20);
@@ -215,7 +186,7 @@ entity RadarAssignments {
 entity RadarAssignmentMonths {
     key ID          : UUID;
     assignment      : Association to RadarAssignments;
-    monthLabel      : String(20); // '2026-09'
+    monthLabel      : String(20);
     fte             : Decimal(5,2);
     workedPlanH     : Decimal(10,2);
     paidPlanH       : Decimal(10,2);
@@ -251,8 +222,8 @@ entity RadarChanges {
     project             : String(255);
     department          : String(100);
     pm                  : String(255);
-    type                : String(50); // hours_changed, assignment_added
-    metric              : String(50); // workedPlanH, paidPlanH
+    type                : String(50);
+    metric              : String(50);
     month               : String(20);
     prevVal             : Decimal(10,2);
     nextVal             : Decimal(10,2);
