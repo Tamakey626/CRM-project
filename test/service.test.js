@@ -418,18 +418,26 @@ describe('HRService Integration & RBAC Tests', () => {
     })
 
     test('8.2. Should trigger cascaded date recalculations upon quickEditFinance execution', async () => {
-      const financeRowId = 'f1000000-0000-0000-0000-000000000001'
-      const actionUrl = `${BASE_URL}/PositionMonthlyFinance(ID=${financeRowId},IsActiveEntity=true)/HRService.quickEditFinance`
+      const financeRowId = 'f1000000-0000-0000-0000-000000000001';
+      const actionUrl = `${BASE_URL}/PositionMonthlyFinance(ID=${financeRowId},IsActiveEntity=true)/HRService.quickEditFinance`;
 
       const payload = {
         paid: 160.00,
         worked: 150.00,
         netProfit: 3500.00
-      }
+      };
 
-      const response = await POST(actionUrl, payload, headers.admin)
-      expect([200, 204]).toContain(response.status)
-    })
+      const response = await POST(actionUrl, payload, headers.admin);
+
+      expect(response.status).toBe(200);
+
+      const result = response.data.value || response.data;
+      expect(result).toBeDefined();
+
+      expect(Number(result.paid)).toBe(160.00);
+      expect(Number(result.worked)).toBe(150.00);
+      expect(Number(result.netProfit)).toBe(3500.00);
+    });
 
     test('8.3. Should dynamically roll up project start and end dates based on nested positions during SAVE', async () => {
       const projectId = '22222222-2222-2222-2222-222222222222'
