@@ -200,11 +200,11 @@ async function executeGoogleSync(projectId, req = null) {
 /**
  * 2. Helper Function for Reading and Parsing Google Sheets with Caching
  */
-async function fetchGoogleSheetData(project) {
+async function fetchGoogleSheetData(project, _tx, { fresh = false } = {}) {
   if (!project || !project.googleSheetLink) return null;
 
   const cacheKey = `pnl_${project.googleSheetLink}`;
-  const cachedSheet = sheetCache.get(cacheKey);
+  const cachedSheet = fresh ? null : sheetCache.get(cacheKey);
   if (cachedSheet) {
     LOG.debug('Google Sheets cache hit', { payload: { projectId: project.ID } });
     console.log(`[Google Cache Hit] Returning cached P&L for project ${project.ID}`);

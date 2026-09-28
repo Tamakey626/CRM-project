@@ -16,6 +16,7 @@ sap.ui.define([
         override: {
             onExit: function () {
                 if (this._oCanvasObserver) this._oCanvasObserver.disconnect();
+                sap.ui.getCore().getEventBus().unsubscribe("projectmanager", "pnlSynced", this._refreshAllCustomData, this);
             },
             onInit: function () {
                 this.base.getView().setModel(
@@ -26,6 +27,8 @@ sap.ui.define([
 
                 // Подключение WebSocket
                 this._initSocket();
+
+                sap.ui.getCore().getEventBus().subscribe("projectmanager", "pnlSynced", this._refreshAllCustomData, this);
 
                 // Авто-обновление при возврате на страницу проекта
                 var oRouting = this.base.getExtensionAPI().getRouting();

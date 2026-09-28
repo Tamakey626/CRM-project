@@ -48,10 +48,6 @@ async function collectTargets(pmEmail, positionIds) {
     const project = await readOne(Projects, { ID: projectIds[0] });
     if (!project) return { skip: true, message: 'Project not found.' };
 
-    if ((project.ownerEmail || '').toLowerCase() !== pmEmail.toLowerCase()) {
-        return { skip: true, message: 'Only the project owner can add RMs to the project chat.' };
-    }
-
     const spaceId = parseChatSpaceId(project.googleChatWebhook);
     if (!spaceId) return { skip: true, message: 'Google Chat space is not set for this project.' };
 
