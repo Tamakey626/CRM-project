@@ -7,8 +7,7 @@ const {
   checkIsRMOnly,
   checkAndWithdrawCandidateFromOtherProjects,
   validateSystemAdminAssignment,
-  resolveAvailableDepartments,
-  resolveUserContext
+  resolveAvailableDepartments
 } = require('./helpers/cds-helpers');
 const { maskSensitiveProjectDataForDM,
   maskSensitiveCandidateDataForDM,
@@ -21,6 +20,7 @@ const { handleServiceError } = require('./helpers/error-handler');
 const { handleProjectPnLPreview } = require('./helpers/pnl-helpers');
 
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
+const { processUserInfoResolution } = require('./utils/user-service');
 const {
   computeProjectAnalytics,
   autoUpdateProjectStatus,
@@ -176,11 +176,9 @@ const hrServiceHandler = (srv) => {
     await computePositionsRuntimeExtensions(data, req);
   });
 
+  // === USER SECURITY AND PROFILE CONTEXT RESOLUTION ===
   srv.on("getUserInfo", async (req) => {
-    const userContext = resolveUserContext(req);
-    const emp = await SELECT.one.from('my.hrms.Employees').columns('ID', 'photoFile')
-      .where({ email: req.user.id, lifecycleStatus: 'ACTUAL' });
-    return { ...userContext, photoUrl: emp?.photoFile ? photoPath(emp.ID) : null };
+    return await processUserInfoResolution(req, photoPath);
   });
 
   // === RESOLVE AVAILABLE DEPARTMENTS FOR SELECTOR ===

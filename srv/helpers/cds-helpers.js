@@ -148,24 +148,6 @@ async function resolveAvailableDepartments(req) {
 }
 
 /**
- * Resolves configuration and authorization flags for the currently authenticated user session.
- * @param {Object} req - SAP CAP native request context matrix
- * @returns {Object} Matrix of role-based accessibility parameters
- */
-function resolveUserContext(req) {
-  const isRM = checkIsRMOnly(req);
-  const isAdmin = req.user.is("Admin");
-  const isDM = checkIsDMOnly(req);
-
-  return {
-    isRM: isRM,
-    canCreate: !isRM && !isDM,
-    isAdmin: isAdmin,
-    isDM: isDM
-  };
-}
-
-/**
  * Safely extracts unique entity ID from either parameter array or data payload context
  * @param {object} req - SAP CAP native request context matrix
  * @returns {string|null} Resolved unique record identifier
@@ -184,6 +166,5 @@ module.exports = {
   checkAndWithdrawCandidateFromOtherProjects,
   validateSystemAdminAssignment,
   resolveAvailableDepartments,
-  resolveUserContext,
   extractRequestContextId
 };
