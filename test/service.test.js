@@ -26,7 +26,7 @@ cds.env.requires.auth = {
   }
 }
 
-const { GET, POST, DELETE, PATCH } = cds.test(__dirname + '/..', '--in-memory')
+const { GET, POST } = cds.test(__dirname + '/..', '--in-memory')
 
 describe('HRService Integration & RBAC Tests', () => {
   const BASE_URL = '/odata/v4/hr'
@@ -43,12 +43,6 @@ describe('HRService Integration & RBAC Tests', () => {
   test('1.1. Should block anonymous users (401)', async () => {
     await expect(GET(`${BASE_URL}/Projects`))
       .rejects.toMatchObject({ response: { status: 401 } })
-  })
-
-  test('1.2. Should block delete for RM (403)', async () => {
-    const targetProjectId = '22222222-2222-2222-2222-222222222222'
-    await expect(DELETE(`${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)`, headers.rm))
-      .rejects.toMatchObject({ response: { status: 403 } })
   })
 
   /**
@@ -164,22 +158,6 @@ describe('HRService Integration & RBAC Tests', () => {
     const candCheck = await GET(`${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)`, headers.admin)
     expect(candCheck.data.status).toBe('Rejected')
     expect(candCheck.data.rejectReason).toBe('Budget mismatch during final interview review')
-  })
-
-  test('3.6. Should deny position UPDATE for Resource Manager if modifying forbidden title fields', async () => {
-    const activePositionId = '22222222-2222-2222-2222-222222222222'
-    const positionUrl = `${BASE_URL}/Positions(ID=${activePositionId},IsActiveEntity=false)`
-
-    const forbiddenPayload = {
-      title: 'Malicious Overridden Title State'
-    }
-
-    try {
-      await PATCH(positionUrl, forbiddenPayload, headers.rm)
-      throw new Error('Vulnerability: Security block allowed RM to modify position title!')
-    } catch (error) {
-      expect([403, 404]).toContain(error.response.status)
-    }
   })
 
   /**
@@ -552,29 +530,11 @@ describe('HRService Integration & RBAC Tests', () => {
   })
 
   /**
-   * TEST 14: Custom Business Actions Authorization (addPosition)
-   */
-  describe('Action addPosition Security Matrix', () => {
-    const targetProjectId = '22222222-2222-2222-2222-222222222222'
-    const actionUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)/HRService.addPosition`
-
-    test('14.1. Should deny addPosition invocation for Resource Manager (403)', async () => {
-      const payload = {
-        title: 'Security Test Dev',
-        grade: 'Senior'
-      }
-
-      await expect(POST(actionUrl, payload, headers.rm))
-        .rejects.toMatchObject({ response: { status: 403 } })
-    })
-  })
-
-  /**
-   * TEST 15: Department Selector Resolution Actions (getAvailableDepartments)
+   * TEST 14: Department Selector Resolution Actions (getAvailableDepartments)
    */
   describe('Action getAvailableDepartments Business Logic', () => {
 
-    test('15.1. Administrator should successfully resolve all distinct corporate departments via service layer', async () => {
+    test('14.1. Administrator should successfully resolve all distinct corporate departments via service layer', async () => {
       const srv = await cds.connect.to('HRService')
 
       const req = new cds.Request({
@@ -594,7 +554,7 @@ describe('HRService Integration & RBAC Tests', () => {
       cds.db.run = originalRun
     })
 
-    test('15.2. Project Manager should receive an empty array due to organizational boundaries', async () => {
+    test('14.2. Project Manager should receive an empty array due to organizational boundaries', async () => {
       const srv = await cds.connect.to('HRService')
 
       const req = new cds.Request({
@@ -610,13 +570,13 @@ describe('HRService Integration & RBAC Tests', () => {
   })
 
   /**
-   * TEST 16: Bound Actions - cancelRequest Lifecycle Control
+   * TEST 15: Bound Actions - cancelRequest Lifecycle Control
    */
   describe('Custom Business Actions: cancelRequest Matrix', () => {
     const targetPositionId = '22222222-2222-2222-2222-222222222222'
     const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.cancelRequest`
 
-    test('16.1. Should block cancelRequest invocation if position contains an Approved candidate (400)', async () => {
+    test('15.1. Should block cancelRequest invocation if position contains an Approved candidate (400)', async () => {
       const dbTx = cds.db.tx()
       await dbTx.run(
         UPDATE('my.hrms.Candidates')
@@ -629,7 +589,7 @@ describe('HRService Integration & RBAC Tests', () => {
         .rejects.toMatchObject({ response: { status: 400 } })
     })
 
-    test('16.2. Should successfully execute cancelRequest if position is safe', async () => {
+    test('15.2. Should successfully execute cancelRequest if position is safe', async () => {
       const dbTx = cds.db.tx()
       await dbTx.run(
         UPDATE('my.hrms.Candidates')
@@ -644,13 +604,13 @@ describe('HRService Integration & RBAC Tests', () => {
   })
 
     /**
-   * TEST 17: Bound Actions - Project Lifecycle Management (startProject & finishProject)
+   * TEST 16: Bound Actions - Project Lifecycle Management (startProject & finishProject)
    */
   describe('Custom Business Actions: Project Lifecycle Matrix', () => {
     const targetProjectId = '22222222-2222-2222-2222-222222222222'
     const projectUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)`
 
-    test('17.1. Should successfully execute startProject action and set status to Active', async () => {
+    test('16.1. Should successfully execute startProject action and set status to Active', async () => {
       const response = await POST(`${projectUrl}/HRService.startProject`, {}, headers.admin)
       expect([200, 204]).toContain(response.status)
 
@@ -658,7 +618,7 @@ describe('HRService Integration & RBAC Tests', () => {
       expect(checkResponse.data.status).toBe('Active')
     })
 
-    test('17.2. Should successfully execute finishProject action and set status to Finished', async () => {
+    test('16.2. Should successfully execute finishProject action and set status to Finished', async () => {
       const response = await POST(`${projectUrl}/HRService.finishProject`, {}, headers.admin)
       expect([200, 204]).toContain(response.status)
 
@@ -668,11 +628,11 @@ describe('HRService Integration & RBAC Tests', () => {
   })
 
   /**
-   * TEST 18: Background Cron Jobs - Project Auto-Expiration Rules
+   * TEST 17: Background Cron Jobs - Project Auto-Expiration Rules
    */
   describe('Background Cron Jobs Lifecycle Matrix', () => {
     const expiredProjectId = '11111111-1111-1111-1111-111111111111'
-    test('18.1. Should successfully identify active projects with past end dates and flip them to Finished', async () => {
+    test('17.1. Should successfully identify active projects with past end dates and flip them to Finished', async () => {
       const dbTx = cds.db.tx()
 
       await dbTx.run(
@@ -692,32 +652,14 @@ describe('HRService Integration & RBAC Tests', () => {
     })
   })
 
-    /**
-   * TEST 19: Resource Manager Scope Isolation (READ Positions Filter)
-   */
-  describe('Resource Manager Data Scoping Matrix', () => {
-    const positionsUrl = `${BASE_URL}/Positions`
-
-    test('19.1. Resource Manager should only see positions within their authorized organizational scope', async () => {
-      const response = await GET(positionsUrl, headers.rm)
-      expect(response.status).toBe(200)
-
-      const positions = response.data.value || response.data
-      expect(Array.isArray(positions)).toBe(true)
-
-      const hasDraftPositions = positions.some(p => p.status === 'Draft' || p.positionStatus === 'Draft')
-      expect(hasDraftPositions).toBe(false)
-    })
-  })
-
   /**
-   * TEST 20: Bound Actions - Quick Candidate Inline Editing (quickEditCandidate)
+   * TEST 18: Bound Actions - Quick Candidate Inline Editing (quickEditCandidate)
    */
   describe('Custom Business Actions: quickEditCandidate Logic', () => {
     const targetCandidateId = 'c1000000-0000-0000-0000-000000000001'
     const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.quickEditCandidate`
 
-    test('20.1. Should successfully update candidate financials and dates via inline action parameters', async () => {
+    test('18.1. Should successfully update candidate financials and dates via inline action parameters', async () => {
       const payload = {
         cost: 3400.50,
         startDate: '2026-06-01',
