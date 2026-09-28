@@ -267,14 +267,30 @@ annotate service.Projects with @(
             Label: 'Project Name'
         },
         {
+            $Type : 'UI.DataFieldWithUrl',
+            Value : googleSheetLabel,
+            Url   : googleSheetLink,
+            Label : 'Google Sheet',
+            @HTML5.LinkTarget : '_blank',
+            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] }, { $Eq: [ { $Path: 'IsActiveEntity' }, false ] } ] } }
+        },
+        {
             Value: googleSheetLink,
             Label: 'Google Sheet URL',
-            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] } ] } }
+            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] }, { $Eq: [ { $Path: 'IsActiveEntity' }, true ] } ] } }
+        },
+        {
+            $Type : 'UI.DataFieldWithUrl',
+            Value : googleChatWebhook,
+            Url   : googleChatSpaceUrl,
+            Label : 'Google Chat Space',
+            @HTML5.LinkTarget : '_blank',
+            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] }, { $Eq: [ { $Path: 'IsActiveEntity' }, false ] } ] } }
         },
         {
             Value: googleChatWebhook,
-            Label: 'Google Chat Webhook URL',
-            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] } ] } }
+            Label: 'Google Chat Space',
+            @UI.Hidden : { $edmJson: { $Or: [ { $Eq: [ { $Path: 'isRM' }, true ] }, { $Eq: [ { $Path: 'isDM' }, true ] }, { $Eq: [ { $Path: 'IsActiveEntity' }, true ] } ] } }
         }
     ]},
 
@@ -458,16 +474,6 @@ annotate service.Positions with @(
         { Value: isDM, ![@UI.Hidden] : true },
         {
             $Type : 'UI.DataFieldForAction',
-            Action: 'HRService.sendRequest',
-            Label : 'Send Request',
-            InvocationGrouping: #ChangeSet,
-            @UI.Hidden: {$edmJson: {$Or: [
-            {$Eq: [{$Path: 'project/isRM'}, true]}, 
-            {$Eq: [{$Path: 'project/isDM'}, true]}
-        ]}}
-        },
-        {
-            $Type : 'UI.DataFieldForAction',
             Action: 'HRService.cancelRequest',
             Label : 'Cancel Request',
             InvocationGrouping: #ChangeSet,
@@ -557,16 +563,6 @@ annotate service.Positions with @(
         },
         {
             $Type : 'UI.DataFieldForAction',
-            Action: 'HRService.sendRequest',
-            Label : 'Send Request',
-            InvocationGrouping: #ChangeSet,
-            @UI.Hidden: {$edmJson: {$Or: [
-            {$Eq: [{$Path: 'project/isRM'}, true]}, 
-            {$Eq: [{$Path: 'project/isDM'}, true]}
-        ]}}
-        },
-        {
-            $Type : 'UI.DataFieldForAction',
             Action: 'HRService.cancelRequest',
             Label : 'Cancel Request',
             InvocationGrouping: #ChangeSet,
@@ -650,6 +646,10 @@ annotate service.Positions with @(
             Label: 'Role Title'
         },
         {
+            Value: department.defaultDepartment.department,
+            Label: 'Department'
+        },
+        {
             Value: stack,
             Label: 'Tech Stack'
         },
@@ -717,7 +717,6 @@ annotate service.Positions with @(Common.SideEffects #RefreshCandidatesList: {
     ]
 });
 
-
 annotate service.Candidates with @(
     UI.CreateHidden              : true,
     UI.DeleteHidden              : { $edmJson: { $Eq: [ { $Path: 'isDM' }, true ] } },
@@ -753,11 +752,6 @@ annotate service.Candidates with @(
         {
             Value: employee.grade,
             Label: 'Grade',
-            @HTML5.CssDefaults : {width : '10%'}
-        },
-        {
-            Value: employee.department,
-            Label: 'Department',
             @HTML5.CssDefaults : {width : '10%'}
         },
         {
@@ -807,7 +801,9 @@ annotate service.Candidates with @(
         TypeName      : 'Candidate',
         TypeNamePlural: 'Candidates',
         Title         : {Value: employee.fullName},
-        Description   : {Value: status}
+        Description   : {Value: status},
+        ImageUrl      : photoUrl,
+        TypeImageUrl  : 'sap-icon://person-placeholder'
     },
 
     UI.HeaderFacets              : [{
@@ -883,10 +879,6 @@ annotate service.Candidates with @(
             Label: 'Grade'
         },
         {
-            Value: employee.department,
-            Label: 'Department'
-        },
-        {
             Value: employee.location,
             Label: 'Location'
         },
@@ -915,10 +907,6 @@ annotate service.Candidates with {
                 {
                     $Type            : 'Common.ValueListParameterDisplayOnly',
                     ValueListProperty: 'grade',
-                },
-                {
-                    $Type            : 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty: 'department',
                 },
                 {
                     $Type            : 'Common.ValueListParameterDisplayOnly',
@@ -1269,7 +1257,7 @@ annotate service.Projects with {
 };
 
 annotate service.Positions with {
-    title           @(
+    title @(
         Common.FieldControl: editControl,
         Common.ValueListWithFixedValues: true,
         Common.ValueList: {
@@ -1280,10 +1268,17 @@ annotate service.Positions with {
                     $Type: 'Common.ValueListParameterInOut',
                     LocalDataProperty: title,
                     ValueListProperty: 'positionTitle'
+                },
+                {
+                    $Type: 'Common.ValueListParameterOut', 
+                    LocalDataProperty: department_ID,
+                    ValueListProperty: 'ID'
                 }
             ]
         }
     );
+
+    department @(Common.FieldControl: #ReadOnly);
     stack           @(Common.FieldControl: editControl);
     grade           @(Common.FieldControl: editControl);
     tasks           @(Common.FieldControl: editControl);
@@ -1366,7 +1361,6 @@ annotate service.PositionDepartments with @(
 annotate service.PositionDepartments with {
     positionTitle @Common.FieldControl: #Mandatory;
 
-    // 1. Аннотируем саму ассоциацию (без _ID)
     defaultDepartment @(
         Common.FieldControl: #Mandatory,
         Common.Label: 'Department',

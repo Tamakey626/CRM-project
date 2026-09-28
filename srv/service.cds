@@ -95,6 +95,8 @@ service HRService {
         candidatesList : Association to many ProjectCandidates on candidatesList.projectId = $self.ID,
         projectFinance : Association to many ProjectMonthlyFinance on projectFinance.project_ID = $self.ID,
         virtual null as isRM : Boolean,
+        virtual null as googleSheetLabel : String,
+        virtual null as googleChatSpaceUrl : String,
         virtual 1 as editControl : Integer,
     } actions {
         @Core.OperationAvailable: in.isStartProjectEnabled
@@ -141,7 +143,7 @@ service HRService {
         { grant: [ 'READ', 'UPDATE', 'addCandidate' ], to: 'ResourceManager', where: '(responsible = $user or exists accesses[employee.email = $user] or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and project.status <> ''Draft''' },
         { grant: ['READ', 'UPDATE'], to: 'DeliveryManager', where: 'project.ownerEmail = $user or project.deliveryManagerEmail = $user or exists accesses[employee.email = $user]' }    ]
     entity Positions as projection on my.Positions {
-        ID, title, tasks, requirements, notes, location, responsible, stack, startDate, endDate, grade, project, plannedCost, candidates, monthlyFinance, totalPaid, totalWorked, totalNetProfit, accesses, departmentConfig,
+        ID, title, tasks, department, requirements, notes, location, responsible, stack, startDate, endDate, grade, project, plannedCost, candidates, monthlyFinance, totalPaid, totalWorked, totalNetProfit, accesses, departmentConfig,
         @readonly @Core.Computed @Common.FieldControl: #ReadOnly
         status as positionStatus : String(50),
         project.status as status : String(50),
@@ -201,6 +203,7 @@ service HRService {
         canCreate: Boolean;
         isAdmin: Boolean;
         isDM: Boolean;
+        photoUrl: String;
     };
     
     @cds.redirection.target
@@ -242,8 +245,8 @@ service HRService {
         position.project.ID as projectId : UUID,
         (employee.lastName || ' ' || employee.firstName) as employeeName : String(200),
         employee.grade as grade : String(50),
-        employee.department as department : String(100),
-        employee.location as location : String(100)
+        employee.location as location : String(100),
+        virtual null as photoUrl : String
     } actions {
         @cds.odata.bindingparameter.name: 'in'
         action openHrmProfile();
@@ -323,13 +326,13 @@ service HRService {
     entity ProjectManagers as projection on my.Employees {
         *,
         lastName || ' ' || firstName as fullName : String(200)
-    } where isProjectManager = true;
+    } where isProjectManager = true and lifecycleStatus = 'ACTUAL';
 
     @readonly
     entity ResourceManagers as projection on my.Employees {
         *,
         lastName || ' ' || firstName as fullName : String(200)
-    } where isResourceManager = true;
+    } where isResourceManager = true and lifecycleStatus = 'ACTUAL';
 
     @readonly
     entity Locations as projection on my.Locations;
@@ -347,7 +350,6 @@ service HRService {
         position.project.ID as projectId : UUID,
         (employee.lastName || ' ' || employee.firstName) as employeeName : String(200),
         employee.grade as grade : String(50),
-        employee.department as department : String(100),
         employee.location as location : String(100)
     };
 

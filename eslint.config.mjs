@@ -7,7 +7,7 @@ export default [
       "**/gen/**",
       "**/dist/**",
       "**/libs/**",
-      "**/gen/**",
+      "**/sapui5/**",
       "**/.cds/**",
       "**/node_modules/**"
     ]
@@ -20,6 +20,7 @@ export default [
         MutationObserver: "readonly",
         console: "readonly",
         fetch: "readonly",
+        AbortSignal: "readonly",
         sap: "readonly"
       }
     },

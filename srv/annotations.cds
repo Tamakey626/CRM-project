@@ -13,7 +13,6 @@ annotate HRService.SystemAdmins with @(
         { $Type: 'UI.DataField', Value: employee.firstName, Label: 'First Name' },
         { $Type: 'UI.DataField', Value: employee.lastName, Label: 'Last Name' },
         { $Type: 'UI.DataField', Value: employee.email, Label: 'Email' },
-        { $Type: 'UI.DataField', Value: employee.department, Label: 'Department' },
         { $Type: 'UI.DataField', Value: createdBy },
         { $Type: 'UI.DataField', Value: createdAt }
     ],
@@ -32,7 +31,6 @@ annotate HRService.SystemAdmins with @(
     UI.FieldGroup #EmployeeDetails: {
         Data: [
             { $Type: 'UI.DataField', Value: employee_ID, Label: 'Employee / Email' },
-            { $Type: 'UI.DataField', Value: employee.department, Label: 'Department' },
             { $Type: 'UI.DataField', Value: employee.location, Label: 'Location' },
             { $Type: 'UI.DataField', Value: employee.grade, Label: 'Grade' }
         ]
@@ -65,10 +63,6 @@ annotate HRService.SystemAdmins with {
                 {
                     $Type: 'Common.ValueListParameterDisplayOnly',
                     ValueListProperty: 'fullName'
-                },
-                {
-                    $Type: 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty: 'department'
                 }
             ]
         }
@@ -78,7 +72,20 @@ annotate HRService.SystemAdmins with {
 // --- ACTION PARAMETERS LABELS ---
 annotate HRService.Projects actions {
     addPosition(
-        title @title: 'Title',
+        title @(
+            Common.ValueListWithFixedValues: true,
+            Common.ValueList: {
+                Label: 'Select Position',
+                CollectionPath: 'PositionDepartments',
+                Parameters: [
+                    {
+                        $Type: 'Common.ValueListParameterInOut',
+                        LocalDataProperty: title,
+                        ValueListProperty: 'positionTitle'
+                    }
+                ]
+            }
+        ),
         tasks @title: 'Tasks' @UI.MultiLineText: true,
         requirements @title: 'Requirements' @UI.MultiLineText: true,
         notes @title: 'Notes' @UI.MultiLineText: true,
@@ -161,7 +168,6 @@ annotate HRService.Candidates actions {
 annotate HRService.Employees with {
     ID         @title: 'Full Name';
     email      @title: 'Email';
-    department @title: 'Department';
 };
 
 // --- PROJECTS & POSITIONS LABELS & VALIDATIONS ---
@@ -169,7 +175,7 @@ annotate my.Projects with {
     startDate       @title: 'Start Date';
     endDate         @title: 'End Date';
     googleSheetLink @title: 'Google Sheet URL' @assert.format: '^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9-_]+.*$';
-    googleChatWebhook @title: 'Google Chat Webhook';
+    googleChatWebhook @title: 'Google Chat Space';
     isAutoParser    @title: 'Automatic Parser';
 };
 

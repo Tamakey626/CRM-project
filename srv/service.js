@@ -1,5 +1,4 @@
 const cds = require("@sap/cds");
-const { syncEmployees } = require("./hrm-sync");
 const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
 const { getLogger } = require('./utils/logger-service');
 const axios = require('axios');
@@ -10,23 +9,37 @@ const {
   checkIsRMOnly,
   checkAndWithdrawCandidateFromOtherProjects,
   validateSystemAdminAssignment,
-  resolveAvailableDepartments,
-  resolveUserContext
+  resolveAvailableDepartments
 } = require('./helpers/cds-helpers');
 const { maskSensitiveProjectDataForDM,
-  maskSensitiveCandidateDataForDM
+  maskSensitiveCandidateDataForDM,
+  applyPositionReadScopeFilter,
+  validatePositionDeletePermission,
+  validateProjectUpdatePermission,
+  maskProjectControlFlagsForRM
  } = require('./helpers/security-masks');
+const { handleServiceError } = require('./helpers/error-handler');
+const { handleProjectPnLPreview } = require('./helpers/pnl-helpers');
+
 const { executeGoogleSync, fetchGoogleSheetData, importPositionsFromPnL } = require('./utils/google-sheets');
+const { processUserInfoResolution } = require('./utils/user-service');
 const {
   computeProjectAnalytics,
   autoUpdateProjectStatus,
   processProjectSaveValidation,
   validateProjectDatesAndWebhooks,
-  updateProjectStatusViaAction,
-  checkAndExpirePastProjects
+  updateProjectStatusViaAction
 } = require('./utils/project-calculators');
-const { performQuickFinanceRecalculation } = require('./utils/finance-recalculator');
-const { proposeNewCandidate, processCandidateHrmProfileLink } = require('./utils/candidate-service');
+const {
+  processQuickFinanceInlineEdit
+} = require('./utils/finance-recalculator');
+const {
+  proposeNewCandidate,
+  processCandidateHrmProfileLink,
+  processQuickCandidateInlineEdit,
+  processCandidateRemoval,
+  processCandidateDraftUpdateValidation
+} = require('./utils/candidate-service');
 const {
   computePositionsRuntimeExtensions,
   processPositionCancellation,
@@ -36,90 +49,45 @@ const {
   processPositionRequestCancellation
 } = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
-const { deriveUiPage } = require('./utils/get-ui-context');
-const { requestContext } = require('./utils/get-request-context');
+const { photoPath } = require('./utils/hrm-photos');
 
 const hrServiceHandler = (srv) => {
-  const { Candidates, Projects, Positions, Employees, PositionMonthlyFinance } =
+  const { Candidates, Projects, Positions, PositionMonthlyFinance } =
     srv.entities;
 
-  const LOG_DB = getLogger('db');
+  // ==========================================
+  // INFRASTRUCTURE & CORE TELEMETRY
+  // ==========================================
 
+  // === GLOBAL SERVICE ERROR LOGGING INTERCEPTOR ===
   srv.on('error', (err, req) => {
-    const ctx = requestContext.getStore();
-    const uiPage = ctx?.uiPage || deriveUiPage(req);
-
-    const status = err.status || err.statusCode || 500;
-    const isCritical = status >= 500;
-
-    const logPayload = {
-      entity: req.target?.name,
-      uiPage,
-      operation: req.event,
-      payload: req.data,
-      reason: err.message,
-      stack: err.stack,
-      userId: req.user?.id
-    };
-
-    if (isCritical) {
-      const logCritical = typeof LOG_DB.critical === 'function'
-        ? LOG_DB.critical.bind(LOG_DB)
-        : LOG_DB.error.bind(LOG_DB);
-
-      logCritical(`[SERVER ERROR ${status}] ${err.message}`, logPayload);
-    } else {
-      LOG_DB.warn(`[CLIENT ERROR ${status}] ${err.message}`, logPayload);
-    }
+    handleServiceError(err, req);
   });
 
-  // Запуск фоновой синхронизации со справочниками HRM и других фоновых задач
+  // === BACKGROUND UTILITIES & CORE SERVICE INITIALIZATION ===
   cds.once('served', async () => {
     const LOG_SYNC = getLogger('hrm-sync');
-    const LOG_CRON = getLogger('cron')
+    const LOG_CRON = getLogger('cron');
 
-    if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HRM_SYNC === 'true') {
-      LOG_SYNC.info('Starting HRM sync');
-      try {
-        await syncEmployees();
-        LOG_SYNC.info('HRM sync completed successfully');
-      } catch (err) {
-        LOG_SYNC.error('HRM sync failed', { reason: err.message, stack: err.stack });
-      }
-    } else {
-      LOG_SYNC.info('Local dev mode: skipping HRM sync, using mock CSV data');
-    }
+    const { runHrmDirectorySync, processProjectExpiration } = require('./helpers/cds-served-helpers');
+    const { syncEmployees } = require("./hrm-sync");
+    const { checkAndExpirePastProjects } = require("./utils/project-calculators");
 
+    // 1. Run sync check on startup
+    await runHrmDirectorySync(syncEmployees, LOG_SYNC);
+
+    // 2. Establish 24-hour Interval for Expired Projects
     setInterval(async () => {
       try {
         console.log('--- Checking for expired projects ---');
         const tx = cds.tx();
         const today = new Date().toISOString().split('T')[0];
-        
-        const expiredProjects = await tx.run(
-          SELECT.from('my.hrms.Projects')
-            .where({ status: 'Active', endDate: { '<': today } })
-        );
 
-        if (expiredProjects.length > 0) {
-          const ids = expiredProjects.map(p => p.ID);
-          await tx.run(
-            UPDATE('my.hrms.Projects')
-              .set({ status: 'Finished' })
-              .where({ ID: { 'in': ids } })
-          );
-
-          LOG_CRON.info(`Auto-finished ${expiredProjects.length} expired projects`, {
-            payload: { projectIds: ids }
-          });
-
-          if (global.io) global.io.emit('data_updated');
-          await tx.commit();
-        }
+        await processProjectExpiration(tx, Projects, today, LOG_CRON);
       } catch (err) {
-        LOG_CRON.critical('Auto-finish cron job failed', { 
-          reason: err.message, 
-          stack: err.stack 
+        LOG_CRON.critical('Auto-finish cron job failed', {
+          reason: err.message,
+          stack: err.stack
         });
       }
       await checkAndExpirePastProjects(LOG_CRON);
@@ -127,109 +95,68 @@ const hrServiceHandler = (srv) => {
   });
 
   // ==========================================
-  // ПРОВЕРКИ ПРАВ (FIELD-LEVEL SECURITY)
+  // RIGHTS CHECKS (FIELD-LEVEL SECURITY)
   // ==========================================
-    // --- ПРОВЕРКА ПРАВ: ПРОЕКТЫ ---
-srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
-    if (req.query && req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      req.query.where(`(responsible = '${req.user.id}' or exists accesses[employee.email = '${req.user.id}'] or departmentConfig.rmEmail = '${req.user.id}' or exists departmentConfig.stakeholders[email = '${req.user.id}']) and positionStatus != 'Draft'`);
-    }
-    if (req.query && req.query.SELECT && req.query.SELECT.where) {
-      neutralizeFilter(req.query.SELECT.where, 'status');
-    }
+
+  // === FIELD-LEVEL SECURITY: POSITIONS READ SCOPING ===
+  srv.before("READ", ["Positions", "Positions.drafts"], (req) => {
+    applyPositionReadScopeFilter(req);
   });
 
+  // === FIELD-LEVEL SECURITY: POSITIONS DELETE CONTROL ===
   srv.before("DELETE", ["Positions", "Positions.drafts"], (req) => {
-      if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-        getLogger('auth').warn('Delete blocked: insufficient permissions', {
-          userId: req.user.id,
-          entity: 'Positions',
-          payload: { attemptedId: req.data?.ID }
-        });
-        return req.error(403, "Forbidden.");
+    validatePositionDeletePermission(req);
+  });
+
+  // === FIELD-LEVEL SECURITY: PROJECTS READ SCOPING ===
+  srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
+      if (req.query && req.query.SELECT && req.query.SELECT.where) {
+        neutralizeFilter(req.query.SELECT.where, 'positionStatus');
       }
-  });
+    });
 
-  // 2. Мгновенная блокировка удаления в UI (Draft режим)
-  srv.before("DELETE", ["Positions", "Positions.drafts"], (req) => {
-    if (req.user.is("ResourceManager") && !req.user.is("ProjectManager") && !req.user.is("Admin")) {
-      return req.error(403, "Forbidden.");
-    }
-  });
-
-srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
-    if (req.query && req.query.SELECT && req.query.SELECT.where) {
-      neutralizeFilter(req.query.SELECT.where, 'positionStatus');
-    }
-  });
+  // === FIELD-LEVEL SECURITY: PROJECTS UPDATE CONTROL ===
   srv.before("UPDATE", "Projects", async (req) => {
-    // Админы и PM могут менять всё, пропускаем их
-    if (req.user.is("Admin") || req.user.is("ProjectManager")) return;
-    if (req.user.is("DeliveryManager")) {
-      return req.error(403, "Delivery Managers cannot edit project details.");
-    }
-
-    // Ограничения исключительно для Resource Manager
-    if (req.user.is("ResourceManager")) {
-      const forbiddenFields = [
-        "name",
-        "description",
-        "budget",
-        "duration",
-        "ownerEmail",
-      ];
-      const dbProject = await SELECT.one
-        .from(Projects)
-        .where({ ID: req.data.ID });
-      if (!dbProject) return;
-
-      for (let field of forbiddenFields) {
-        if (field in req.data && req.data[field] !== dbProject[field]) {
-              return req.error(
-                403,
-                `You are not allowed to modify project field (${field}). Only a Project Manager can do this.`
-              );
-        }
-      }
-    }
+    await validateProjectUpdatePermission(req);
   });
 
   // ==========================================
   // POSITION SECURITY FIELD-LEVEL ACCESS CONTROL
   // ==========================================
+
+  // === FIELD-LEVEL SECURITY: POSITIONS UPDATE CONTROL ===
   srv.before("UPDATE", "Positions", async (req) => {
-// 1. Сначала отсекаем Delivery Manager (твой код)
     if (req.user.is("DeliveryManager")) {
       return req.error(403, "Delivery Managers are not allowed to edit positions.");
     }
 
-    // 2. Затем передаем управление логике из dev-ветки (для RM, PM и Admin)
     await processPositionUpdateValidation(req);
   });
 
-  // --- ПРОВЕРКА ПРАВ: ЗАПРЕТ УДАЛЕНИЯ ПОЗИЦИЙ ДЛЯ RM ---
+  // === FIELD-LEVEL SECURITY: PROJECTS SAVE CONTROL ===
   srv.before("SAVE", "Projects", async (req) => {
     await processProjectSaveValidation(req);
   });
 
   // ==========================================
-  // ПРОВЕРКИ ПРАВ: ЗАЩИТА КНОПОК И ФИНАНСОВ
+  // RIGHTS CHECKS: BUTTONS & FINANCE PROTECTION
   // ==========================================
 
-  // Финансовая таблица доступна только PM и Admin
+  // === FIELD-LEVEL SECURITY: POSITION MONTHLY FINANCE MODIFICATION CONTROL ===
   srv.before(["CREATE", "UPDATE", "DELETE"], "PositionMonthlyFinance", async (req) => {
     if (!req.user.is("ProjectManager") && !req.user.is("Admin")) {
       return req.error(403, "Only Project Manager or Admin can edit the finance table.");
     }
   });
 
-  // Кнопка быстрого редактирования финансов
+  // === FIELD-LEVEL SECURITY: QUICK EDIT FINANCE ACTION CONTROL ===
   srv.before("quickEditFinance", "PositionMonthlyFinance", async (req) => {
     if (!req.user.is("ProjectManager") && !req.user.is("Admin")) {
       return req.error(403, "Only Project Manager or Admin can use quick finance edit.");
     }
   });
 
+  // === CANDIDATE LIFE PROFILE UTILITY INTERCEPTOR ===
   srv.on("openHrmProfile", [Candidates, Candidates.drafts], async (req) => {
     return await processCandidateHrmProfileLink(req);
   });
@@ -253,8 +180,9 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
     await computePositionsRuntimeExtensions(data, req);
   });
 
+  // === USER SECURITY AND PROFILE CONTEXT RESOLUTION ===
   srv.on("getUserInfo", async (req) => {
-    return resolveUserContext(req);
+    return await processUserInfoResolution(req, photoPath);
   });
 
   // === RESOLVE AVAILABLE DEPARTMENTS FOR SELECTOR ===
@@ -265,18 +193,14 @@ srv.before("READ", ["Projects", "Projects.drafts"], (req) => {
   // ==========================================
   // PROJECT LIFECYCLE METRICS & RUNTIME READ EXTENSIONS
   // ==========================================
-srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
+  srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     const projects = Array.isArray(data) ? data : [data];
     await computeProjectAnalytics(projects, req);
 
-    const isRMOnly = checkIsRMOnly(req);
-    if (isRMOnly) {
-        projects.forEach(p => {
-            p.isStartProjectEnabled = false;
-            p.isFinishProjectEnabled = false;
-        });
-    }
+    // Isolate action control flags for Resource Manager context
+    maskProjectControlFlagsForRM(data, req);
 
+    // Isolate sensitive data visibility layers via dedicated masking utility
     maskSensitiveProjectDataForDM(data, req);
   });
 
@@ -286,6 +210,19 @@ srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
 
     for (const c of cands) {
       c.isRM = isRMOnly;
+    }
+
+    const columns = req.query?.SELECT?.columns;
+    const wantsPhoto = !columns || columns.some(col => col === '*' || col.ref?.[0] === 'photoUrl');
+    const withPhoto = wantsPhoto ? cands.filter(c => c && c.ID) : [];
+    if (withPhoto.length) {
+      const rows = await SELECT.from('my.hrms.Candidates').columns('ID', 'employee_ID', 'employee.photoFile as photoFile')
+        .where({ ID: { in: withPhoto.map(c => c.ID) } });
+      const byId = new Map(rows.map(r => [r.ID, r]));
+      for (const c of withPhoto) {
+        const row = byId.get(c.ID);
+        c.photoUrl = row?.photoFile ? photoPath(row.employee_ID) : null;
+      }
     }
 
     maskSensitiveCandidateDataForDM(data, req);
@@ -298,9 +235,8 @@ srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     await validateSystemAdminAssignment(req);
   });
 
-
   // ==========================================
-  // ЭКШЕНЫ (ACTIONS)
+  // ACTIONS
   // ==========================================
 
   // ==========================================
@@ -386,31 +322,12 @@ srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     return await processPositionCancellation(req);
   });
 
-  // 1. ПРЕВЬЮ ПОЗИЦИЙ ДЛЯ МОДАЛЬНОГО ОКНА
+  // === PNL SPREADSHEET PREVIEW UTILITY INTERCEPTOR ===
   srv.on("previewPnL", "Projects", async (req) => {
-    const projectId = req.params[req.params.length - 1].ID;
-    const project = await SELECT.one.from(Projects).where({ ID: projectId });
-
-    if (!project || !project.googleSheetLink) {
-      return req.error(400, "Please add a Google Sheet link to the project and save it first.");
-    }
-
-    try {
-      const parsedData = await fetchGoogleSheetData(project, cds.tx(req));
-      if (!parsedData || !parsedData.positions) return [];
-
-      // Возвращаем облегченный список для отрисовки в UI
-      return parsedData.positions.map(p => ({
-        title: p.position,
-        grade: p.grade,
-        department: p.department
-      }));
-    } catch (e) {
-      return req.error(500, "Error parsing spreadsheet: " + e.message);
-    }
+    return await handleProjectPnLPreview(req, Projects, fetchGoogleSheetData);
   });
 
-  // 2. ВЫБОРОЧНЫЙ ИМПОРТ
+  // === PNL SPREADSHEET SELECTIVE IMPORT INTERCEPTOR ===
   srv.on("syncPnL", "Projects", async (req) => {
     return await importPositionsFromPnL(req);
   });
@@ -446,7 +363,6 @@ srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
         result.criticality = updatedProject.criticality;
       }
     }
-    
     return result;
   });
 
@@ -486,124 +402,31 @@ srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     if (global.io) global.io.emit('data_updated');
   });
 
+  // === FIELD-LEVEL SECURITY: CANDIDATE DRAFTS MOVEMENT CONTROL ===
   srv.before("UPDATE", "Candidates.drafts", async (req) => {
-    const { cost, employee_ID } = req.data;
-    if (cost === undefined && employee_ID === undefined) return;
-
-    const candId =
-      req.data.ID ||
-      (req.params && req.params.length > 0
-        ? req.params[req.params.length - 1].ID
-        : null);
-    if (!candId) return;
-
-    const cand = await SELECT.one.from(req.target).where({ ID: candId });
-    if (!cand) return;
-
-    const posId = cand.position_ID;
-    if (!posId) return;
-
-    let pos = await SELECT.one.from(Positions.drafts).where({ ID: posId });
-    if (!pos) pos = await SELECT.one.from(Positions).where({ ID: posId });
-    if (!pos) return;
-
-    let proj = await SELECT.one
-      .from(Projects.drafts)
-      .where({ ID: pos.project_ID });
-    if (!proj)
-      proj = await SELECT.one.from(Projects).where({ ID: pos.project_ID });
-    if (!proj) return;
-
-    const currentEmpId =
-      employee_ID !== undefined ? employee_ID : cand.employee_ID;
-    if (currentEmpId) {
-      const emp = await SELECT.one.from(Employees).where({ ID: currentEmpId });
-
-      if (
-        emp &&
-        pos.location &&
-        pos.location !== "any" &&
-        pos.location !== emp.location
-      ) {
-        req.warn({
-          message: `Employee location (${emp.location}) does not match project location (${pos.location})`,
-          target: "employee_ID",
-        });
-      }
-    }
-    if (global.io) {
-      global.io.emit('data_updated');
-    }
+    return await processCandidateDraftUpdateValidation(req);
   });
 
-  // === Lifecycles and Candidate Propositions ===
+  // === LIFECYCLES AND CANDIDATE PROPOSITIONS ===
   srv.on("addCandidate", async (req) => {
     return await proposeNewCandidate(req);
   });
-
 
   srv.on("addPosition", async (req) => {
     return await proposeNewPosition(req);
   });
 
   srv.on("quickEditCandidate", [Candidates, Candidates.drafts], async (req) => {
-    // Получаем ID кандидата из параметров запроса
-    const rowId = req.params[req.params.length - 1].ID;
-    const { cost, startDate, endDate } = req.data;
-
-    // Обезопасим себя от null/undefined, если нужно
-    const safeCost = parseFloat(cost) || 0;
-
-    // Обновляем запись в базе данных
-    await UPDATE(Candidates)
-      .set({
-        cost: safeCost,
-        startDate: startDate,
-        endDate: endDate
-      })
-      .where({ ID: rowId });
-
-    req.info("Candidate details updated successfully!");
-
-    // Обязательно возвращаем обновленную строку, чтобы UI применил SideEffects
-    const updatedRow = await SELECT.one.from(Candidates).where({ ID: rowId });
-    return updatedRow;
+    return await processQuickCandidateInlineEdit(req);
   });
 
   srv.on("removeCandidate", [Candidates, Candidates.drafts], async (req) => {
-    const candidateId = req.params[req.params.length - 1].ID;
-
-    const candidate = await SELECT.one.from(Candidates).where({ ID: candidateId });
-    if (!candidate) return req.error(404, "Candidate not found.");
-
-    const posId = candidate.position_ID;
-
-    await DELETE.from(Candidates).where({ ID: candidateId });
-
-    if (posId) {
-      const pos = await SELECT.one.from(Positions).where({ ID: posId });
-      if (pos && pos.project_ID) {
-        await autoUpdateProjectStatus(pos.project_ID, req);
-      }
-    }
-
-    req.info("Candidate removed from the position.");
+    return await processCandidateRemoval(req);
   });
 
+  // === FINANCIAL SLOTS INLINE OPERATION INTERCEPTOR ===
   srv.on("quickEditFinance", "PositionMonthlyFinance", async (req) => {
-    const rowId = req.params[req.params.length - 1].ID;
-    const { paid, worked, netProfit } = req.data;
-
-    await UPDATE(PositionMonthlyFinance)
-      .set({ paid: parseFloat(paid) || 0, worked: parseFloat(worked) || 0, netProfit: parseFloat(netProfit) || 0 })
-      .where({ ID: rowId });
-
-    const updatedRow = await SELECT.one.from(PositionMonthlyFinance).where({ ID: rowId });
-
-    await performQuickFinanceRecalculation(updatedRow, req);
-
-    req.info("Finance record updated successfully!");
-    return updatedRow;
+    return await processQuickFinanceInlineEdit(req, PositionMonthlyFinance);
   });
 }
 

@@ -14,6 +14,10 @@ sap.ui.define([
     return ControllerExtension.extend("projectmanager.ext.controller.ProjectObjectPageExt", {
 
         override: {
+            onExit: function () {
+                if (this._oCanvasObserver) this._oCanvasObserver.disconnect();
+                sap.ui.getCore().getEventBus().unsubscribe("projectmanager", "pnlSynced", this._refreshAllCustomData, this);
+            },
             onInit: function () {
                 this.base.getView().setModel(
                     new JSONModel({ busy: false }),
@@ -23,6 +27,8 @@ sap.ui.define([
 
                 // Подключение WebSocket
                 this._initSocket();
+
+                sap.ui.getCore().getEventBus().subscribe("projectmanager", "pnlSynced", this._refreshAllCustomData, this);
 
                 // Авто-обновление при возврате на страницу проекта
                 var oRouting = this.base.getExtensionAPI().getRouting();
@@ -40,8 +46,9 @@ sap.ui.define([
                     var oView = this.base.getView();
                     var aActionButtons = oView.findAggregatedObjects(true, function (oControl) {
                         var sId = oControl.getId ? oControl.getId() : "";
-                        return sId.includes("DataFieldForAction::HRService.sendRequest") ||
-                            sId.includes("DataFieldForAction::HRService.cancelRequest");
+                        return typeof oControl.attachPress === "function" &&
+                            (sId.includes("CustomAction::SendRequestWithChat") ||
+                                sId.includes("DataFieldForAction::HRService.cancelRequest"));
                     });
 
                     aActionButtons.forEach(function (oBtn) {
@@ -64,22 +71,6 @@ sap.ui.define([
                             });
                         }
                     });
-                    // Безопасная проверка роли пользователя (isRM)
-                    var oUserModel = oView.getModel("userInfo");
-                    var isRM = oUserModel ? oUserModel.getProperty("/isRM") : false;
-
-                    if (isRM) {
-                        var aControls = oView.findAggregatedObjects(true, function (oControl) {
-                            var sId = oControl.getId ? oControl.getId() : "";
-                            return sId.includes("DataFieldForAction::HRService.sendRequest");
-                        });
-
-                        aControls.forEach(function (oBtn) {
-                            if (oBtn && typeof oBtn.setVisible === "function") {
-                                oBtn.setVisible(false);
-                            }
-                        });
-                    }
 
                     if (!oContext) return;
                     oContext.requestObject().then(function (oData) {
@@ -255,15 +246,21 @@ sap.ui.define([
         },
 
         _waitForCanvas: function (sId, fnCallback) {
+            if (this._oCanvasObserver) {
+                this._oCanvasObserver.disconnect();
+                this._oCanvasObserver = null;
+            }
             if (document.getElementById(sId)) { fnCallback(); return; }
-            const observer = new MutationObserver(function () {
+
+            var observer = new MutationObserver(function () {
                 if (document.getElementById(sId)) {
                     observer.disconnect();
+                    if (this._oCanvasObserver === observer) this._oCanvasObserver = null;
                     fnCallback();
                 }
-            });
+            }.bind(this));
+            this._oCanvasObserver = observer;
             observer.observe(document.body, { childList: true, subtree: true });
-            setTimeout(function () { observer.disconnect(); }, 8000);
         },
 
         _renderProjectChart: function (aRows) {

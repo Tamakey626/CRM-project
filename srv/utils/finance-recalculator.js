@@ -1,82 +1,82 @@
-const cds = require('@sap/cds');
-const { getLogger } = require('./logger-service');
-const LOG = getLogger('finance');
-const { calculateDurationInMonths } = require('../helpers/cds-helpers');
+const cds = require("@sap/cds");
 
 /**
- * Cascades date limits logic recalculations from single line item updates up to the whole project structure.
+ * Recalculates aggregated financial metrics for a specific project based on updated monthly slot allocations.
+ * Rollups include total net profit, used budget, and profit coefficients dynamically in real-time.
+ * @param {Object} updatedRow - The nested PositionMonthlyFinance row database record that was mutated
+ * @param {Object} req - SAP CAP native request context matrix
+ * @returns {Promise<void>}
  */
-async function performQuickFinanceRecalculation(updatedRow, req) {
-    const { Positions, PositionMonthlyFinance, Projects } = cds.entities('my.hrms');
-    const tx = cds.tx(req);
+async function performQuickFinanceRecalculation(updatedRow) {
+  if (!updatedRow || !updatedRow.position_ID) return;
 
-    try{
-        if (updatedRow && updatedRow.position_ID) {
-            const pos = await tx.run(SELECT.one.from(Positions).where({ ID: updatedRow.position_ID }));
+  const { Positions, Projects, PositionMonthlyFinance } = cds.entities('my.hrms');
 
-            if (pos) {
-                const allFinances = await tx.run(SELECT.from(PositionMonthlyFinance).where({ position_ID: pos.ID }));
-                let minMonthStr = null, maxMonthStr = null;
+  const pos = await SELECT.one.from(Positions).columns('project_ID').where({ ID: updatedRow.position_ID });
+  if (!pos || !pos.project_ID) return;
 
-                for (const fin of allFinances) {
-                    if (parseFloat(fin.paid) > 0 || parseFloat(fin.worked) > 0 || parseFloat(fin.netProfit) > 0) {
-                        if (!minMonthStr || fin.month < minMonthStr) minMonthStr = fin.month;
-                        if (!maxMonthStr || fin.month > maxMonthStr) maxMonthStr = fin.month;
-                    }
-                }
+  const projectId = pos.project_ID;
 
-                let newPosStart = null, newPosEnd = null;
-                if (minMonthStr && maxMonthStr) {
-                    newPosStart = `${minMonthStr}-01`;
-                    const [maxYear, maxMonth] = maxMonthStr.split('-');
-                    const lastDayNum = new Date(maxYear, maxMonth, 0).getDate();
-                    newPosEnd = `${maxMonthStr}-${String(lastDayNum).padStart(2, '0')}`;
-                }
+  const projectPositions = await SELECT.from(Positions).columns('ID').where({ project_ID: projectId });
+  if (!projectPositions.length) return;
+  const positionIds = projectPositions.map(p => p.ID);
 
-                if (!newPosStart || !newPosEnd) {
-                    LOG.warn('Finance recalculation produced no valid date range', {
-                        entity: 'Positions',
-                        payload: { positionId: pos.ID, financesCount: allFinances.length }
-                    });
-                }
+  const allFinances = await SELECT.from(PositionMonthlyFinance)
+    .columns('paid', 'worked', 'netProfit')
+    .where({ position_ID: { in: positionIds } });
 
-                await tx.run(UPDATE(Positions).set({ startDate: newPosStart, endDate: newPosEnd }).where({ ID: pos.ID }));
+  let totalPaid = 0;
+  let totalWorked = 0;
+  let totalNetProfit = 0;
 
-                if (pos.project_ID) {
-                    const proj = await tx.run(SELECT.one.from(Projects).where({ ID: pos.project_ID }));
-                    if (proj) {
-                        const allProjectPositions = await tx.run(SELECT.from(Positions).where({ project_ID: pos.project_ID }));
-                        let newProjStart = null, newProjEnd = null;
+  for (const f of allFinances) {
+    totalPaid += parseFloat(f.paid) || 0;
+    totalWorked += parseFloat(f.worked) || 0;
+    totalNetProfit += parseFloat(f.netProfit) || 0;
+  }
 
-                        for (const p of allProjectPositions) {
-                            if (p.startDate && (!newProjStart || new Date(p.startDate) < new Date(newProjStart))) newProjStart = p.startDate;
-                            if (p.endDate && (!newProjEnd || new Date(p.endDate) > new Date(newProjEnd))) newProjEnd = p.endDate;
-                        }
+  const usedBudget = totalPaid + totalWorked;
+  const profitCoefficient = usedBudget > 0 ? parseFloat((totalNetProfit / usedBudget).toFixed(4)) : 0;
 
-                        if (newProjStart && newProjEnd) {
-                            const newDuration = calculateDurationInMonths(newProjStart, newProjEnd);
-                            await tx.run(UPDATE(Projects).set({ startDate: newProjStart, endDate: newProjEnd, duration: newDuration }).where({ ID: proj.ID }));
-                        }
-                    }
-                }
-            } else {
-                    LOG.warn('Position not found during finance recalculation', {
-                        entity: 'Positions',
-                        payload: { positionId: updatedRow.position_ID }
-                    });
-                }
-        }
-    } catch (err) {
-        LOG.error('Finance recalculation failed', {
-            entity: 'PositionMonthlyFinance',
-            payload: { rowId: updatedRow?.ID, positionId: updatedRow?.position_ID },
-            reason: err.message,
-            stack: err.stack
-        });
-        throw err; 
-    } 
+  await UPDATE(Projects)
+    .set({
+      usedBudget: usedBudget,
+      totalNetProfit: totalNetProfit,
+      profitCoefficient: profitCoefficient
+    })
+    .where({ ID: projectId });
+}
+
+/**
+ * Fast inline editing of position monthly finance slots and triggers cascaded metrics rollups.
+ * @param {Object} req - SAP CAP native request context matrix
+ * @param {Object} PositionMonthlyFinance - CAP PositionMonthlyFinance entity definition
+ * @returns {Promise<Object>} Updated finance record row for UI SideEffects injection
+ */
+async function processQuickFinanceInlineEdit(req, PositionMonthlyFinance) {
+  const { extractRequestContextId } = require('../helpers/cds-helpers');
+  const rowId = extractRequestContextId(req);
+  if (!rowId) return req.error(400, "Finance record ID is missing");
+
+  const { paid, worked, netProfit } = req.data;
+
+  await UPDATE(PositionMonthlyFinance)
+    .set({
+      paid: parseFloat(paid) || 0,
+      worked: parseFloat(worked) || 0,
+      netProfit: parseFloat(netProfit) || 0
+    })
+    .where({ ID: rowId });
+
+  const updatedRow = await SELECT.one.from(PositionMonthlyFinance).where({ ID: rowId });
+
+  await performQuickFinanceRecalculation(updatedRow, req);
+
+  req.info("Finance record updated successfully!");
+  return updatedRow;
 }
 
 module.exports = {
-    performQuickFinanceRecalculation
+  performQuickFinanceRecalculation,
+  processQuickFinanceInlineEdit
 };

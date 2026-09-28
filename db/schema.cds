@@ -34,6 +34,7 @@ entity ProjectStatuses {
 entity Positions : managed {
     key ID              : UUID;
     title               : String(255);
+    department          : Association to PositionDepartments;
     departmentConfig    : Association to DepartmentStakeholders;
     tasks               : LargeString;
     requirements        : LargeString;
@@ -93,9 +94,10 @@ entity Employees : managed {
     location              : String(100);
     isProjectManager      : Boolean default false;
     isResourceManager     : Boolean default false;
-    department            : String(100);
     grade                 : String(50);
     profileLink           : String(1000);
+    googleId              : String(100);
+    photoFile             : String(500);
 }
 
 entity Locations {
@@ -140,6 +142,12 @@ entity StakeholdersList : managed {
 entity SystemAdmins : managed {
     key ID       : UUID;
     employee     : Association to Employees;
+}
+
+entity ChatThreads {
+    key spaceId     : String(100);
+    key threadKey   : String(200);
+    createdAt       : Timestamp @cds.on.insert: $now;
 }
 
 entity AppLogs {
