@@ -10,6 +10,9 @@ jest.mock('../srv/utils/logger-service', () => ({
   })
 }));
 
+process.env.ENABLE_HRM_SYNC = 'false'
+process.env.TECH_JWT_SECRET = process.env.TECH_JWT_SECRET || 'test-secret'
+
 const cds = require('@sap/cds')
 
 if (!cds.env.requires) cds.env.requires = {}
@@ -234,6 +237,52 @@ describe('HRService Integration & RBAC Tests', () => {
     expect(resAdmin.status).toBe(200)
     expect(resAdmin.data.isAdmin).toBe(true)
     expect(resAdmin.data.canCreate).toBe(true)
+  })
+
+  test('5.1.1. Candidate page and getUserInfo expose same-origin employee photo links', async () => {
+    const cand = await cds.db.run(SELECT.one.from('my.hrms.Candidates').columns('ID', 'employee_ID'))
+    const original = await cds.db.run(SELECT.one.from('my.hrms.Employees').columns('email', 'photoFile').where({ ID: cand.employee_ID }))
+    await cds.db.run(UPDATE('my.hrms.Employees').set({ photoFile: 'photos/test.png', email: 'adminUser' }).where({ ID: cand.employee_ID }))
+
+    try {
+      const res = await GET(`${BASE_URL}/Candidates(ID=${cand.ID},IsActiveEntity=true)?$select=ID,photoUrl`, headers.admin)
+      expect(res.data.photoUrl.startsWith('/api/employee-photo?token=')).toBe(true)
+
+      const jwt = require('jsonwebtoken')
+      const token = decodeURIComponent(res.data.photoUrl.split('token=')[1])
+      expect(jwt.verify(token, process.env.TECH_JWT_SECRET).e).toBe(cand.employee_ID)
+
+      const info = await GET(`${BASE_URL}/getUserInfo`, headers.admin)
+      expect(info.data.photoUrl.startsWith('/api/employee-photo?token=')).toBe(true)
+
+      const withoutPhoto = await GET(`${BASE_URL}/Candidates(ID=${cand.ID},IsActiveEntity=true)?$select=ID`, headers.admin)
+      expect(withoutPhoto.data.photoUrl).toBeUndefined()
+    } finally {
+      await cds.db.run(UPDATE('my.hrms.Employees').set(original).where({ ID: cand.employee_ID }))
+    }
+  })
+
+  test('5.1.1. Candidate page and getUserInfo expose same-origin employee photo links', async () => {
+    const cand = await cds.db.run(SELECT.one.from('my.hrms.Candidates').columns('ID', 'employee_ID'))
+    const original = await cds.db.run(SELECT.one.from('my.hrms.Employees').columns('email', 'photoFile').where({ ID: cand.employee_ID }))
+    await cds.db.run(UPDATE('my.hrms.Employees').set({ photoFile: 'photos/test.png', email: 'adminUser' }).where({ ID: cand.employee_ID }))
+
+    try {
+      const res = await GET(`${BASE_URL}/Candidates(ID=${cand.ID},IsActiveEntity=true)?$select=ID,photoUrl`, headers.admin)
+      expect(res.data.photoUrl.startsWith('/api/employee-photo?token=')).toBe(true)
+
+      const jwt = require('jsonwebtoken')
+      const token = decodeURIComponent(res.data.photoUrl.split('token=')[1])
+      expect(jwt.verify(token, process.env.TECH_JWT_SECRET).e).toBe(cand.employee_ID)
+
+      const info = await GET(`${BASE_URL}/getUserInfo`, headers.admin)
+      expect(info.data.photoUrl.startsWith('/api/employee-photo?token=')).toBe(true)
+
+      const withoutPhoto = await GET(`${BASE_URL}/Candidates(ID=${cand.ID},IsActiveEntity=true)?$select=ID`, headers.admin)
+      expect(withoutPhoto.data.photoUrl).toBeUndefined()
+    } finally {
+      await cds.db.run(UPDATE('my.hrms.Employees').set(original).where({ ID: cand.employee_ID }))
+    }
   })
 
   /**
@@ -550,7 +599,8 @@ describe('HRService Integration & RBAC Tests', () => {
       await POST(projectsUrl, {
         ID: p2,
         name: 'Validation Project 2',
-        status: 'Active'
+        status: 'Active',
+        googleChatWebhook: 'https://malicious-domain.com'
       }, headers.admin)
 
       const activateUrl = `${projectsUrl}(ID=${p2},IsActiveEntity=false)/HRService.draftActivate`
@@ -566,7 +616,7 @@ describe('HRService Integration & RBAC Tests', () => {
         startDate: '2026-01-01',
         endDate: '2026-07-01',
         googleSheetLink: 'https://docs.google.com/spreadsheets/d/1Fp1gTuq-9JGOx5BSXM4_xRk5LipXJEAuXTn9wTmsJh4/edit?pli=1&gid=1556678959#gid=1556678959',
-        googleChatWebhook: 'https://chat.googleapis.com/v1/spaces/AAQArUhsi5M/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=wPV2dui5oj7BZC2oTtwcZW87kSrY4nYEQnb2lltklsc'
+        googleChatWebhook: 'https://chat.google.com/room/AAQArUhsi5M?cls=7'
       }, headers.admin)
 
       const activateUrl = `${projectsUrl}(ID=${p3},IsActiveEntity=false)/HRService.draftActivate`
@@ -576,6 +626,9 @@ describe('HRService Integration & RBAC Tests', () => {
       const checkResponse = await GET(`${projectsUrl}(ID=${p3},IsActiveEntity=true)`, headers.admin)
       expect(checkResponse.status).toBe(200)
       expect(checkResponse.data.duration).toBe(7)
+      expect(checkResponse.data.googleChatWebhook).toBe('spaces/AAQArUhsi5M')
+      expect(checkResponse.data.googleSheetLabel).toBe('spreadsheets/1Fp1gTuq…TmsJh4')
+      expect(checkResponse.data.googleChatSpaceUrl).toBe('https://chat.google.com/room/AAQArUhsi5M')
     })
   })
 

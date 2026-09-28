@@ -45,6 +45,9 @@ const {
   processPositionRequestCancellation
 } = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
+const { deriveUiPage } = require('./utils/get-ui-context');
+const { requestContext } = require('./utils/get-request-context');
+const { photoPath } = require('./utils/hrm-photos');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, PositionMonthlyFinance } =
@@ -176,7 +179,10 @@ const hrServiceHandler = (srv) => {
   });
 
   srv.on("getUserInfo", async (req) => {
-    return resolveUserContext(req);
+    const userContext = resolveUserContext(req);
+    const emp = await SELECT.one.from('my.hrms.Employees').columns('ID', 'photoFile')
+      .where({ email: req.user.id, lifecycleStatus: 'ACTUAL' });
+    return { ...userContext, photoUrl: emp?.photoFile ? photoPath(emp.ID) : null };
   });
 
   // === RESOLVE AVAILABLE DEPARTMENTS FOR SELECTOR ===
@@ -204,6 +210,19 @@ const hrServiceHandler = (srv) => {
 
     for (const c of cands) {
       c.isRM = isRMOnly;
+    }
+
+    const columns = req.query?.SELECT?.columns;
+    const wantsPhoto = !columns || columns.some(col => col === '*' || col.ref?.[0] === 'photoUrl');
+    const withPhoto = wantsPhoto ? cands.filter(c => c && c.ID) : [];
+    if (withPhoto.length) {
+      const rows = await SELECT.from('my.hrms.Candidates').columns('ID', 'employee_ID', 'employee.photoFile as photoFile')
+        .where({ ID: { in: withPhoto.map(c => c.ID) } });
+      const byId = new Map(rows.map(r => [r.ID, r]));
+      for (const c of withPhoto) {
+        const row = byId.get(c.ID);
+        c.photoUrl = row?.photoFile ? photoPath(row.employee_ID) : null;
+      }
     }
 
     maskSensitiveCandidateDataForDM(data, req);

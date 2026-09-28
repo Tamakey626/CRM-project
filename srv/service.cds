@@ -76,6 +76,8 @@ service HRService {
         candidatesList : Association to many ProjectCandidates on candidatesList.projectId = $self.ID,
         projectFinance : Association to many ProjectMonthlyFinance on projectFinance.project_ID = $self.ID,
         virtual null as isRM : Boolean,
+        virtual null as googleSheetLabel : String,
+        virtual null as googleChatSpaceUrl : String,
         virtual 1 as editControl : Integer,
     } actions {
         @Core.OperationAvailable: in.isStartProjectEnabled
@@ -182,6 +184,7 @@ service HRService {
         canCreate: Boolean;
         isAdmin: Boolean;
         isDM: Boolean;
+        photoUrl: String;
     };
     
     @cds.redirection.target
@@ -224,7 +227,8 @@ service HRService {
         (employee.lastName || ' ' || employee.firstName) as employeeName : String(200),
         employee.grade as grade : String(50),
         employee.department as department : String(100),
-        employee.location as location : String(100)
+        employee.location as location : String(100),
+        virtual null as photoUrl : String
     } actions {
         @cds.odata.bindingparameter.name: 'in'
         action openHrmProfile();
@@ -304,13 +308,13 @@ service HRService {
     entity ProjectManagers as projection on my.Employees {
         *,
         lastName || ' ' || firstName as fullName : String(200)
-    } where isProjectManager = true;
+    } where isProjectManager = true and lifecycleStatus = 'ACTUAL';
 
     @readonly
     entity ResourceManagers as projection on my.Employees {
         *,
         lastName || ' ' || firstName as fullName : String(200)
-    } where isResourceManager = true;
+    } where isResourceManager = true and lifecycleStatus = 'ACTUAL';
 
     @readonly
     entity Locations as projection on my.Locations;

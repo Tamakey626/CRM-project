@@ -29,8 +29,7 @@ async function flush() {
   const batch = buffer.splice(0, buffer.length);
   try {
     const db = await cds.connect.to('db');
-    const result = await db.run(INSERT.into('my.hrms.AppLogs').entries(batch));
-    console.log('[log-writer] flush success, result:', result);
+    await db.run(INSERT.into('my.hrms.AppLogs').entries(batch));
   } catch (e) {
     console.error('Log flush failed, falling back to stdout', e.message, batch);
   }

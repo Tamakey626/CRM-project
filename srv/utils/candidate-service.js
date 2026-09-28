@@ -5,6 +5,21 @@ const { autoUpdateProjectStatus } = require('./project-calculators');
 
 const LOG_CANDIDATE = getLogger('candidate-flow');
 
+async function notifyPmAboutProposedCandidate(posId, projectId, employeeId) {
+  if (!projectId) return;
+  const { Positions, Projects, Employees } = cds.entities('my.hrms');
+
+  const [pos, proj, emp] = await cds.db.tx(tx => Promise.all([
+    tx.run(SELECT.one.from(Positions).where({ ID: posId })),
+    tx.run(SELECT.one.from(Projects).where({ ID: projectId })),
+    tx.run(SELECT.one.from(Employees).where({ ID: employeeId }))
+  ]));
+  if (!pos || !proj || !emp || !proj.ownerEmail) return;
+
+  const { sendCandidateAddedNotification } = require('../notifications');
+  await sendCandidateAddedNotification(proj.ownerEmail, emp, pos, proj);
+}
+
 /**
  * Proposes a new candidate for a position and logs action telemetry.
  * @param {Object} req - SAP CAP native request context matrix
@@ -87,6 +102,12 @@ async function proposeNewCandidate(req) {
       emittedDataUpdated: Boolean(global.io)
     });
     if (global.io) global.io.emit("data_updated");
+
+    notifyPmAboutProposedCandidate(posId, dbPos.project_ID, employee_ID)
+      .catch(err => LOG_CANDIDATE.error('Failed to send candidate added notification', {
+        payload: { candidateId: candId, positionId: posId },
+        reason: err.message
+      }));
   });
 
   req.info("Candidate successfully proposed and set to In review status!");
