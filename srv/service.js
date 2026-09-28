@@ -348,7 +348,7 @@ srv.after("READ", ["Projects", "Projects.drafts"], async (data, req) => {
     }
 
     try {
-      const parsedData = await fetchGoogleSheetData(project, cds.tx(req));
+      const parsedData = await fetchGoogleSheetData(project, cds.tx(req), { fresh: true });
       if (!parsedData || !parsedData.positions) return [];
 
       // Возвращаем облегченный список для отрисовки в UI
