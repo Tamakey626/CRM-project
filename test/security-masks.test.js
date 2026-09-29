@@ -45,7 +45,7 @@ describe('Security Gates, Filters & Data Obfuscation Tests', () => {
       maskSensitiveProjectDataForDM,
       maskSensitiveCandidateDataForDM,
       maskProjectControlFlagsForRM
-    } = require('../srv/helpers/security-masks');
+    } = require('../srv/utils/security-masks');
 
     test('1.1. maskSensitiveProjectDataForDM should strictly nullify corporate financial data for DM', () => {
       const mockReq = { user: { is: (role) => role === 'DeliveryManager' } };

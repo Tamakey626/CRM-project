@@ -768,7 +768,7 @@ sap.ui.define([
             this._isDraggingTimeline = false;
             ele.style.cursor = "grabbing";
 
-            try { ele.setPointerCapture(e.pointerId); } catch (err) {}
+            try { ele.setPointerCapture(e.pointerId); } catch {}
 
             const onPointerMove = (evt) => {
                 const deltaX = evt.clientX - startX;
@@ -781,7 +781,7 @@ sap.ui.define([
                 ele.removeEventListener("pointermove", onPointerMove);
                 ele.removeEventListener("pointerup", onPointerUp);
                 ele.removeEventListener("pointercancel", onPointerUp);
-                try { ele.releasePointerCapture(evt.pointerId); } catch (err) {}
+                try { ele.releasePointerCapture(evt.pointerId); } catch {}
 
                 if (!this._isDraggingTimeline) {
                     const actualTarget = document.elementFromPoint(evt.clientX, evt.clientY);
