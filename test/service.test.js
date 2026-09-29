@@ -313,7 +313,7 @@ describe('HRService Integration & RBAC Tests', () => {
       expect(resultData).toBeDefined()
     })
 
-    test('7.4. Should successfully process selective import via syncPnL, expand project dates, and generate employee allocations with warnings', async () => {
+    test('7.4. Should successfully process selective import via syncPnL, expand project dates and create the selected positions', async () => {
       const projectUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)`
       const actionUrl = `${projectUrl}/HRService.syncPnL`
 
@@ -343,8 +343,9 @@ describe('HRService Integration & RBAC Tests', () => {
 
       const projectCheck = await GET(projectUrl, headers.admin)
       expect(projectCheck.data.startDate).toBe('2026-01-01')
-      const allocCheck = await GET(`${BASE_URL}/EmployeeAllocations?$filter=project_ID eq '${targetProjectId}'`, headers.admin)
-      expect(allocCheck.status).toBe(200)
+      const positionsCheck = await GET(`${projectUrl}/positions?$filter=title eq 'Backend Developer (Node.js)'`, headers.admin)
+      expect(positionsCheck.data.value).toHaveLength(1)
+      expect(positionsCheck.data.value[0].grade).toBe('Senior')
 
       googleSheetsModule.fetchGoogleSheetData = originalFetch;
       jest.restoreAllMocks();

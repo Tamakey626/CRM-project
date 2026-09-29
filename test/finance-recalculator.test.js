@@ -10,6 +10,8 @@ jest.mock('../srv/utils/logger-service', () => ({
   })
 }));
 
+process.env.ENABLE_HRM_SYNC = 'false';
+
 const cds = require('@sap/cds');
 
 if (!cds.env.requires) cds.env.requires = {};
@@ -152,6 +154,5 @@ describe('HRService: Financial Sliders & Analytics Rollup Tests', () => {
 
   afterAll(async () => {
     await cds.disconnect();
-    setTimeout(() => process.exit(0), 100);
   });
 });
