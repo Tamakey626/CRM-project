@@ -139,6 +139,5 @@ describe('Security Gates, Filters & Data Obfuscation Tests', () => {
 
   afterAll(async () => {
     await cds.disconnect();
-    setTimeout(() => process.exit(0), 100);
   });
 });
