@@ -15,7 +15,7 @@ async function handleProjectPnLPreview(req, Projects, fetchGoogleSheetData) {
   }
 
   try {
-    const parsedData = await fetchGoogleSheetData(project, cds.tx(req));
+    const parsedData = await fetchGoogleSheetData(project, cds.tx(req), { fresh: true });
     if (!parsedData || !parsedData.positions) return [];
 
     return parsedData.positions.map(p => ({

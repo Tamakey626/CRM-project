@@ -49,6 +49,7 @@ sap.ui.define([
             oActionCtx.execute().then(function () {
                 BusyIndicator.hide();
                 MessageToast.show("Synchronization completed successfully!");
+                sap.ui.getCore().getEventBus().publish("projectmanager", "pnlSynced");
             }).catch(function (oError) {
                 BusyIndicator.hide();
                 MessageBox.error("Synchronization error: " + oError.message);

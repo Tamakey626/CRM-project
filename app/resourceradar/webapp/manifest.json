@@ -28,6 +28,7 @@
   },
   "sap.ui": {
     "technology": "UI5",
+    "fullWidth": true, 
     "icons": {
       "icon": "",
       "favIcon": "",
@@ -74,7 +75,7 @@
       }
     },
     "resourceRoots": {
-      "com.company.common": "/common"
+      "com.company.common": "./common"
     },
     "resources": {
       "css": [
@@ -92,8 +93,7 @@
         "type": "View",
         "viewType": "XML",
         "path": "my.hrms.resourceradar.view",
-        "async": true,
-        "viewPath": "my.hrms.resourceradar.view"
+        "async": true
       },
       "routes": [
         {

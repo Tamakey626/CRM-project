@@ -6,10 +6,10 @@
     xmlns:core="sap.ui.core"
     xmlns:l="sap.ui.layout">
 
-    <!-- Dynamic page layout wrapping the entire resource radar view -->
+    <!-- Main DynamicPage layout container for the Dashboard -->
     <f:DynamicPage id="pageRadar" headerExpanded="true" showFooter="false">
         
-        <!-- Header title section for page heading -->
+        <!-- Dashboard Page Title -->
         <f:title>
             <f:DynamicPageTitle id="pageTitle">
                 <f:heading>
@@ -18,168 +18,422 @@
             </f:DynamicPageTitle>
         </f:title>
 
-        <!-- Collapsible header section containing notification, KPI grid, and filter controls -->
+        <!-- Dynamic Header containing global KPI cards and filtering controls -->
         <f:header>
             <f:DynamicPageHeader id="pageHeader">
                 <VBox id="headerVBox">
-                    <!-- Notification banner regarding default production-calendar FTE calculations -->
-                    <MessageStrip text="No production-calendar norm is set for future months. FTE figures are calculated against default 168h." type="Warning" showIcon="true" class="sapUiTinyMarginBottom" />
+                    <!-- Global Information Strip -->
+                    <MessageStrip text="Data is synchronized from PMO plans. FTE figures are calculated against the production calendar." type="Information" showIcon="true" class="sapUiTinyMarginBottom" />
                     
-                    <!-- Responsive KPI grid layout displaying overview metrics -->
+                    <!-- KPI Cards Grid -->
                     <l:Grid defaultSpan="XL3 L3 M6 S12" hSpacing="1" vSpacing="1" class="sapUiSmallMarginTopBottom">
-                        
-                        <!-- Metric card displaying total count of employees with booked hours -->
-                        <f:Card width="100%" height="180px">
-                            <f:content>
+                        <List showSeparators="None" class="radarKpiList">
+                            <CustomListItem type="Active" press=".onKpiPress" class="radarKpiCard">
+                                <customData><core:CustomData key="targetTab" value="myPeople" /></customData>
                                 <VBox class="sapUiSmallMargin" alignItems="Start">
                                     <Label text="PEOPLE WITH HOURS BOOKED" design="Bold" class="sapUiTinyMarginBottom" />
                                     <NumericContent id="kpiPeopleCount" value="0" valueColor="Good" withMargin="false" class="sapUiSmallMarginBottom" />
-                                    <Text text="45 assignments across 43 plans, all updated recently" wrapping="true" />
+                                    <Text text="Active assignments across all plans" wrapping="true" />
                                 </VBox>
-                            </f:content>
-                        </f:Card>
-
-                        <!-- Metric card displaying total count of employees booked over 1.0 FTE -->
-                        <f:Card width="100%" height="180px">
-                            <f:content>
+                            </CustomListItem>
+                        </List>
+                        
+                        <List showSeparators="None" class="radarKpiList">
+                            <CustomListItem type="Active" press=".onKpiPress" class="radarKpiCard">
+                                <customData><core:CustomData key="targetTab" value="myPeople" /></customData>
                                 <VBox class="sapUiSmallMargin" alignItems="Start">
                                     <Label text="BOOKED OVER 1.0 FTE" design="Bold" class="sapUiTinyMarginBottom" />
                                     <NumericContent id="kpiOverFteCount" value="0" valueColor="Error" withMargin="false" class="sapUiSmallMarginBottom" />
-                                    <Text text="Across projects" wrapping="true" />
+                                    <Text text="Summed across all projects" wrapping="true" />
                                 </VBox>
-                            </f:content>
-                        </f:Card>
-
-                        <!-- Metric card displaying total count of employees coming free soon -->
-                        <f:Card width="100%" height="180px">
-                            <f:content>
+                            </CustomListItem>
+                        </List>
+                        
+                        <List showSeparators="None" class="radarKpiList">
+                            <CustomListItem type="Active" press=".onKpiPress" class="radarKpiCard">
+                                <customData><core:CustomData key="targetTab" value="comingFree" /></customData>
                                 <VBox class="sapUiSmallMargin" alignItems="Start">
                                     <Label text="COMING FREE" design="Bold" class="sapUiTinyMarginBottom" />
                                     <NumericContent id="kpiComingFreeCount" value="0" valueColor="Critical" withMargin="false" class="sapUiSmallMarginBottom" />
-                                    <Text text="Within 60 days, plus anything that has only just gone by" wrapping="true" />
+                                    <Text text="Within 60 days, plus anything just passed" wrapping="true" />
                                 </VBox>
-                            </f:content>
-                        </f:Card>
-
-                        <!-- Metric card displaying total count of schedule conflicts or dates requiring fix -->
-                        <f:Card width="100%" height="180px">
-                            <f:content>
+                            </CustomListItem>
+                        </List>
+                        
+                        <List showSeparators="None" class="radarKpiList">
+                            <CustomListItem type="Active" press=".onKpiPress" class="radarKpiCard">
+                                <customData><core:CustomData key="targetTab" value="datesToFix" /></customData>
                                 <VBox class="sapUiSmallMargin" alignItems="Start">
                                     <Label text="DATES TO FIX" design="Bold" class="sapUiTinyMarginBottom" />
                                     <NumericContent id="kpiDatesToFixCount" value="0" valueColor="Critical" withMargin="false" class="sapUiSmallMarginBottom" />
-                                    <Text text="Assignments where the booked hours contradict the end date" wrapping="true" />
+                                    <Text text="Booked hours contradict the end date" wrapping="true" />
                                 </VBox>
-                            </f:content>
-                        </f:Card>
-
+                            </CustomListItem>
+                        </List>
                     </l:Grid>
 
-                    <!-- Filter toolbar positioned below KPI cards for department selection and search -->
-                    <HBox justifyContent="SpaceBetween" alignItems="Center" width="100%" class="sapUiSmallMarginTop">
-                        <ComboBox id="deptFilter" placeholder="Select Department" width="250px" />
-                        <SearchField id="searchField" placeholder="Find a person or project" width="300px" />
+                    <!-- Global Filter Bar: Department selection, Sync trigger, and Search field -->
+                    <HBox justifyContent="SpaceBetween" alignItems="Center" width="100%" class="sapUiSmallMarginTop sapUiSizeCozy">
+                        <HBox alignItems="Center">
+                            <ComboBox id="deptFilter" placeholder="Select Department" width="350px" selectionChange=".onFilterChange" class="sapUiSmallMarginEnd" />
+                        </HBox>
+                        <HBox alignItems="Center">
+                            <Button text="Sync from PMO" icon="sap-icon://synchronize" press=".onSyncRadarPress" class="sapUiSmallMarginEnd" />
+                            <SearchField id="searchField" placeholder="Find a person or project" width="400px" liveChange=".onFilterChange" />
+                        </HBox>
                     </HBox>
-
                 </VBox>
             </f:DynamicPageHeader>
         </f:header>
 
-        <!-- Main content area containing tab navigation -->
+        <!-- Main Content Area with Tab Navigation -->
         <f:content>
-            <!-- Tab container for switching between matrix overview and upcoming roll-offs -->
-            <IconTabBar id="radarTabBar" expandable="false">
+            <IconTabBar id="radarTabBar" expandable="false" class="sapUiResponsiveContentPadding">
                 <items>
-                    <!-- First tab displaying the monthly FTE allocation matrix per employee -->
+                    
+                    <!-- TAB 1: MY PEOPLE - Displays core people matrix with 6-month FTE distribution -->
                     <IconTabFilter id="tabMyPeople" key="myPeople" text="{radarModel>/myPeopleTabTitle}">
-                        <!-- Main employee allocation matrix table -->
-                        <Table id="myPeopleTable" items="{radarModel>/peopleMatrix}" mode="SingleSelectMaster" itemPress=".onEmployeeSelect">
+                        <Table id="myPeopleTable" items="{radarModel>/peopleMatrix}" mode="SingleSelectMaster" itemPress=".onEmployeeSelect" fixedLayout="false">
                             <columns>
-                                <Column width="220px"><Text text="PERSON" /></Column>
-                                <Column width="60px" hAlign="Center"><Text text="PROJ" /></Column>
-                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/0}" /></Column>
-                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/1}" /></Column>
-                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/2}" /></Column>
-                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/3}" /></Column>
-                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/4}" /></Column>
-                                <Column hAlign="Center"><Text text="{radarModel>/monthHeaders/5}" /></Column>
-                                <Column width="140px" hAlign="Center"><Text text="OVER 1.0 IN" /></Column>
-                                <Column width="130px" hAlign="Right"><Text text="SOONEST END" /></Column>
+                                <Column width="18rem">
+                                    <Text text="PERSON" class="sapUiTinyMarginBottom" wrapping="false" />
+                                </Column>
+                                <Column width="4rem" hAlign="Center">
+                                    <Text text="PROJ" class="sapUiTinyMarginBottom" wrapping="false" />
+                                </Column>
+                                <Column hAlign="Center" width="9rem">
+                                    <VBox alignItems="Center">
+                                        <Label text="{radarModel>/monthHeaders/0}" design="Bold" wrapping="false" />
+                                        <Text text="FTE · wrk/paid" class="sapUiTinyMarginTop sapThemeHintText" wrapping="false" />
+                                    </VBox>
+                                </Column>
+                                <Column hAlign="Center" width="9rem">
+                                    <VBox alignItems="Center">
+                                        <Label text="{radarModel>/monthHeaders/1}" design="Bold" wrapping="false" />
+                                        <Text text="FTE · wrk/paid" class="sapUiTinyMarginTop sapThemeHintText" wrapping="false" />
+                                    </VBox>
+                                </Column>
+                                <Column hAlign="Center" width="9rem">
+                                    <VBox alignItems="Center">
+                                        <Label text="{radarModel>/monthHeaders/2}" design="Bold" wrapping="false" />
+                                        <Text text="FTE · wrk/paid" class="sapUiTinyMarginTop sapThemeHintText" wrapping="false" />
+                                    </VBox>
+                                </Column>
+                                <Column hAlign="Center" width="9rem">
+                                    <VBox alignItems="Center">
+                                        <Label text="{radarModel>/monthHeaders/3}" design="Bold" wrapping="false" />
+                                        <Text text="FTE · wrk/paid" class="sapUiTinyMarginTop sapThemeHintText" wrapping="false" />
+                                    </VBox>
+                                </Column>
+                                <Column hAlign="Center" width="9rem">
+                                    <VBox alignItems="Center">
+                                        <Label text="{radarModel>/monthHeaders/4}" design="Bold" wrapping="false" />
+                                        <Text text="FTE · wrk/paid" class="sapUiTinyMarginTop sapThemeHintText" wrapping="false" />
+                                    </VBox>
+                                </Column>
+                                <Column hAlign="Center" width="9rem">
+                                    <VBox alignItems="Center">
+                                        <Label text="{radarModel>/monthHeaders/5}" design="Bold" wrapping="false" />
+                                        <Text text="FTE · wrk/paid" class="sapUiTinyMarginTop sapThemeHintText" wrapping="false" />
+                                    </VBox>
+                                </Column>
+                                <Column width="11rem" hAlign="Center">
+                                    <Text text="OVER 1.0 IN" class="sapUiTinyMarginBottom" wrapping="false" />
+                                </Column>
+                                <Column width="8rem" hAlign="Right">
+                                    <Text text="SOONEST END" class="sapUiTinyMarginBottom" wrapping="false" />
+                                </Column>
+                                <Column width="8rem" hAlign="Right">
+                                    <Text text="PLAN UPDATED" class="sapUiTinyMarginBottom" wrapping="false" />
+                                </Column>
                             </columns>
                             <items>
-                                <!-- Employee row template with monthly FTE values and status highlights -->
-                                <ColumnListItem type="Navigation">
+                                <ColumnListItem type="Navigation" vAlign="Middle">
                                     <cells>
-                                        <VBox>
-                                            <Label text="{radarModel>name}" design="Bold" />
-                                            <Text text="{radarModel>role}" class="sapUiTinyMarginTop" />
+                                        <VBox class="sapUiTinyMarginTopBottom">
+                                            <Text text="{radarModel>person}" class="employeeName" wrapping="false" />
+                                            <Text text="{radarModel>roleLevelText}" visible="{= ${radarModel>roleLevelText}.length > 0 }" class="employeeRole" wrapping="false" />
+                                            <Text text="{radarModel>aliasesText}" visible="{= ${radarModel>hasAliases} === true }" class="employeeRole" wrapping="false" />
                                         </VBox>
-                                        <Text text="{radarModel>projCount}" />
-
-                                        <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_0/fte}" state="{= ${radarModel>m_0/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_0/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
-                                            <Text text="{radarModel>m_0/hoursText}" />
+                                        <Text text="{radarModel>projectsOnRecord}" wrapping="false" />
+                                        <HBox wrap="NoWrap" alignItems="Baseline" justifyContent="Center">
+                                            <customData><core:CustomData key="overbg" value="{= ${radarModel>m_0/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            <Text text="{radarModel>m_0/fte}" class="fteLarge" wrapping="false">
+                                                <customData><core:CustomData key="isover" value="{= ${radarModel>m_0/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            </Text>
+                                            <Text text="{radarModel>m_0/hoursText}" class="hoursSmall sapUiTinyMarginBegin" wrapping="false" />
+                                        </HBox>
+                                        <HBox wrap="NoWrap" alignItems="Baseline" justifyContent="Center">
+                                            <customData><core:CustomData key="overbg" value="{= ${radarModel>m_1/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            <Text text="{radarModel>m_1/fte}" class="fteLarge" wrapping="false">
+                                                <customData><core:CustomData key="isover" value="{= ${radarModel>m_1/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            </Text>
+                                            <Text text="{radarModel>m_1/hoursText}" class="hoursSmall sapUiTinyMarginBegin" wrapping="false" />
+                                        </HBox>
+                                        <HBox wrap="NoWrap" alignItems="Baseline" justifyContent="Center">
+                                            <customData><core:CustomData key="overbg" value="{= ${radarModel>m_2/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            <Text text="{radarModel>m_2/fte}" class="fteLarge" wrapping="false">
+                                                <customData><core:CustomData key="isover" value="{= ${radarModel>m_2/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            </Text>
+                                            <Text text="{radarModel>m_2/hoursText}" class="hoursSmall sapUiTinyMarginBegin" wrapping="false" />
+                                        </HBox>
+                                        <HBox wrap="NoWrap" alignItems="Baseline" justifyContent="Center">
+                                            <customData><core:CustomData key="overbg" value="{= ${radarModel>m_3/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            <Text text="{radarModel>m_3/fte}" class="fteLarge" wrapping="false">
+                                                <customData><core:CustomData key="isover" value="{= ${radarModel>m_3/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            </Text>
+                                            <Text text="{radarModel>m_3/hoursText}" class="hoursSmall sapUiTinyMarginBegin" wrapping="false" />
+                                        </HBox>
+                                        <HBox wrap="NoWrap" alignItems="Baseline" justifyContent="Center">
+                                            <customData><core:CustomData key="overbg" value="{= ${radarModel>m_4/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            <Text text="{radarModel>m_4/fte}" class="fteLarge" wrapping="false">
+                                                <customData><core:CustomData key="isover" value="{= ${radarModel>m_4/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            </Text>
+                                            <Text text="{radarModel>m_4/hoursText}" class="hoursSmall sapUiTinyMarginBegin" wrapping="false" />
+                                        </HBox>
+                                        <HBox wrap="NoWrap" alignItems="Baseline" justifyContent="Center">
+                                            <customData><core:CustomData key="overbg" value="{= ${radarModel>m_5/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            <Text text="{radarModel>m_5/fte}" class="fteLarge" wrapping="false">
+                                                <customData><core:CustomData key="isover" value="{= ${radarModel>m_5/isOver} ? 'true' : 'false' }" writeToDom="true" /></customData>
+                                            </Text>
+                                            <Text text="{radarModel>m_5/hoursText}" class="hoursSmall sapUiTinyMarginBegin" wrapping="false" />
                                         </HBox>
                                         <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_1/fte}" state="{= ${radarModel>m_1/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_1/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
-                                            <Text text="{radarModel>m_1/hoursText}" />
+                                            <Text text="{radarModel>overMonthsText}" class="overFtePill" visible="{= ${radarModel>hasOver} === true }" wrapping="false" />
                                         </HBox>
-                                        <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_2/fte}" state="{= ${radarModel>m_2/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_2/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
-                                            <Text text="{radarModel>m_2/hoursText}" />
-                                        </HBox>
-                                        <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_3/fte}" state="{= ${radarModel>m_3/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_3/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
-                                            <Text text="{radarModel>m_3/hoursText}" />
-                                        </HBox>
-                                        <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_4/fte}" state="{= ${radarModel>m_4/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_4/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
-                                            <Text text="{radarModel>m_4/hoursText}" />
-                                        </HBox>
-                                        <HBox alignItems="Center" justifyContent="Center">
-                                            <ObjectStatus text="{radarModel>m_5/fte}" state="{= ${radarModel>m_5/isOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>m_5/isOver} ? true : false}" class="sapUiTinyMarginEnd" />
-                                            <Text text="{radarModel>m_5/hoursText}" />
-                                        </HBox>
-
-                                        <ObjectStatus text="{radarModel>overMonthsText}" state="{= ${radarModel>hasOver} ? 'Error' : 'None'}" inverted="{= ${radarModel>hasOver} ? true : false}" />
-                                        <Text text="{radarModel>soonestEndFormatted}" />
+                                        <Text text="{radarModel>soonestEndFormatted}" wrapping="false" />
+                                        <Text text="{radarModel>planUpdatedFormatted}" wrapping="false" />
                                     </cells>
                                 </ColumnListItem>
                             </items>
                         </Table>
                     </IconTabFilter>
 
-                    <!-- Second tab displaying upcoming project completion dates and interactive timeline -->
-                    <IconTabFilter id="tabComingFree" key="comingFree" text="{radarModel>/comingFreeTabTitle}">
+                    <!-- TAB 2: WHAT MOVED - Displays recent changes in resource allocations -->
+                    <IconTabFilter id="tabWhatMoved" key="whatMoved" text="{radarModel>/whatMovedTabTitle}">
                         <VBox class="sapUiSmallMargin">
-                            <!-- Information banner explaining project end date calculation rules -->
-                            <MessageStrip class="sapUiSmallMarginBottom" showIcon="true" text="People with hours booked now whose work on a project ends soon, soonest first. The window is bounded at both ends. A date that has only just gone by with hours still booked belongs here, because somebody needs to look at it. A date from last year does not, and leaving that end open is what once produced a list of 107." type="Information"/>                            
-                            
-                            <!-- HTML container rendering dynamic interactive SVG timeline -->
-                            <core:HTML id="timelineHtmlControl" content="{radarModel>/timelineSvgHtml}" class="sapUiMediumMarginBottom" />
-
-                            <!-- Table listing detailed information on employees coming free soon -->
-                            <Table id="comingFreeTable" items="{radarModel>/comingFreeList}">
+                            <Text text="Everything that moved in your departments in the last 7 days, newest first. Open a row for the person." class="comingFreeDescription sapUiSmallMarginBottom" />
+                            <HBox class="sapUiSmallMarginBottom" alignItems="Center" wrap="Wrap" visible="{= ${radarModel>/immaterialChangesCount} > 0 }">
+                                <Text text="Plus " class="comingFreeDescription" />
+                                <Label text="{radarModel>/immaterialChangesCount}" design="Bold" class="comingFreeDescription sapUiTinyMarginBeginEnd" />
+                                <Text text=" changes too small to list, and unmarked on the table. Real, just below the size where a number is worth interrupting someone for." class="comingFreeDescription" />
+                            </HBox>
+                            <Table id="whatMovedTable" fixedLayout="false" items="{
+                                       path: 'radarModel>/whatMovedList',
+                                       sorter: { path: 'dateGroup', descending: true, group: true }
+                                   }">
                                 <columns>
-                                    <Column width="220px"><Text text="PERSON" /></Column>
-                                    <Column><Text text="PROJECT" /></Column>
-                                    <Column><Text text="PM" /></Column>
-                                    <Column width="130px"><Text text="UNTIL" /></Column>
-                                    <Column width="180px"><Text text="HOW WE KNOW" /></Column>
-                                    <Column width="110px" hAlign="Right"><Text text="LAST MONTH" /></Column>
+                                    <Column width="18rem">
+                                        <Text text="PERSON" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="12rem">
+                                        <Text text="PROJECT" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column>
+                                        <Text text="WHAT MOVED" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="6rem" hAlign="Right">
+                                        <Text text="" wrapping="false" />
+                                    </Column>
                                 </columns>
                                 <items>
-                                    <!-- Row template for coming free assignments -->
-                                    <ColumnListItem>
+                                    <ColumnListItem type="Navigation" vAlign="Middle" press=".onEmployeeSelect">
                                         <cells>
-                                            <VBox>
-                                                <Label text="{radarModel>personName}" design="Bold" />
-                                                <Text text="{radarModel>personRole}" />
+                                            <VBox class="sapUiTinyMarginTopBottom">
+                                                <Text text="{radarModel>person}" class="employeeName" wrapping="false" />
+                                                <Text text="{radarModel>roleLevelText}" visible="{= ${radarModel>roleLevelText}.length > 0 }" class="employeeRole" wrapping="false" />
                                             </VBox>
-                                            <Text text="{radarModel>projectName}" />
-                                            <Text text="{radarModel>pmName}" />
-                                            <Label text="{radarModel>untilFormatted}" design="Bold" />
-                                            <ObjectStatus text="{radarModel>howWeKnow}" state="{radarModel>howWeKnowState}" inverted="true" />
-                                            <Text text="{radarModel>lastMonth}" />
+                                            <Text text="{radarModel>project}" class="tableProjectText" wrapping="false" />
+                                            <Text text="{radarModel>whatMovedText}" class="tableWhatMovedText" wrapping="false" />
+                                            <Text text="{radarModel>deltaBadge}" class="{radarModel>deltaClass}" wrapping="false" />
+                                        </cells>
+                                    </ColumnListItem>
+                                </items>
+                            </Table>
+                        </VBox>
+                    </IconTabFilter>
+
+                    <!-- TAB 3: COMING FREE - Interactive SVG timeline and list of ending assignments -->
+                    <IconTabFilter id="tabComingFree" key="comingFree" text="{radarModel>/comingFreeTabTitle}">
+                        <VBox class="sapUiSmallMargin">
+                        <Text text="People booked now whose work on a project ends soon, soonest first." class="comingFreeDescription sapUiSmallMarginBottom" />
+                            <core:HTML id="timelineHtmlControl" content="{radarModel>/timelineSvgHtml}" class="sapUiLargeMarginBottom sapUiTinyMarginTop" />
+                            <Table id="comingFreeTable" fixedLayout="false" items="{radarModel>/comingFreeList}">
+                                <columns>
+                                    <Column width="18rem">
+                                        <Text text="PERSON" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="12rem">
+                                        <Text text="PROJECT" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="14rem">
+                                        <Text text="PM" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="10rem">
+                                        <Text text="UNTIL" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="16rem">
+                                        <Text text="HOW WE KNOW" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="12rem" hAlign="Center">
+                                        <Text text="LAST MONTH WITH HOURS" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="8rem" hAlign="Right">
+                                        <Text text="HOURS LEFT" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                </columns>
+                                <items>
+                                    <ColumnListItem type="Navigation" vAlign="Middle" press=".onEmployeeSelect" class="{radarModel>rowClass}">
+                                        <cells>
+                                            <VBox class="sapUiTinyMarginTopBottom">
+                                                <Text text="{radarModel>person}" class="employeeName" wrapping="false" />
+                                                <Text text="{radarModel>roleLevelText}" visible="{= ${radarModel>roleLevelText}.length > 0 }" class="employeeRole" wrapping="false" />
+                                            </VBox>
+                                            <Text text="{radarModel>project}" class="tableProjectText" wrapping="false" />
+                                            <Text text="{radarModel>pm}" class="tablePmText" wrapping="false" />
+                                            <Text text="{radarModel>endDateFormatted}" class="tableUntilText" wrapping="false" />
+                                            <ObjectStatus text="{radarModel>untilSourceText}" state="{radarModel>untilSourceState}" inverted="true" class="howWeKnowStatus" />
+                                            <Text text="{radarModel>lastBookedMonthFormatted}" class="tableLastMonthText" wrapping="false" />
+                                            <Text text="{radarModel>plannedHoursText}" class="tableHoursLeftText" wrapping="false" />
+                                        </cells>
+                                    </ColumnListItem>
+                                </items>
+                            </Table>
+                        </VBox>
+                    </IconTabFilter>
+
+                    <!-- TAB 4: DATES TO FIX - Shows alignment discrepancies between planned dates and loaded hours -->
+                    <IconTabFilter id="tabDatesToFix" key="datesToFix" text="{radarModel>/datesToFixTabTitle}">
+                        <VBox class="sapUiSmallMargin">
+                            <Text text="Each row is one message to a PM rather than a fix on your side - the plan is theirs. Dates on the plan are named to the day; what is booked is only ever known to the month." class="comingFreeDescription sapUiMediumMarginBottom" />
+                            <Table id="datesToFixTable" fixedLayout="true" items="{
+                                       path: 'radarModel>/datesToFixList',
+                                       sorter: { path: 'group', descending: false, group: true }
+                                   }">
+                                <columns>
+                                    <Column width="14rem">
+                                        <Text text="PERSON" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="8rem">
+                                        <Text text="PROJECT" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="10rem">
+                                        <Text text="PM" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="10rem">
+                                        <Text text="DATE ON THE PLAN" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="9rem">
+                                        <Text text="BOOKED THROUGH" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column>
+                                        <Text text="WHAT IT SAYS" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="13rem">
+                                        <Text text="PLAN" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="9rem" hAlign="Right">
+                                        <Text text="" />
+                                    </Column>
+                                </columns>
+                                <items>
+                                    <ColumnListItem type="Navigation" vAlign="Middle" press=".onEmployeeSelect" class="{radarModel>rowClass}">
+                                        <cells>
+                                            <VBox class="sapUiTinyMarginTopBottom">
+                                                <Text text="{radarModel>person}" class="employeeName" wrapping="false" />
+                                                <Text text="{radarModel>roleLevelText}" visible="{= ${radarModel>roleLevelText}.length > 0 }" class="employeeRole" wrapping="false" />
+                                            </VBox>
+                                            <Text text="{radarModel>project}" class="tableProjectText" wrapping="false" />
+                                            <Text text="{radarModel>pm}" class="tablePmText" wrapping="false" />
+                                            <Text text="{radarModel>dateOnPlanFormatted}" class="tablePmText" wrapping="false" />
+                                            <Text text="{radarModel>bookedThroughFormatted}" class="tableUntilText" wrapping="false" />
+                                            <Text text="{radarModel>whatItSays}" class="tablePmText" wrapping="true" />
+                                            <Link text="{radarModel>planName}" press=".onPlanLinkPress" wrapping="true" />
+                                            <Button text="Draft a message" press=".onDraftEmailPress" type="Transparent" />
+                                        </cells>
+                                    </ColumnListItem>
+                                </items>
+                            </Table>
+                        </VBox>
+                    </IconTabFilter>
+
+                    <!-- TAB 5: FINISHED OR STALE - Archive view for outdated and completely drained assignments -->
+                    <IconTabFilter id="tabFinished" key="finished" text="{radarModel>/finishedTabTitle}">
+                        <VBox class="sapUiSmallMargin">
+                            <FormattedText width="50rem" htmlText="Rows with no hours booked from this month on. Held here rather than dropped, because &lt;em&gt;not in the front list&lt;/em&gt; and &lt;em&gt;does not exist&lt;/em&gt; have to stay different things. The top of this list is worth a glance: a row that stopped last month may be somebody still working on a plan nobody has updated." class="comingFreeDescription sapUiMediumMarginBottom" />
+                            <Table id="finishedTable" fixedLayout="false" items="{radarModel>/finishedList}">
+                                <columns>
+                                    <Column width="16rem">
+                                        <Text text="PERSON" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="12rem">
+                                        <Text text="PROJECT" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="12rem">
+                                        <Text text="PM" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="12rem">
+                                        <Text text="DATE ON THE PLAN" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="14rem">
+                                        <Text text="LAST MONTH WITH HOURS" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column>
+                                        <Text text="PLAN" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                </columns>
+                                <items>
+                                    <ColumnListItem vAlign="Middle">
+                                        <cells>
+                                            <VBox class="sapUiTinyMarginTopBottom">
+                                                <Text text="{radarModel>person}" class="employeeName" wrapping="false" />
+                                                <Text text="{radarModel>roleLevelText}" visible="{= ${radarModel>roleLevelText}.length > 0 }" class="employeeRole" wrapping="false" />
+                                            </VBox>
+                                            <Text text="{radarModel>project}" class="tableProjectText" wrapping="false" />
+                                            <Text text="{radarModel>pm}" class="tablePmText" wrapping="false" />
+                                            <Text text="{radarModel>dateOnPlanFormatted}" class="tablePmText" wrapping="false" />
+                                            <Text text="{radarModel>bookedThroughFormatted}" class="tableLastMonthText" wrapping="false" />
+                                            <Link text="{radarModel>planName}" press=".onPlanLinkPress" wrapping="true" />
+                                        </cells>
+                                    </ColumnListItem>
+                                </items>
+                            </Table>
+                        </VBox>
+                    </IconTabFilter>
+
+                    <!-- TAB 6: ALL PLANS - PMO-level summary of structural plan errors grouped by responsible PM -->
+                    <IconTabFilter id="tabAllPlans" key="allPlans" text="{radarModel>/allPlansTabTitle}">
+                        <VBox class="sapUiSmallMargin">
+                            <FormattedText width="65rem" htmlText="Grouped by who can actually fix it. &lt;strong&gt;{radarModel>/pmChaseCount} PM(s)&lt;/strong&gt; to chase, &lt;strong&gt;{radarModel>/noAddressCount}&lt;/strong&gt; with a problem and no address, &lt;strong&gt;{radarModel>/notPmCount} row(s)&lt;/strong&gt; that are not a PM's job at all. Every draft names a date of &lt;strong&gt;{radarModel>/draftDeadline}&lt;/strong&gt;, three working days out." class="comingFreeDescription sapUiMediumMarginBottom" />
+                            <Table id="allPlansTable" fixedLayout="true" items="{
+                                       path: 'radarModel>/allPlansList',
+                                       sorter: { path: 'groupKey', descending: false, group: true },
+                                       groupHeaderFactory: '.getAllPlansGroupHeader'
+                                   }">
+                                <columns>
+                                    <Column width="18rem">
+                                        <Text text="WHAT" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="22rem">
+                                        <Text text="WHERE" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column>
+                                        <Text text="DETAIL" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                    <Column width="16rem">
+                                        <Text text="PLAN" class="sapUiTinyMarginBottom" wrapping="false" />
+                                    </Column>
+                                </columns>
+                                <items>
+                                    <ColumnListItem class="datesToFixRow">
+                                        <cells>
+                                            <VBox class="sapUiTinyMarginTopBottom">
+                                                <Text text="{radarModel>typeFormatted}" class="tableProjectText" wrapping="false" />
+                                                <Text text="{radarModel>severity}" class="employeeRole" wrapping="false" />
+                                            </VBox>
+                                            <Text text="{radarModel>subject}" class="tablePmText" wrapping="true" />
+                                            <Text text="{radarModel>detail}" class="tablePmText" wrapping="true" />
+                                            <Link text="{radarModel>planName}" press=".onPlanLinkPress" wrapping="true" />
                                         </cells>
                                     </ColumnListItem>
                                 </items>

@@ -124,15 +124,13 @@ async function resolveAvailableDepartments(req) {
   const user = req.user;
   const userEmail = user.id;
 
-  // 1. For Admin return all unique departments from Employees table
   if (user.is("Admin")) {
     const allDepts = await cds.db.run(
-      SELECT.distinct.from("my.hrms.Employees").columns("department")
+      SELECT.distinct.from("my.hrms.DepartmentStakeholders").columns("department") 
     );
     return allDepts.map(d => d.department).filter(Boolean);
   }
 
-  // 2. For RM look up assigned departments in DepartmentStakeholders by rmEmail
   if (user.is("ResourceManager")) {
     const rmDepts = await cds.db.run(
       SELECT.from("my.hrms.DepartmentStakeholders")
@@ -143,7 +141,6 @@ async function resolveAvailableDepartments(req) {
     return rmDepts.map(d => d.department).filter(Boolean);
   }
 
-  // 3. For PM or other roles return an empty array
   return [];
 }
 

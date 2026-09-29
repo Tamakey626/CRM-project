@@ -646,6 +646,10 @@ annotate service.Positions with @(
             Label: 'Role Title'
         },
         {
+            Value: department.defaultDepartment.department,
+            Label: 'Department'
+        },
+        {
             Value: stack,
             Label: 'Tech Stack'
         },
@@ -713,7 +717,6 @@ annotate service.Positions with @(Common.SideEffects #RefreshCandidatesList: {
     ]
 });
 
-
 annotate service.Candidates with @(
     UI.CreateHidden              : true,
     UI.DeleteHidden              : { $edmJson: { $Eq: [ { $Path: 'isDM' }, true ] } },
@@ -749,11 +752,6 @@ annotate service.Candidates with @(
         {
             Value: employee.grade,
             Label: 'Grade',
-            @HTML5.CssDefaults : {width : '10%'}
-        },
-        {
-            Value: employee.department,
-            Label: 'Department',
             @HTML5.CssDefaults : {width : '10%'}
         },
         {
@@ -881,10 +879,6 @@ annotate service.Candidates with @(
             Label: 'Grade'
         },
         {
-            Value: employee.department,
-            Label: 'Department'
-        },
-        {
             Value: employee.location,
             Label: 'Location'
         },
@@ -913,10 +907,6 @@ annotate service.Candidates with {
                 {
                     $Type            : 'Common.ValueListParameterDisplayOnly',
                     ValueListProperty: 'grade',
-                },
-                {
-                    $Type            : 'Common.ValueListParameterDisplayOnly',
-                    ValueListProperty: 'department',
                 },
                 {
                     $Type            : 'Common.ValueListParameterDisplayOnly',
@@ -1267,7 +1257,7 @@ annotate service.Projects with {
 };
 
 annotate service.Positions with {
-    title           @(
+    title @(
         Common.FieldControl: editControl,
         Common.ValueListWithFixedValues: true,
         Common.ValueList: {
@@ -1278,10 +1268,17 @@ annotate service.Positions with {
                     $Type: 'Common.ValueListParameterInOut',
                     LocalDataProperty: title,
                     ValueListProperty: 'positionTitle'
+                },
+                {
+                    $Type: 'Common.ValueListParameterOut', 
+                    LocalDataProperty: department_ID,
+                    ValueListProperty: 'ID'
                 }
             ]
         }
     );
+
+    department @(Common.FieldControl: #ReadOnly);
     stack           @(Common.FieldControl: editControl);
     grade           @(Common.FieldControl: editControl);
     tasks           @(Common.FieldControl: editControl);
@@ -1364,7 +1361,6 @@ annotate service.PositionDepartments with @(
 annotate service.PositionDepartments with {
     positionTitle @Common.FieldControl: #Mandatory;
 
-    // 1. Аннотируем саму ассоциацию (без _ID)
     defaultDepartment @(
         Common.FieldControl: #Mandatory,
         Common.Label: 'Department',

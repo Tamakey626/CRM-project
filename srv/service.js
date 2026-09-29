@@ -1,6 +1,8 @@
 const cds = require("@sap/cds");
 const { grantBulkPositionAccess, revokePositionAccess } = require('./utils/access-service');
 const { getLogger } = require('./utils/logger-service');
+const axios = require('axios');
+const { parseRadarData, mapToCapEntities } = require('./radar-parser');
 
 const {
   neutralizeFilter,
@@ -236,6 +238,69 @@ const hrServiceHandler = (srv) => {
   // ==========================================
   // ACTIONS
   // ==========================================
+
+  // ==========================================
+  // РАДАР РЕСУРСОВ: СИНХРОНИЗАЦИЯ
+  // ==========================================
+  srv.on("syncRadar", async (req) => {
+    try {
+      // Читаем ID таблицы из .env файла
+      const sheetId = process.env.RADAR_SHEET_ID;
+      
+      if (!sheetId) {
+        return req.error(500, "Server configuration error: RADAR_SHEET_ID is missing in .env");
+      }
+
+      const exportUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`;
+      
+      req.info(`Downloading Radar data from Google Sheets (${sheetId})...`);
+      
+      // 1. Скачиваем файл в оперативную память
+      const response = await axios.get(exportUrl, { responseType: 'arraybuffer' });
+      
+      // 2. Парсим Excel в JSON
+      const parsedData = parseRadarData(response.data);
+      if (!parsedData) {
+        return req.error(500, "Error parsing Radar spreadsheet.");
+      }
+
+      // 3. Мапим данные под структуру базы данных CAP
+      const { 
+        dbAssignments, dbMonths, 
+        dbPeople, dbPeopleMonths, 
+        dbChanges, dbFindings 
+      } = mapToCapEntities(parsedData);
+
+      const tx = cds.tx(req);
+
+      // 4. Очищаем старые данные радара перед заливкой новых
+      await tx.run(DELETE.from(srv.entities.RadarAssignmentMonths));
+      await tx.run(DELETE.from(srv.entities.RadarAssignments));
+      await tx.run(DELETE.from(srv.entities.RadarPeopleMonths));
+      await tx.run(DELETE.from(srv.entities.RadarPeople));
+      await tx.run(DELETE.from(srv.entities.RadarChanges));
+      await tx.run(DELETE.from(srv.entities.RadarFindings));
+
+      // 5. Пакетно вставляем новые данные
+      if (dbAssignments?.length) await tx.run(INSERT.into(srv.entities.RadarAssignments).entries(dbAssignments));
+      if (dbMonths?.length) await tx.run(INSERT.into(srv.entities.RadarAssignmentMonths).entries(dbMonths));
+      if (dbPeople?.length) await tx.run(INSERT.into(srv.entities.RadarPeople).entries(dbPeople));
+      if (dbPeopleMonths?.length) await tx.run(INSERT.into(srv.entities.RadarPeopleMonths).entries(dbPeopleMonths));
+      if (dbChanges?.length) await tx.run(INSERT.into(srv.entities.RadarChanges).entries(dbChanges));
+      if (dbFindings?.length) await tx.run(INSERT.into(srv.entities.RadarFindings).entries(dbFindings));
+
+      const successMsg = `Radar sync complete! Inserted ${dbAssignments.length} assignments, ${dbPeople.length} people, and ${dbFindings.length} findings.`;
+      
+      // Оповещаем все подключенные UI5 клиенты о том, что данные обновились
+      if (global.io) global.io.emit('data_updated');
+      
+      return successMsg;
+
+    } catch (error) {
+      getLogger('radar').error("syncRadar failed", { reason: error.message, stack: error.stack });
+      return req.error(500, "Failed to sync radar data: " + error.message);
+    }
+  });
 
   srv.on("cancelRequest", [Positions, Positions.drafts], async (req) => {
     return await processPositionRequestCancellation(req);

@@ -26,7 +26,6 @@
                     <columns>
                         <Column width="45%"><Text text="Role Title" /></Column>
                         <Column width="25%"><Text text="Grade" /></Column>
-                        <Column width="30%"><Text text="Department" /></Column>
                     </columns>
                     <items>
                         <ColumnListItem vAlign="Middle">
@@ -34,11 +33,6 @@
                                 <ObjectIdentifier title="{previewModel>title}" />
                                 
                                 <Text text="{previewModel>grade}" />
-                                
-                                <!-- Подсветка желтым, если департамент не распознан -->
-                                <ObjectStatus 
-                                    text="{previewModel>department}" 
-                                    state="{= ${previewModel>department} === 'Unknown' ? 'Warning' : 'Information' }" />
                             </cells>
                         </ColumnListItem>
                     </items>

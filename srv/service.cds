@@ -14,6 +14,25 @@ type PnLPreview {
 ]
 service HRService {
 
+    @readonly
+    entity RadarAssignments as projection on my.RadarAssignments;
+    
+    @readonly
+    entity RadarAssignmentMonths as projection on my.RadarAssignmentMonths;
+
+    @readonly
+    entity RadarPeople as projection on my.RadarPeople;
+
+    @readonly
+    entity RadarChanges as projection on my.RadarChanges;
+
+    @readonly
+    entity RadarFindings as projection on my.RadarFindings;
+
+    // Экшен для запуска парсера вручную
+    @Core.OperationAvailable: true
+    action syncRadar() returns String;
+
     entity ProjectStatuses as projection on my.ProjectStatuses;
     entity PositionStatuses as projection on my.PositionStatuses;
     entity PositionAccesses as projection on my.PositionAccesses;
@@ -124,7 +143,7 @@ service HRService {
         { grant: [ 'READ', 'UPDATE', 'addCandidate' ], to: 'ResourceManager', where: '(responsible = $user or exists accesses[employee.email = $user] or departmentConfig.rmEmail = $user or exists departmentConfig.stakeholders[email = $user]) and project.status <> ''Draft''' },
         { grant: ['READ', 'UPDATE'], to: 'DeliveryManager', where: 'project.ownerEmail = $user or project.deliveryManagerEmail = $user or exists accesses[employee.email = $user]' }    ]
     entity Positions as projection on my.Positions {
-        ID, title, tasks, requirements, notes, location, responsible, stack, startDate, endDate, grade, project, plannedCost, candidates, monthlyFinance, totalPaid, totalWorked, totalNetProfit, accesses, departmentConfig,
+        ID, title, tasks, department, requirements, notes, location, responsible, stack, startDate, endDate, grade, project, plannedCost, candidates, monthlyFinance, totalPaid, totalWorked, totalNetProfit, accesses, departmentConfig,
         @readonly @Core.Computed @Common.FieldControl: #ReadOnly
         status as positionStatus : String(50),
         project.status as status : String(50),
@@ -226,7 +245,6 @@ service HRService {
         position.project.ID as projectId : UUID,
         (employee.lastName || ' ' || employee.firstName) as employeeName : String(200),
         employee.grade as grade : String(50),
-        employee.department as department : String(100),
         employee.location as location : String(100),
         virtual null as photoUrl : String
     } actions {
@@ -332,7 +350,6 @@ service HRService {
         position.project.ID as projectId : UUID,
         (employee.lastName || ' ' || employee.firstName) as employeeName : String(200),
         employee.grade as grade : String(50),
-        employee.department as department : String(100),
         employee.location as location : String(100)
     };
 
@@ -360,13 +377,4 @@ service HRService {
         project.startDate as projectStartDate : Date,
         project.endDate as projectEndDate : Date
     } where status = 'Open' or status = 'In review';
-
-    @readonly
-    entity EmployeeAllocations as projection on my.EmployeeAllocations;
-
-    @readonly
-    entity AllocationWarnings as projection on my.AllocationWarnings;
-
-    @readonly
-    entity ProductionCalendar as projection on my.ProductionCalendar;
 }
