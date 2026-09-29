@@ -230,7 +230,7 @@ async function syncEmployees() {
   }
 }
 
-const REFERENCING_ENTITIES = ['Candidates', 'EmployeeAllocations', 'PositionAccesses', 'SystemAdmins'];
+const REFERENCING_ENTITIES = ['Candidates', 'PositionAccesses', 'SystemAdmins'];
 
 function chunk(ids, size = 500) {
   const chunks = [];
