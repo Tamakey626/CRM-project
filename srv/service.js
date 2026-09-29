@@ -11,13 +11,11 @@ const {
   validateSystemAdminAssignment,
   resolveAvailableDepartments
 } = require('./helpers/cds-helpers');
-const { maskSensitiveProjectDataForDM,
-  maskSensitiveCandidateDataForDM,
+const {
   applyPositionReadScopeFilter,
   validatePositionDeletePermission,
-  validateProjectUpdatePermission,
-  maskProjectControlFlagsForRM
- } = require('./helpers/security-masks');
+  validateProjectUpdatePermission
+} = require('./helpers/security-masks');
 const { handleServiceError } = require('./helpers/error-handler');
 const { handleProjectPnLPreview } = require('./helpers/pnl-helpers');
 
@@ -50,6 +48,11 @@ const {
 } = require('./utils/position-calculators');
 const { approveCandidate, rejectCandidate } = require('./utils/candidate-lifecycle');
 const { photoPath } = require('./utils/hrm-photos');
+const {
+  maskSensitiveProjectDataForDM,
+  maskSensitiveCandidateDataForDM,
+  maskProjectControlFlagsForRM
+} = require('./utils/security-masks');
 
 const hrServiceHandler = (srv) => {
   const { Candidates, Projects, Positions, PositionMonthlyFinance } =
