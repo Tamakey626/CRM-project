@@ -16,7 +16,7 @@ const mockTx = {
 };
 const mockEntities = {
   Employees: 'Employees', Locations: 'Locations', Grades: 'Grades',
-  Candidates: 'Candidates', EmployeeAllocations: 'EmployeeAllocations', PositionAccesses: 'PositionAccesses', SystemAdmins: 'SystemAdmins'
+  Candidates: 'Candidates', PositionAccesses: 'PositionAccesses', SystemAdmins: 'SystemAdmins'
 };
 jest.mock('@sap/cds', () => ({
   connect: { to: async () => ({ entities: () => mockEntities, tx: () => mockTx }) }

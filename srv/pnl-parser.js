@@ -1,4 +1,3 @@
-const cds = require('@sap/cds');
 const { DIRECTORY, LAYOUT } = require('./utils/constants');
 const { getLogger } = require('./utils/logger-service');
 
@@ -238,65 +237,7 @@ function parsePnLData(rawValues, rawFormulas, projectYear, includeFte = true) {
     }
 }
 
-function parseAllocationsData(positionsData, projectYear, dbNormsMap = {}) {
-    const allocations = [];
-    const warnings = [];
-
-    positionsData.forEach(pos => {
-        if (!pos.monthly) return;
-
-        const employeeName = pos.position; 
-        const hasNoEndDate = !pos.endDate;
-
-        Object.entries(pos.monthly).forEach(([monthNum, metrics]) => {
-            const bookedHours = Number(metrics.worked || metrics.paid || 0);
-
-            if (bookedHours > 0) {
-                const monthStr = `${projectYear}-${String(monthNum).padStart(2, '0')}`;
-                const normHours = dbNormsMap[monthStr] || 168; 
-                const fte = parseFloat((bookedHours / normHours).toFixed(2));
-
-                const allocationId = cds.utils.uuid();
-
-                allocations.push({
-                    ID: allocationId,
-                    yearMonth: monthStr,
-                    bookedHours: bookedHours,
-                    fte: fte,
-                    startDate: pos.startDate || null,
-                    endDate: pos.endDate || null,
-                    hasNoEndDate: hasNoEndDate,
-                    positionTitle: pos.position,
-                    positionGrade: pos.grade,
-                    employeeRawName: employeeName
-                });
-
-                if (fte > 1.0) {
-                    warnings.push({
-                        ID: cds.utils.uuid(),
-                        allocation_ID: allocationId,
-                        type: 'ExceedsNorm',
-                        message: `FTE ${fte} exceeds monthly norm (${bookedHours}h / ${normHours}h)`
-                    });
-                }
-
-                if (hasNoEndDate) {
-                    warnings.push({
-                        ID: cds.utils.uuid(),
-                        allocation_ID: allocationId,
-                        type: 'MissingEndDate',
-                        message: 'No end date column in the project plan'
-                    });
-                }
-            }
-        });
-    });
-
-    return { allocations, warnings };
-}
-
 module.exports = {
     parsePnLData,
-    parseAllocationsData,
     DIRECTORY
 };

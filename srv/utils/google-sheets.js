@@ -274,41 +274,12 @@ async function _batchUpsertPositionFinances(tx, PositionMonthlyFinance, dbPositi
 }
 
 /**
- * Internal Helper: Commits bulk array footprints for structural capacity allocations and warnings.
- */
-async function _batchInsertEmployeeAllocations(tx, EmployeeAllocations, AllocationWarnings, Employees, allocations, warnings, freshPositions, projectId) {
-  const allEmployees = await tx.run(SELECT.from(Employees));
-  const bulkAllocEntries = [];
-  const bulkWarningEntries = [];
-
-  for (const alloc of allocations) {
-    const matchedEmp = allEmployees.find(e => `${e.firstName} ${e.lastName}`.toLowerCase().includes((alloc.employeeRawName || '').toLowerCase()) || (e.email && alloc.employeeRawName && alloc.employeeRawName.toLowerCase().includes(e.email.split('@'))));
-    if (matchedEmp) {
-      const matchedPos = freshPositions.find(p => positionKey(p.title, p.grade) === positionKey(alloc.positionTitle, alloc.positionGrade));
-      bulkAllocEntries.push({
-        ID: alloc.ID, employee_ID: matchedEmp.ID, project_ID: projectId, position_ID: matchedPos ? matchedPos.ID : null,
-        yearMonth: alloc.yearMonth, bookedHours: alloc.bookedHours, fte: alloc.fte, startDate: alloc.startDate,
-        endDate: alloc.endDate, hasNoEndDate: alloc.hasNoEndDate, parserRawName: alloc.employeeRawName
-      });
-
-      const allocWarnings = warnings.filter(w => w.allocation_ID === alloc.ID);
-      allocWarnings.forEach(warn => {
-        bulkWarningEntries.push({ ID: warn.ID, allocation_ID: alloc.ID, type: warn.type || 'ExceedsNorm', message: warn.message });
-      });
-    }
-  }
-
-  if (bulkAllocEntries.length > 0) await tx.run(INSERT.into(EmployeeAllocations).entries(bulkAllocEntries));
-  if (bulkWarningEntries.length > 0) await tx.run(INSERT.into(AllocationWarnings).entries(bulkWarningEntries));
-}
-
-/**
  * Core Export: Public API to process selective import of positions from parsed Google Sheet data.
  */
 async function importPositionsFromPnL(req) {
   const projectId = req.params[req.params.length - 1].ID;
   const { selectedPositions } = req.data;
-  const { Projects, Positions, PositionMonthlyFinance, Employees, ProductionCalendar, EmployeeAllocations, AllocationWarnings } = cds.entities('my.hrms');
+  const { Projects, Positions, PositionMonthlyFinance } = cds.entities('my.hrms');
 
   if (!selectedPositions || selectedPositions.length === 0) return req.info("Import canceled: no positions selected.");
 
@@ -319,7 +290,6 @@ async function importPositionsFromPnL(req) {
     const parsedData = await module.exports.fetchGoogleSheetData(project, tx);
     if (!parsedData) return req.error(404, "No data found in the spreadsheet.");
 
-    const { parseAllocationsData } = require('../pnl-parser');
     const { calculateDurationInMonths } = require('../helpers/cds-helpers');
 
     const positionsToImport = parsedData.positions.filter(p => selectedPositions.includes(positionKey(p.position, p.grade)));
@@ -344,26 +314,6 @@ async function importPositionsFromPnL(req) {
       }
     }
     await _batchUpsertPositionFinances(tx, PositionMonthlyFinance, dbPositions, positionsToImport, currentYear);
-
-    const freshPositions = await tx.run(SELECT.from(Positions).where({ project_ID: projectId }));
-    const importedPositionKeys = positionsToImport.map(p => positionKey(p.position, p.grade));
-    const targetPosIds = freshPositions.filter(p => importedPositionKeys.includes(positionKey(p.title, p.grade))).map(p => p.ID);
-
-    if (targetPosIds.length > 0) {
-      const oldAllocations = await tx.run(SELECT.from(EmployeeAllocations).columns('ID').where({ position_ID: { in: targetPosIds } }));
-      const oldAllocIds = oldAllocations.map(a => a.ID);
-      if (oldAllocIds.length > 0) {
-        await tx.run(DELETE.from(AllocationWarnings).where({ allocation_ID: { in: oldAllocIds } }));
-        await tx.run(DELETE.from(EmployeeAllocations).where({ ID: { in: oldAllocIds } }));
-      }
-    }
-
-    const dbNorms = await tx.run(SELECT.from(ProductionCalendar));
-    const dbNormsMap = {};
-    dbNorms.forEach(n => { dbNormsMap[n.yearMonth] = n.normHours; });
-    const { allocations, warnings } = parseAllocationsData(positionsToImport, currentYear, dbNormsMap);
-
-    await _batchInsertEmployeeAllocations(tx, EmployeeAllocations, AllocationWarnings, Employees, allocations, warnings, freshPositions, projectId);
 
     tx.context.on('succeeded', () => { if (global.io) global.io.emit('data_updated'); });
     req.info(`Successfully imported positions: ${positionsToImport.length}`);

@@ -290,6 +290,45 @@ describe('HRService Integration & RBAC Tests', () => {
       const resultData = response.data.value || response.data
       expect(resultData).toBeDefined()
     })
+
+    test('7.4. Should successfully process selective import via syncPnL, expand project dates and create the selected positions', async () => {
+      const projectUrl = `${BASE_URL}/Projects(ID=${targetProjectId},IsActiveEntity=true)`
+      const actionUrl = `${projectUrl}/HRService.syncPnL`
+
+      const googleSheetsModule = require('../srv/utils/google-sheets');
+      const originalFetch = googleSheetsModule.fetchGoogleSheetData;
+
+      googleSheetsModule.fetchGoogleSheetData = jest.fn().mockResolvedValue({
+        positions: [{
+          position: 'Backend Developer (Node.js)',
+          grade: 'Senior',
+          salaryGross: 3500.00,
+          startDate: '2026-03-01',
+          endDate: '2026-08-31',
+          monthly: {
+            '3': { paid: 168, worked: 150, netProfit: 1000 },
+            '4': { paid: 200, worked: 190, netProfit: 1200 }
+          }
+        }]
+      });
+
+      const payload = {
+        selectedPositions: ['backend developer (node.js)|||senior']
+      }
+
+      const response = await POST(actionUrl, payload, headers.admin)
+         expect([200, 201, 204]).toContain(response.status)
+
+      const projectCheck = await GET(projectUrl, headers.admin)
+      expect(projectCheck.data.startDate).toBe('2026-01-01')
+      const positionsCheck = await GET(`${projectUrl}/positions?$filter=title eq 'Backend Developer (Node.js)'`, headers.admin)
+      expect(positionsCheck.data.value).toHaveLength(1)
+      expect(positionsCheck.data.value[0].grade).toBe('Senior')
+
+      googleSheetsModule.fetchGoogleSheetData = originalFetch;
+      jest.restoreAllMocks();
+    })
+
   })
 
   /**
