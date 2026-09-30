@@ -175,6 +175,51 @@ describe('HRService: Candidate Service & Lifecycle Integration Tests', () => {
     });
   });
 
+  /**
+   * TEST 3: Candidates READ Hooks & Runtime Projections
+   */
+  describe('3. Candidates.after("READ") Technical Specifications', () => {
+    test('3.1. Should append photoUrl and calculate proper role visibility context flags during READ', async () => {
+      const response = await GET(`${BASE_URL}/Candidates?$top=1`, headers.admin);
+      expect(response.status).toBe(200);
+
+      const candidate = response.data.value[0];
+      if (candidate) {
+        expect(candidate.isRM).toBeDefined();
+        expect(typeof candidate.isRM).toBe('boolean');
+
+        if (candidate.photoUrl) {
+          expect(candidate.photoUrl.startsWith('/api/employee-photo?token=')).toBe(true);
+        }
+      }
+    });
+    test('3.2. Orchestrator should properly forward arguments and execute lifecycle sub-functions', async () => {
+      const candidateService = require('../srv/utils/candidate-service');
+
+      const mockCheckIsRMOnly = jest.fn().mockReturnValue(true);
+      const mockAttachPhotosFn = jest.fn().mockResolvedValue();
+      const mockMaskCandidateDataFn = jest.fn();
+      const mockPhotoPathFn = jest.fn();
+
+      const mockData = [{ ID: 'test-id', status: 'Proposed' }];
+      const mockReq = { query: {} };
+
+      await candidateService.processCandidatesReadExtensions(
+        mockData,
+        mockReq,
+        mockCheckIsRMOnly,
+        mockAttachPhotosFn,
+        mockPhotoPathFn,
+        mockMaskCandidateDataFn
+      );
+
+      expect(mockCheckIsRMOnly).toHaveBeenCalledWith(mockReq);
+      expect(mockAttachPhotosFn).toHaveBeenCalledWith(mockData, mockReq, mockPhotoPathFn);
+      expect(mockMaskCandidateDataFn).toHaveBeenCalledWith(mockData, mockReq);
+      expect(mockData[0].isRM).toBe(true);
+    });
+  });
+
   afterAll(async () => {
     await cds.disconnect();
   });

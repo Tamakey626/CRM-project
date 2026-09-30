@@ -154,6 +154,30 @@ function extractRequestContextId(req) {
   return req.params?.at(-1)?.ID || req.data?.ID || null;
 }
 
+/**
+ * Dynamically resolves and attaches photo urls for entities with an employee relation
+ * @param {Array} entities - Array of entity records
+ * @param {Object} req - SAP CAP native request context
+ * @param {Function} photoPathFn - HRM photo path routing builder
+ */
+async function attachEmployeePhotoUrls(entities, req, photoPathFn) {
+  const columns = req.query?.SELECT?.columns;
+  const wantsPhoto = !columns || columns.some(col => col === '*' || col.ref?.[0] === 'photoUrl');
+  const withPhoto = wantsPhoto ? entities.filter(e => e && e.ID) : [];
+
+  if (!withPhoto.length) return;
+
+  const rows = await SELECT.from('my.hrms.Candidates')
+    .columns('ID', 'employee_ID', 'employee.photoFile as photoFile')
+    .where({ ID: { in: withPhoto.map(c => c.ID) } });
+
+  const byId = new Map(rows.map(r => [r.ID, r]));
+  for (const c of withPhoto) {
+    const row = byId.get(c.ID);
+    c.photoUrl = row?.photoFile ? photoPathFn(row.employee_ID) : null;
+  }
+}
+
 module.exports = {
   neutralizeFilter,
   calculateDurationInMonths,
@@ -163,5 +187,6 @@ module.exports = {
   checkAndWithdrawCandidateFromOtherProjects,
   validateSystemAdminAssignment,
   resolveAvailableDepartments,
-  extractRequestContextId
+  extractRequestContextId,
+  attachEmployeePhotoUrls
 };
