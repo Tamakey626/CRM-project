@@ -2,7 +2,7 @@ const cds = require("@sap/cds");
 const { getLogger } = require('./logger-service');
 const LOG = getLogger('positions-calculators');
 const { checkIsRMOnly } = require("../helpers/cds-helpers");
-const { maskSensitivePositionDataForDM } = require('../helpers/security-masks');
+const { maskSensitivePositionDataForDM } = require('../utils/security-masks');
 
 
 /**

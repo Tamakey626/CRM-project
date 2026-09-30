@@ -94,12 +94,46 @@ describe('HRService: Candidate Service & Lifecycle Integration Tests', () => {
       expect(parseFloat(result.cost)).toBe(3400.50);
     });
 
-    test('1.5. rejectCandidate should correctly trigger position status rollback to Open', async () => {
-      const targetCandidateId = 'c1000000-0000-0000-0000-000000000001';
+    test('1.5. Should successfully approve candidate, switch position status to Filled, and trigger notifications', async () => {
+      const targetCandidateId = 'c1000000-0000-0000-0000-000000000018';
+      const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.approve`;
+
+      const response = await POST(actionUrl, {}, headers.admin);
+      expect([200, 201, 204]).toContain(response.status);
+
+      const candCheck = await GET(`${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)`, headers.admin);
+      expect(candCheck.data.status).toBe('Approved');
+
+      const posId = candCheck.data.position_ID;
+      const dbPos = await cds.db.run(
+        SELECT.one.from('my.hrms.Positions').columns('status').where({ ID: posId })
+      );
+      if (dbPos) {
+        expect(dbPos.status).toBe('Filled');
+      }
+    });
+
+    test('1.6. Should successfully reject candidate, save reject reason, and revert position lifecycle state', async () => {
+      const targetCandidateId = 'c1000000-0000-0000-0000-000000000020';
       const actionUrl = `${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)/HRService.rejectCandidate`;
 
-      const response = await POST(actionUrl, { reason: 'Developer test rejection' }, headers.admin);
-      expect(response.status).toBe(204);
+      const payload = { reason: 'Budget mismatch during final interview review' };
+
+      const response = await POST(actionUrl, payload, headers.admin);
+      expect([200, 201, 204]).toContain(response.status);
+
+      const candCheck = await GET(`${BASE_URL}/Candidates(ID=${targetCandidateId},IsActiveEntity=true)`, headers.admin);
+      expect(candCheck.data.status).toBe('Rejected');
+      expect(candCheck.data.rejectReason).toBe('Budget mismatch during final interview review');
+    });
+
+    test('1.7. Should return 400 Bad Request if mandatory fields are missing during addCandidate', async () => {
+      const targetPositionId = '22222222-2222-2222-2222-222222222222';
+      const actionUrl = `${BASE_URL}/Positions(ID=${targetPositionId},IsActiveEntity=true)/HRService.addCandidate`;
+      const invalidPayload = { cost: 2500.00, startDate: '2026-04-01', endDate: '2026-07-30' };
+
+      await expect(POST(actionUrl, invalidPayload, headers.admin))
+        .rejects.toMatchObject({ response: { status: 400 } });
     });
   });
 
@@ -119,10 +153,7 @@ describe('HRService: Candidate Service & Lifecycle Integration Tests', () => {
       expect(targetDraftCandidate).toBeDefined();
 
       const draftCandidateUrl = `${BASE_URL}/Candidates(ID=${targetDraftCandidate.ID},IsActiveEntity=false)`;
-      const payload = {
-        cost: 3000.00,
-        employee_ID: 101
-      };
+      const payload = { cost: 3000.00, employee_ID: 101 };
 
       const response = await PATCH(draftCandidateUrl, payload, headers.admin);
       expect(response.status).toBe(200);
@@ -135,10 +166,7 @@ describe('HRService: Candidate Service & Lifecycle Integration Tests', () => {
       const targetDraftCandidate = draftsCheck.data.value[0];
 
       const draftCandidateUrl = `${BASE_URL}/Candidates(ID=${targetDraftCandidate.ID},IsActiveEntity=false)`;
-      const payload = {
-        cost: 4000.00,
-        employee_ID: 1
-      };
+      const payload = { cost: 4000.00, employee_ID: 1 };
 
       const response = await PATCH(draftCandidateUrl, payload, headers.admin);
       expect(response.status).toBe(200);
@@ -146,7 +174,6 @@ describe('HRService: Candidate Service & Lifecycle Integration Tests', () => {
       expect(hasWarning).toBeFalsy();
     });
   });
-
 
   afterAll(async () => {
     await cds.disconnect();
