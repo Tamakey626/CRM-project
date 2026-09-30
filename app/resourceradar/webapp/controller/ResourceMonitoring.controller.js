@@ -47,7 +47,8 @@ sap.ui.define([
                 selectedTimelinePeople: []
             });
             this.getView().setModel(oRadarModel, "radarModel");
-            this._loadAllocationsAndBuildData();
+            
+            this._syncAndLoadData();
         },
 
         // Handle navigation to different tabs via KPI cards
@@ -180,6 +181,20 @@ sap.ui.define([
                 oRadarModel.setProperty("/myPeopleTabTitle", `My people ${aFilteredPeople.length}`);
                 this.byId("kpiPeopleCount").setValue(aFilteredPeople.length);
             }, 400);
+        },
+
+        // Автоматическая синхронизация с Google Sheets при старте с фолбэком на локальную БД
+        _syncAndLoadData: function () {
+            const oModel = this.getOwnerComponent().getModel();
+            const oAction = oModel.bindContext("/syncRadar(...)");
+
+            oAction.execute().then(() => {
+                this._loadAllocationsAndBuildData();
+            }).catch(err => {
+                console.warn("Auto-sync failed on init, loading cached data from DB:", err);
+                // Фолбэк: если доступ к Google Sheets временно недоступен, читаем существующие данные из БД
+                this._loadAllocationsAndBuildData();
+            });
         },
 
         // Orchestrate batch OData requests to construct the dashboard data models

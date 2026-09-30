@@ -34,6 +34,15 @@ function safeParseDate(val) {
 }
 
 /**
+ * Безопасно преобразует значение в число, исключая объекты Date и NaN.
+ */
+function safeParseNumeric(val) {
+    if (!val || val instanceof Date) return 0;
+    const n = Number(val);
+    return isNaN(n) ? 0 : n;
+}
+
+/**
  * Извлекает данные по месяцам из плоской строки Excel
  * и конвертирует формат 'Sep 26' в '2026-09'
  */
@@ -293,9 +302,9 @@ function mapToCapEntities(parsedData) {
                 type: c['Change type'],
                 metric: c['Metric'],
                 month: c['Month'],
-                prevVal: Number(c['Prev']) || 0,
-                nextVal: Number(c['New']) || 0,
-                delta: Number(c['Delta']) || 0,
+                prevVal: safeParseNumeric(c['Prev']),
+                nextVal: safeParseNumeric(c['New']),
+                delta: safeParseNumeric(c['Delta']),
                 material: c['Material'] === true || String(c['Material']).toUpperCase() === 'TRUE'
             });
         });
