@@ -221,10 +221,33 @@ async function processCandidateDraftUpdateValidation(req) {
   }
 }
 
+/**
+ * Orchestrates runtime transformations and data masking on candidate READ events
+ * @param {Object|Array} data - Native DB result layer payload
+ * @param {Object} req - SAP CAP native request context
+ * @param {Function} checkIsRMOnly - Role verification helper
+ * @param {Function} attachPhotosFn - Shared photo mapping helper from cds-helpers
+ * @param {Function} photoPathFn - HRM photo path routing builder
+ * @param {Function} maskCandidateDataFn - DM obfuscation interceptor
+ */
+async function processCandidatesReadExtensions(data, req, checkIsRMOnly, attachPhotosFn, photoPathFn, maskCandidateDataFn) {
+  const isRMOnly = checkIsRMOnly(req);
+  const cands = Array.isArray(data) ? data : [data];
+
+  for (const c of cands) {
+    c.isRM = isRMOnly;
+  }
+
+  await attachPhotosFn(cands, req, photoPathFn);
+
+  maskCandidateDataFn(data, req);
+}
+
 module.exports = {
   proposeNewCandidate,
   processCandidateHrmProfileLink,
   processQuickCandidateInlineEdit,
   processCandidateRemoval,
-  processCandidateDraftUpdateValidation
+  processCandidateDraftUpdateValidation,
+  processCandidatesReadExtensions
 };

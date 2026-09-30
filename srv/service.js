@@ -9,7 +9,8 @@ const {
   checkIsRMOnly,
   checkAndWithdrawCandidateFromOtherProjects,
   validateSystemAdminAssignment,
-  resolveAvailableDepartments
+  resolveAvailableDepartments,
+  attachEmployeePhotoUrls
 } = require('./helpers/cds-helpers');
 const {
   applyPositionReadScopeFilter,
@@ -36,7 +37,8 @@ const {
   processCandidateHrmProfileLink,
   processQuickCandidateInlineEdit,
   processCandidateRemoval,
-  processCandidateDraftUpdateValidation
+  processCandidateDraftUpdateValidation,
+  processCandidatesReadExtensions
 } = require('./utils/candidate-service');
 const {
   computePositionsRuntimeExtensions,
@@ -207,29 +209,18 @@ const hrServiceHandler = (srv) => {
     maskSensitiveProjectDataForDM(data, req);
   });
 
+  // === LIFECYCLES AND CANDIDATE PROPOSITIONS RUNTIME EXTENSIONS ===
   srv.after("READ", ["Candidates", "Candidates.drafts"], async (data, req) => {
-    const isRMOnly = checkIsRMOnly(req);
-    const cands = Array.isArray(data) ? data : [data];
-
-    for (const c of cands) {
-      c.isRM = isRMOnly;
-    }
-
-    const columns = req.query?.SELECT?.columns;
-    const wantsPhoto = !columns || columns.some(col => col === '*' || col.ref?.[0] === 'photoUrl');
-    const withPhoto = wantsPhoto ? cands.filter(c => c && c.ID) : [];
-    if (withPhoto.length) {
-      const rows = await SELECT.from('my.hrms.Candidates').columns('ID', 'employee_ID', 'employee.photoFile as photoFile')
-        .where({ ID: { in: withPhoto.map(c => c.ID) } });
-      const byId = new Map(rows.map(r => [r.ID, r]));
-      for (const c of withPhoto) {
-        const row = byId.get(c.ID);
-        c.photoUrl = row?.photoFile ? photoPath(row.employee_ID) : null;
-      }
-    }
-
-    maskSensitiveCandidateDataForDM(data, req);
+    await processCandidatesReadExtensions(
+      data,
+      req,
+      checkIsRMOnly,
+      attachEmployeePhotoUrls,
+      photoPath,
+      maskSensitiveCandidateDataForDM
+    );
   });
+
 
   // ==========================================
   // V_SYSTEM_ADMINS VALIDATION (DUPLICATE PROTECTION)
