@@ -27,6 +27,10 @@ jobs:
     env:
       APP_DIR: /home/adm650/Outsource-calc
       APP_SERVICE: app-${{ inputs.target_env }}
+      PROD_DB_CONTAINER: outsource-staff-manager-prod-db
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Allow prod only from main
@@ -47,10 +51,24 @@ jobs:
       - name: Sync Files to Server
         run: |
           rsync -a --exclude='.git' --exclude='certbot' --exclude='nginx.conf' ./ "$APP_DIR/"
-          for dir in app srv db test; do
+          for dir in app srv db test scripts; do
             rsync -a --delete --exclude='dist/' --exclude='node_modules/' "./$dir/" "$APP_DIR/$dir/"
           done
           rsync -a --inplace nginx.conf "$APP_DIR/nginx.conf"
+
+      # Build while the old version is still serving; the old container keeps its image,
+      # so it can be started again if a later step fails
+      - name: Build ${{ inputs.target_env }} image
+        run: |
+          cd "$APP_DIR"
+          docker compose build "$APP_SERVICE"
+
+      # Stop writes first, so the backup is exactly the state that gets migrated
+      - name: Stop ${{ inputs.target_env }}
+        id: stop
+        run: |
+          cd "$APP_DIR"
+          docker compose stop "$APP_SERVICE"
 
       - name: Backup PROD DB
         if: ${{ inputs.target_env == 'prod' }}
@@ -59,15 +77,31 @@ jobs:
           mkdir -p backups
           BACKUP_FILE="backups/prod_db_$(date +%Y%m%d_%H%M%S).dump"
           echo "Backing up production database to $BACKUP_FILE ..."
-          docker exec outsource-staff-manager-prod-db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -F c' > "$BACKUP_FILE"
-          find backups -name "prod_db_*.dump" -type f -mtime +7 -delete
+          docker exec "$PROD_DB_CONTAINER" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -F c' > "$BACKUP_FILE.tmp"
 
-      - name: Build ${{ inputs.target_env }} image
+          # A dump that pg_restore cannot read is not a backup
+          if [ ! -s "$BACKUP_FILE.tmp" ] || ! docker exec -i "$PROD_DB_CONTAINER" pg_restore --list > /dev/null < "$BACKUP_FILE.tmp"; then
+            echo "::error::Backup $BACKUP_FILE is empty or unreadable, aborting deploy"
+            rm -f "$BACKUP_FILE.tmp"
+            exit 1
+          fi
+          mv "$BACKUP_FILE.tmp" "$BACKUP_FILE"
+          echo "BACKUP_FILE=$BACKUP_FILE" >> "$GITHUB_ENV"
+          echo "Backup OK: $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1), $(docker exec -i "$PROD_DB_CONTAINER" pg_restore --list < "$BACKUP_FILE" | grep -c ' TABLE DATA ') tables)"
+
+          # Keep the 10 newest backups
+          ls -1t backups/prod_db_*.dump | tail -n +11 | xargs -r rm -f
+
+      # cds deploy refuses lossy changes (dropped tables/columns); the script applies
+      # the reviewed ones in one transaction and is a no-op when there are none
+      - name: Migrate ${{ inputs.target_env }} DB schema
+        id: migrate
         run: |
           cd "$APP_DIR"
-          docker compose build "$APP_SERVICE"
+          docker compose run --rm --no-deps -T "$APP_SERVICE" node scripts/migrate-db.js
 
-      - name: Restart ${{ inputs.target_env }} only
+      - name: Start ${{ inputs.target_env }}
+        id: up
         run: |
           cd "$APP_DIR"
           docker compose up -d "$APP_SERVICE"
@@ -95,3 +129,21 @@ jobs:
 
       - name: Remove dangling images
         run: docker image prune -f
+
+      # Migration is transactional: if it (or anything before it) failed, the DB is unchanged
+      # and the old container with the old image can simply be started again
+      - name: Roll back to the previous container
+        if: ${{ failure() && steps.stop.outcome == 'success' && steps.migrate.outcome != 'success' }}
+        run: |
+          cd "$APP_DIR"
+          docker compose start "$APP_SERVICE"
+          echo "::warning::Deploy failed before the schema was migrated; the previous $APP_SERVICE version was started again"
+
+      - name: How to restore PROD DB
+        if: ${{ failure() && inputs.target_env == 'prod' && steps.migrate.outcome == 'success' }}
+        run: |
+          echo "::error::The schema was migrated but the new version failed. Backup: ${BACKUP_FILE:-<none>}"
+          echo "To restore on the server:"
+          echo "  cd $APP_DIR && docker compose stop $APP_SERVICE"
+          echo "  docker exec -i $PROD_DB_CONTAINER sh -c 'pg_restore -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" --clean --if-exists --no-owner --single-transaction' < ${BACKUP_FILE:-backups/<file>.dump}"
+          echo "then redeploy the previous main commit."

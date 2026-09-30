@@ -46,6 +46,11 @@
     "fiori": {
       "lean": true
     },
+    "[production]": {
+      "features": {
+        "test_data": false
+      }
+    },
     "requires": {
       "[production]": {
         "db": {
